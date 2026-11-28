@@ -26,6 +26,13 @@ object Backup {
     private const val KEY_TREE = "auto_tree"
     private const val KEY_KEEP = "keep_count"
     private const val KEY_LAST_NAME = "last_name"
+    private const val KEY_TREE_NAME = "tree_name"
+
+    /** Folder name saved when it was chosen (no storage access while drawing the screen). */
+    fun cachedFolderName(context: Context, tree: Uri): String =
+        prefs(context)?.getString(KEY_TREE_NAME, null) ?: folderName(context, tree).also {
+            prefs(context)?.edit()?.putString(KEY_TREE_NAME, it)?.apply()
+        }
     private const val PREFIX = "ToDo_backup_"
 
     /** Choices for "Keep last … backups". */
@@ -165,7 +172,8 @@ object Backup {
             Log.w(TAG, "Could not keep access to backup folder", e)
         }
         disableAuto(context)
-        prefs(context)?.edit()?.putString(KEY_TREE, tree.toString())?.remove(KEY_ERROR)?.apply()
+        prefs(context)?.edit()?.putString(KEY_TREE, tree.toString())?.remove(KEY_ERROR)
+            ?.putString(KEY_TREE_NAME, folderName(context, tree))?.apply()
     }
 
     private fun folderDoc(tree: Uri): Uri =

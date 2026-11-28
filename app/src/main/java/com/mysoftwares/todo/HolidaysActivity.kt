@@ -53,7 +53,7 @@ class HolidaysActivity : BaseActivity() {
 
     private fun confirmDelete(date: LocalDate, name: String) {
         AlertDialog.Builder(this)
-            .setTitle("Delete ${name.ifBlank { getString(R.string.msg_holiday_2) }}?")
+            .setTitle(getString(R.string.hol_delete_q, name.ifBlank { getString(R.string.msg_holiday_2) }))
             .setPositiveButton(getString(R.string.msg_delete)) { _, _ -> update(WorkDays.holidays - date) }
             .setNegativeButton(getString(R.string.ui_cancel), null)
             .show()

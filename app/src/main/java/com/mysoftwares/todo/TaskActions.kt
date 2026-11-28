@@ -75,6 +75,7 @@ object TaskActions {
 
     fun undoDone(context: Context, id: Long) {
         val db = TaskDb.get(context)
+        if (db.get(id)?.done == true) db.unlogLast(id) // keep the monthly report right
         db.get(id)?.let { AlarmScheduler.schedule(context, db.save(it.copy(done = false, rangFor = 0, snoozeUntil = 0, autoRepeat = false))) }
     }
 

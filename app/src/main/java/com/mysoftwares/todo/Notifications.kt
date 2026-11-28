@@ -101,6 +101,7 @@ object Notifications {
             .setContentIntent(fullScreen)
             .addAction(0, context.getString(R.string.msg_done), ActionReceiver.intent(context, task.id, ActionReceiver.ACTION_DONE, task.dueAt))
             .addAction(0, context.getString(R.string.n_snooze, AlarmPrefs.label(AlarmPrefs.snooze1(context))), ActionReceiver.intent(context, task.id, ActionReceiver.ACTION_SNOOZE))
+            .addAction(0, AlarmPrefs.tomorrowLabel(context), ActionReceiver.intent(context, task.id, ActionReceiver.ACTION_SNOOZE_TOMORROW))
         if (fallback) {
             b.setSound(alarmSound(), android.media.AudioManager.STREAM_ALARM)
             b.setVibrate(longArrayOf(0, 800, 400, 800))
@@ -130,6 +131,7 @@ object Notifications {
             .setContentIntent(open)
             .addAction(0, context.getString(R.string.msg_done), ActionReceiver.intent(context, task.id, ActionReceiver.ACTION_DONE, task.dueAt))
             .addAction(0, context.getString(R.string.msg_snooze_1_hour), ActionReceiver.intent(context, task.id, ActionReceiver.ACTION_SNOOZE_HOUR))
+            .addAction(0, AlarmPrefs.tomorrowLabel(context), ActionReceiver.intent(context, task.id, ActionReceiver.ACTION_SNOOZE_TOMORROW))
             .build()
         notify(context, task.id.toInt(), n)
     }
@@ -155,6 +157,7 @@ object Notifications {
             .setContentIntent(open)
             .addAction(0, context.getString(R.string.msg_done), ActionReceiver.intent(context, task.id, ActionReceiver.ACTION_DONE, task.dueAt))
             .addAction(0, context.getString(R.string.n_snooze, AlarmPrefs.label(AlarmPrefs.snooze1(context))), ActionReceiver.intent(context, task.id, ActionReceiver.ACTION_SNOOZE))
+            .addAction(0, AlarmPrefs.tomorrowLabel(context), ActionReceiver.intent(context, task.id, ActionReceiver.ACTION_SNOOZE_TOMORROW))
             .build()
         notify(context, task.id.toInt(), n)
     }

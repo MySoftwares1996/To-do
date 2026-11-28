@@ -38,6 +38,11 @@ class MainActivity : BaseActivity() {
     private var askedPermission = false
     private val io = AppExecutors.io
     private val updates by lazy { UpdateUi(this) }
+    private lateinit var listBox: androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+    /** New problems for the banner; checked in the background when the app opens (not on every refresh). */
+    private var problemCount = 0
+    /** Each refresh gets a number; an older background load never overwrites a newer one. */
+    private var refreshGen = 0
     private val grouped by lazy { Appearance.listStyle(this) == Appearance.ListStyle.COMPACT }
 
     /** Refresh once a minute so "in 5 minutes" / overdue colours stay current. */
@@ -58,6 +63,21 @@ class MainActivity : BaseActivity() {
         setSupportActionBar(bar)
         supportActionBar?.setDisplayShowTitleEnabled(false) // own title + summary views (never cut off)
         list = findViewById(R.id.list)
+        listBox = findViewById(R.id.list_box)
+        listBox.setColorSchemeColors(com.google.android.material.color.MaterialColors.getColor(list, androidx.appcompat.R.attr.colorPrimary))
+        // Pull down: re-arm every alarm and reload the list.
+        listBox.setOnRefreshListener {
+            io.execute {
+                AlarmScheduler.rescheduleAll(this)
+                val n = Reliability.newProblemCount(this)
+                runOnUiThread {
+                    problemCount = n
+                    refresh()
+                    listBox.isRefreshing = false
+                    toast(getString(R.string.main_refreshed))
+                }
+            }
+        }
         settingsPage = findViewById(R.id.settings_page)
         search = findViewById(R.id.search)
         search.addTextChangedListener(object : android.text.TextWatcher {
@@ -79,8 +99,10 @@ class MainActivity : BaseActivity() {
             onCheck = { toggleDone(it) },
             onLongPress = { showTaskMenu(it) },
             onHistory = { h, longPress -> if (longPress) showHistoryMenu(h) else undoHistory(h) },
+            onChecklist = { showChecklist(it) },
             onBanner = { open ->
                 Reliability.markSeen(this) // don't show it again after updates
+                problemCount = 0
                 if (open) startActivity(Intent(this, SetupActivity::class.java)) else refresh()
             },
             grouped = grouped,
@@ -122,7 +144,7 @@ class MainActivity : BaseActivity() {
         tab = t
         onSettings = false
         setHeader(t.title, null)
-        list.visibility = View.VISIBLE
+        listBox.visibility = View.VISIBLE
         settingsPage.visibility = View.GONE
         search.visibility = if (searchOpen) View.VISIBLE else View.GONE
         backToToday.isEnabled = t != Tab.TODAY
@@ -136,8 +158,8 @@ class MainActivity : BaseActivity() {
 
     private fun showSettings() {
         onSettings = true
-        setHeader(getString(R.string.ui_settings), "Office To-Do ${Updater.currentVersionName}")
-        list.visibility = View.GONE
+        setHeader(getString(R.string.ui_settings), getString(R.string.main_settings_sub, Updater.currentVersionName))
+        listBox.visibility = View.GONE
         settingsPage.visibility = View.VISIBLE
         search.visibility = View.GONE
         backToToday.isEnabled = true
@@ -175,7 +197,7 @@ class MainActivity : BaseActivity() {
 
         list.spacer()
         val data = list.group()
-        data.row(getString(R.string.backup_title), if (Backup.isOn(this)) "On ›" else "Off ›",
+        data.row(getString(R.string.backup_title), if (Backup.isOn(this)) getString(R.string.main_on) else getString(R.string.main_off),
             dot = ContextCompat.getColor(this, R.color.ios_indigo)) { startActivity(Intent(this, BackupActivity::class.java)) }
         data.row(getString(R.string.msg_monthly_report), "›", dot = ContextCompat.getColor(this, R.color.ios_green)) {
             startActivity(Intent(this, ReportActivity::class.java))
@@ -194,7 +216,7 @@ class MainActivity : BaseActivity() {
     private fun testAlarm() {
         val at = System.currentTimeMillis() + 60_000
         val t = TaskDb.get(this).save(
-            Task(title = getString(R.string.msg_test_alarm), notes = "If you can hear this, alarms work. Tap Done.", startAt = at, dueAt = at)
+            Task(title = getString(R.string.msg_test_alarm), notes = getString(R.string.main_test_notes), startAt = at, dueAt = at)
         )
         AlarmScheduler.schedule(this, t)
         toast(getString(R.string.msg_test_alarm_in_1_minute_lock_the_phone_))
@@ -202,9 +224,13 @@ class MainActivity : BaseActivity() {
 
     override fun onResume() {
         super.onResume()
-        // Self-healing: every time the app is opened, all alarms are re-armed.
-        AlarmScheduler.rescheduleAll(this)
-        TaskWidget.refresh(this)
+        // Self-healing: every time the app is opened, all alarms are re-armed (in the background).
+        io.execute {
+            AlarmScheduler.rescheduleAll(this)
+            TaskWidget.refresh(this)
+            val n = Reliability.newProblemCount(this)
+            runOnUiThread { if (problemCount != n) { problemCount = n; refresh() } }
+        }
         ticker.removeCallbacks(tick)
         tick.run()
         // Ask for the notification permission once (at install), not after every update.
@@ -229,19 +255,82 @@ class MainActivity : BaseActivity() {
         refresh()
     }
 
+    /** Reloads the list. The database is read in the background so scrolling and taps never stutter. */
     private fun refresh() {
-        val tasks = TaskDb.get(this).all()
-        // Completed dates of repeating tasks (last 60 days, since the last "Clear completed").
-        val history = TaskDb.get(this).recentHistory(
-            maxOf(AlarmPrefs.doneClearedAt(this), System.currentTimeMillis() - 60L * 24 * 3600_000)
-        )
-        adapter.submitList(TaskAdapter.buildRows(tasks, tab, Reliability.newProblemCount(this), query, history))
-        if (!onSettings) setHeader(null, TaskAdapter.summary(tasks, tab, query, history))
-        // Red badge on the Today tab = number of overdue tasks.
-        val now = System.currentTimeMillis()
-        val overdue = tasks.count { !it.done && it.dueAt < now }
-        bottomNav.setBadge(R.id.tab_today, overdue)
+        val gen = ++refreshGen
+        val t = tab; val q = query; val problems = problemCount
+        io.execute {
+            val db = TaskDb.get(this)
+            val tasks = db.all()
+            // Completed dates of repeating tasks (last 60 days, since the last "Clear completed").
+            val history = db.recentHistory(maxOf(AlarmPrefs.doneClearedAt(this), System.currentTimeMillis() - 60L * 24 * 3600_000))
+            val rows = TaskAdapter.buildRows(tasks, t, problems, q, history)
+            val summary = TaskAdapter.summary(tasks, t, q, history)
+            val now = System.currentTimeMillis()
+            val overdue = tasks.count { !it.done && it.dueAt < now }
+            runOnUiThread {
+                if (gen != refreshGen || isFinishing || isDestroyed) return@runOnUiThread
+                adapter.submitList(rows)
+                if (!onSettings) setHeader(null, summary)
+                // Red badge on the Today tab = number of overdue tasks.
+                bottomNav.setBadge(R.id.tab_today, overdue)
+            }
+        }
         if (onSettings) refreshSettings()
+    }
+
+    /** Tick checklist steps straight from the list. */
+    private fun showChecklist(task: Task) {
+        haptic()
+        val fresh = TaskDb.get(this).get(task.id) ?: return
+        if (fresh.checklist.isEmpty()) return
+        val checked = fresh.checklist.map { it.done }.toBooleanArray()
+        AlertDialog.Builder(this)
+            .setTitle(fresh.title)
+            .setMultiChoiceItems(fresh.checklist.map { it.text }.toTypedArray(), checked) { _, i, on -> checked[i] = on }
+            .setPositiveButton(getString(R.string.chk_dialog_save)) { _, _ ->
+                val now = TaskDb.get(this).get(task.id) ?: return@setPositiveButton
+                if (now.dueAt != fresh.dueAt || now.done) { refresh(); return@setPositiveButton } // changed meanwhile
+                val list = now.checklist.mapIndexed { i, it -> it.copy(done = checked.getOrElse(i) { it.done }) }
+                TaskDb.get(this).save(now.copy(checklist = list))
+                refresh()
+                if (list.all { it.done } && !fresh.checklist.all { it.done }) {
+                    AlertDialog.Builder(this)
+                        .setTitle(getString(R.string.chk_all_done_title))
+                        .setMessage(getString(R.string.chk_all_done_msg))
+                        .setPositiveButton(getString(R.string.chk_all_done_yes)) { _, _ ->
+                            TaskDb.get(this).get(task.id)?.let { toggleDone(it) }
+                        }
+                        .setNegativeButton(getString(R.string.chk_all_done_no), null)
+                        .show()
+                }
+            }
+            .setNegativeButton(getString(R.string.ui_cancel), null)
+            .show()
+    }
+
+    /** Nothing left for today: a short 🎉 moment. */
+    private fun celebrateIfDayDone() {
+        if (tab != Tab.TODAY || onSettings) return
+        val endOfDay = java.time.LocalDate.now().plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        if (TaskDb.get(this).all().any { !it.done && it.dueAt < endOfDay }) return
+        val root = findViewById<android.view.ViewGroup>(R.id.root)
+        val v = android.widget.TextView(this).apply {
+            text = "🎉\n" + getString(R.string.celebrate_text)
+            textSize = 22f
+            gravity = android.view.Gravity.CENTER
+            setTextColor(ContextCompat.getColor(context, R.color.ios_label))
+            alpha = 0f; scaleX = 0.4f; scaleY = 0.4f
+        }
+        root.addView(v, androidx.coordinatorlayout.widget.CoordinatorLayout.LayoutParams(
+            android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+        ).apply { gravity = android.view.Gravity.CENTER })
+        v.animate().alpha(1f).scaleX(1.15f).scaleY(1.15f).setDuration(350)
+            .setInterpolator(android.view.animation.OvershootInterpolator())
+            .withEndAction {
+                v.animate().alpha(0f).translationY(-60 * resources.displayMetrics.density).setStartDelay(900).setDuration(400)
+                    .withEndAction { root.removeView(v) }.start()
+            }.start()
     }
 
     // ---- Done / Delete / Undo ----
@@ -264,9 +353,10 @@ class MainActivity : BaseActivity() {
         }
         TaskActions.done(this, task.id, task.dueAt)
         refresh()
-        val msg = if (before.repeat == Repeat.NONE) "Completed: ${before.title}"
-        else "Completed. Next: ${TaskAdapter.friendlyTime(TaskDb.get(this).get(task.id)?.dueAt ?: before.dueAt)}"
+        val msg = if (before.repeat == Repeat.NONE) getString(R.string.main_completed, before.title)
+        else getString(R.string.main_completed_next, TaskAdapter.friendlyTime(TaskDb.get(this).get(task.id)?.dueAt ?: before.dueAt))
         showUndo(msg, before, undoesDone = true)
+        celebrateIfDayDone()
     }
 
     /** Undo one completed date of a repeating task (only the newest one). */
@@ -325,13 +415,13 @@ class MainActivity : BaseActivity() {
         haptic()
         TaskActions.delete(this, task.id)
         refresh()
-        showUndo("Deleted: ${task.title}", task)
+        showUndo(getString(R.string.main_deleted, task.title), task)
     }
 
     private fun showUndo(msg: String, snapshot: Task, undoesDone: Boolean = false) {
         Snackbar.make(findViewById(R.id.root), msg, Snackbar.LENGTH_LONG)
             .setAnchorView(R.id.bottom_nav)
-            .setAction("Undo") {
+            .setAction(getString(R.string.main_undo)) {
                 if (undoesDone) TaskDb.get(this).unlogLast(snapshot.id)
                 AlarmScheduler.schedule(this, TaskDb.get(this).restore(snapshot))
                 refresh()

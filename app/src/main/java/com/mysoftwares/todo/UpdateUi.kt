@@ -36,7 +36,7 @@ class UpdateUi(private val a: AppCompatActivity) {
                 when {
                     rel == null -> if (manual) toast(a.getString(R.string.msg_could_not_check_for_updates_please_che))
                     rel.versionCode > Updater.currentVersionCode -> showUpdateDialog(rel)
-                    manual -> toast("You have the latest version (${Updater.currentVersionName}).")
+                    manual -> toast(a.getString(R.string.upd_latest, Updater.currentVersionName))
                 }
             }
         }
@@ -69,8 +69,8 @@ class UpdateUi(private val a: AppCompatActivity) {
         AlertDialog.Builder(this)
             .setTitle(a.getString(R.string.msg_update_available))
             .setMessage(
-                "Version ${rel.versionName} is ready (you have ${Updater.currentVersionName}).\n" +
-                    "Your tasks and alarms are kept." + if (notes.isNotEmpty()) "\n\nWhat's new:\n$notes" else ""
+                a.getString(R.string.upd_ready, rel.versionName, Updater.currentVersionName) +
+                    if (notes.isNotEmpty()) a.getString(R.string.upd_whats_new, notes) else ""
             )
             .setPositiveButton(a.getString(R.string.msg_update_now)) { _, _ -> downloadAndInstall(rel) }
             .setNegativeButton(a.getString(R.string.msg_later), null)
@@ -101,7 +101,7 @@ class UpdateUi(private val a: AppCompatActivity) {
                         pendingApk = apk
                         toast(a.getString(R.string.msg_allow_install_unknown_apps_for_office_))
                     }
-                }.onFailure { toast("Update failed: ${it.message}") }
+                }.onFailure { toast(a.getString(R.string.upd_failed, it.message)) }
             }
         }
     }

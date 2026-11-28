@@ -70,7 +70,7 @@ class BackupActivity : BaseActivity() {
             else { Backup.disableFolder(this); Backup.disableAuto(this); render() }
         }
         if (tree != null) {
-            status.row(getString(R.string.backup_folder), Backup.folderName(this, tree)) { pickFolder.launch(tree) }
+            status.row(getString(R.string.backup_folder), Backup.cachedFolderName(this, tree)) { pickFolder.launch(tree) }
             val keep = Backup.keepCount(this)
             status.row(getString(R.string.backup_keep), getString(R.string.backup_keep_value, keep)) { chooseKeep(tree) }
             Backup.lastFileName(this)?.let { status.row(getString(R.string.backup_latest_file), it) }
@@ -186,15 +186,14 @@ class BackupActivity : BaseActivity() {
             java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(backupAt))
         ) + "\n\n" else ""
         val dialog = AlertDialog.Builder(this)
-            .setTitle("Restore ${tasks.size} task(s)?")
+            .setTitle(getString(R.string.restore_title, tasks.size))
             .setNegativeButton(getString(R.string.ui_cancel), null)
         if (current == 0) {
             dialog.setMessage(from + getString(R.string.msg_all_alarms_will_be_set_again))
                 .setPositiveButton(getString(R.string.ui_restore)) { _, _ -> doRestore(tasks, replace = true) }
         } else {
             dialog.setMessage(
-                from + "You already have $current task(s).\n\n• Add: keep current tasks and add the missing ones.\n" +
-                    "• Replace: delete current tasks and use the backup."
+                from + getString(R.string.restore_have, current)
             )
                 .setPositiveButton(getString(R.string.ui_add)) { _, _ -> doRestore(tasks, replace = false) }
                 .setNeutralButton(getString(R.string.msg_replace)) { _, _ -> doRestore(tasks, replace = true) }
@@ -207,8 +206,8 @@ class BackupActivity : BaseActivity() {
             val result = runCatching { Backup.restore(this, tasks, replace) }
             runOnUiThread {
                 result.onSuccess { n ->
-                    Toast.makeText(this, "Restored $n task(s). Alarms are set.", Toast.LENGTH_LONG).show()
-                }.onFailure { Toast.makeText(this, "Restore failed: ${it.message}", Toast.LENGTH_LONG).show() }
+                    Toast.makeText(this, getString(R.string.restore_done, n), Toast.LENGTH_LONG).show()
+                }.onFailure { Toast.makeText(this, getString(R.string.restore_failed, it.message), Toast.LENGTH_LONG).show() }
             }
         }
     }

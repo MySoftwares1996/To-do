@@ -46,6 +46,19 @@ object AlarmPrefs {
 
     /** Time used by "Snooze until tomorrow" (minutes after midnight, default 9:00). */
     fun morningMinutes(c: Context) = prefs(c).getInt("morning", 9 * 60)
+
+    /** Tomorrow at the "tomorrow snooze" time, as epoch millis. */
+    fun tomorrowMorning(c: Context): Long {
+        val m = morningMinutes(c)
+        return java.time.LocalDate.now().plusDays(1).atTime(m / 60, m % 60)
+            .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+    }
+
+    /** "Tomorrow 9:00 AM" for buttons. */
+    fun tomorrowLabel(c: Context): String = c.getString(
+        R.string.n_snooze_tomorrow,
+        java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(tomorrowMorning(c)))
+    )
     fun setMorningMinutes(c: Context, m: Int) = prefs(c).edit().putInt("morning", m).apply()
 
     /** Report: how late a completion may be and still count as "on time" (minutes; -1 = same day). */

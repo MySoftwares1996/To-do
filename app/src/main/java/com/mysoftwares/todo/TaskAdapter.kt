@@ -44,6 +44,8 @@ class TaskAdapter(
     private val onBanner: (open: Boolean) -> Unit,
     /** Check circle / long-press on a completed date of a repeating task. */
     private val onHistory: (TaskDb.Done, longPress: Boolean) -> Unit = { _, _ -> },
+    /** Checklist tag tapped: tick steps without opening the task. */
+    private val onChecklist: (Task) -> Unit = {},
     /** true = iOS inset grouped list; false = separate rounded cards. */
     private val grouped: Boolean = true,
     /** "Colour cards": priority-tinted cards with a date chip and a footer strip. */
@@ -99,10 +101,19 @@ class TaskAdapter(
                 val hits = tasks.filter {
                     it.title.contains(q, true) || it.notes.contains(q, true)
                 }.sortedWith(compareBy<Task> { it.done }.thenByDescending { it.priority.ordinal }.thenBy { it.dueAt })
+                // Completed dates of repeating tasks match too.
+                val past = doneItems(tasks, history).filter {
+                    it.history != null && (it.task.title.contains(q, true) || it.task.notes.contains(q, true))
+                }
                 if (hits.isNotEmpty()) {
                     rows += Row.Header("results", Res.s(R.string.sec_results), hits.size, null)
                     hits.forEachIndexed { i, t -> rows += Row.Item(t, i == 0, i == hits.lastIndex) }
-                } else rows += Row.Empty(Res.f(R.string.empty_search, q))
+                }
+                if (past.isNotEmpty()) {
+                    rows += Row.Header("results_past", Res.s(R.string.sec_completed_earlier), past.size, R.color.ios_secondary)
+                    past.forEachIndexed { i, it -> rows += it.copy(first = i == 0, last = i == past.lastIndex) }
+                }
+                if (hits.isEmpty() && past.isEmpty()) rows += Row.Empty(Res.f(R.string.empty_search, q))
                 return rows
             }
             if (problems > 0 && tab == Tab.TODAY) rows += Row.Banner(problems)
@@ -121,7 +132,12 @@ class TaskAdapter(
                     val due = pending.filter { it.dueAt >= now && day(it.dueAt) == today }
                     section("overdue", Res.s(R.string.sec_overdue), R.color.ios_red, overdue)
                     section("today", Res.s(R.string.ui_today), null, due)
-                    if (overdue.isEmpty() && due.isEmpty()) rows += Row.Empty(Res.s(R.string.empty_today))
+                    if (overdue.isEmpty() && due.isEmpty()) {
+                        // Celebrate when something was finished today.
+                        val startOfDay = today.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                        val doneToday = history.count { it.doneAt >= startOfDay }
+                        rows += Row.Empty(if (doneToday > 0) Res.f(R.string.empty_today_all_done, doneToday) else Res.s(R.string.empty_today))
+                    }
                 }
                 Tab.UPCOMING -> {
                     val future = pending.filter { it.dueAt >= now && day(it.dueAt).isAfter(today) }
@@ -335,6 +351,7 @@ class TaskAdapter(
         if (t.checklist.isNotEmpty()) {
             val n = t.checklist.count { it.done }
             tag("☑ $n/${t.checklist.size}", if (n == t.checklist.size) ContextCompat.getColor(ctx, R.color.ios_green) else gray)
+            if (!t.done && row.history == null) tags.getChildAt(tags.childCount - 1).setOnClickListener { onChecklist(t) }
         }
         if (t.repeat != Repeat.NONE) tag(
             "↻ " + t.repeat.label + if (t.repeat.usesEndOffset() && t.endOffset > 0) " −${t.endOffset}" else "", gray
@@ -377,6 +394,7 @@ class TaskAdapter(
         check.isEnabled = true
         check.setOnClickListener {
             check.isEnabled = false // one tap only; re-enabled when the row is redrawn
+            check.imageTintList = null // colour cards tint the empty circle; the tick keeps its own colour
             // Fill the circle first, then let the row move – feels like iOS.
             check.setImageResource(if (t.done) R.drawable.ic_circle_empty else R.drawable.ic_circle_checked)
             check.animate().scaleX(1.2f).scaleY(1.2f).setDuration(120).withEndAction {
@@ -454,7 +472,17 @@ class TaskAdapter(
         if (row.history != null && row.nextDue > 0)
             parts += ctx.getString(R.string.done_next_tag, java.time.format.DateTimeFormatter.ofPattern("d MMM").format(day(row.nextDue)))
         if (t.remindType == RemindType.NOTIFICATION) parts += "🔔"
-        v.findViewById<View>(R.id.foot).setBackgroundColor(c(footRes))
+        v.findViewById<View>(R.id.foot).apply {
+            setBackgroundColor(c(footRes))
+            // Tap the footer (or the progress bar) to tick checklist steps from the list.
+            val canTick = t.checklist.isNotEmpty() && !t.done && row.history == null
+            setOnClickListener(if (canTick) View.OnClickListener { onChecklist(t) } else null)
+            isClickable = canTick
+            v.findViewById<View>(R.id.bar).apply {
+                setOnClickListener(if (canTick) View.OnClickListener { onChecklist(t) } else null)
+                isClickable = canTick
+            }
+        }
         v.findViewById<TextView>(R.id.foot_left).text = parts.joinToString("  ·  ")
         v.findViewById<TextView>(R.id.foot_time).apply {
             val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(t.dueAt))

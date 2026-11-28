@@ -299,7 +299,7 @@ class EditTaskActivity : BaseActivity() {
         setValue(rowWorkday, WorkdayRule.entries[workdayIndex].short, accent = false)
         findViewById<TextView>(R.id.workday_note).apply {
             visibility = if (showWorkday) View.VISIBLE else View.GONE
-            text = "Weekly off: ${WorkDays.offDays.label} (Settings → Work days & holidays)."
+            text = getString(R.string.edit_weekly_off_note, WorkDays.offDays.label)
         }
     }
 

@@ -80,9 +80,9 @@ class ReportActivity : BaseActivity() {
         val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
         startActivity(Intent.createChooser(
             Intent(Intent.ACTION_SEND).setType("text/csv").putExtra(Intent.EXTRA_STREAM, uri)
-                .putExtra(Intent.EXTRA_SUBJECT, "Office To-Do report ${DateTimeFormatter.ofPattern("MMMM yyyy").format(month)}")
+                .putExtra(Intent.EXTRA_SUBJECT, getString(R.string.rep_subject, DateTimeFormatter.ofPattern("MMMM yyyy").format(month)))
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
-            "Share report"
+            getString(R.string.rep_share)
         ))
     }
 
