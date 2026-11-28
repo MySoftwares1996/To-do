@@ -76,12 +76,12 @@ object Backup {
         }.toString(2)
     }
 
-    /** Throws IllegalArgumentException if the file is not an Office To-Do backup. */
+    /** Throws IllegalArgumentException if the file is not an My To do backup. */
     fun fromJson(text: String): List<Task> {
         val root = try { JSONObject(text) } catch (e: Exception) {
-            throw IllegalArgumentException("This file is not an Office To-Do backup.")
+            throw IllegalArgumentException("This file is not an My To do backup.")
         }
-        if (root.optString("app") != "OfficeToDo") throw IllegalArgumentException("This file is not an Office To-Do backup.")
+        if (root.optString("app") != "OfficeToDo") throw IllegalArgumentException("This file is not an My To do backup.")
         val arr = root.optJSONArray("tasks") ?: JSONArray()
         return (0 until arr.length()).map { i ->
             val o = arr.getJSONObject(i)

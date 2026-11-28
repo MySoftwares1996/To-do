@@ -22,7 +22,20 @@ enum class Repeat(private val labelRes: Int) {
 enum class WorkdayRule(private val labelRes: Int, private val shortRes: Int) {
     SAME_DAY(R.string.wd_same, R.string.wd_same_short),
     PREVIOUS(R.string.wd_prev, R.string.wd_prev_short),
-    NEXT(R.string.wd_next, R.string.wd_next_short);
+    NEXT(R.string.wd_next, R.string.wd_next_short),
+    /** Daily tasks: no task on weekly offs, holidays and leave days. */
+    SKIP(R.string.wd_skip, R.string.wd_skip_short);
+
+    companion object {
+        /** Choices shown for a repeat type: daily skips or not; others move to a working day. */
+        fun choicesFor(repeat: Repeat): List<WorkdayRule> =
+            if (repeat == Repeat.DAILY) listOf(SKIP, SAME_DAY) else listOf(SAME_DAY, PREVIOUS, NEXT)
+
+        /** Label in the picker/row: for daily, SAME_DAY reads "Every day". */
+        fun labelFor(rule: WorkdayRule, repeat: Repeat, short: Boolean): String =
+            if (repeat == Repeat.DAILY && rule == SAME_DAY) Res.s(if (short) R.string.wd_every_short else R.string.wd_every)
+            else if (short) rule.short else rule.label
+    }
 
     val label: String get() = Res.s(labelRes)
     val short: String get() = Res.s(shortRes)
@@ -47,7 +60,7 @@ enum class RemindType(private val labelRes: Int) {
 fun Repeat.usesEndOffset() = this == Repeat.MONTH_END || this == Repeat.QUARTER_END
 
 /** The working-day rule applies to repeating tasks except Daily. */
-fun Repeat.usesWorkdayRule() = this != Repeat.NONE && this != Repeat.DAILY
+fun Repeat.usesWorkdayRule() = this != Repeat.NONE
 
 /** Options for "remind me before the due time" (in minutes). */
 val ADVANCE_OPTIONS: List<Pair<Int, String>>
@@ -155,7 +168,7 @@ object Recurrence {
 
     /** Moves [ms] off a weekly off day according to [rule] (keeps the time of day). */
     fun adjust(ms: Long, repeat: Repeat, rule: WorkdayRule): Long {
-        if (!repeat.usesWorkdayRule() || rule == WorkdayRule.SAME_DAY) return ms
+        if (!repeat.usesWorkdayRule() || rule == WorkdayRule.SAME_DAY || rule == WorkdayRule.SKIP) return ms
         var z = ZonedDateTime.ofInstant(Instant.ofEpochMilli(ms), ZoneId.systemDefault())
         var guard = 0
         while (!WorkDays.isWorkingDay(z.toLocalDate()) && guard++ < 14) {
@@ -178,6 +191,10 @@ object Recurrence {
         var k = 0L
         while (true) {
             val nominal = occurrence(start, repeat, k, endOffset)
+            // "Working days only": skip weekly offs, holidays and leave entirely.
+            if (rule == WorkdayRule.SKIP && !WorkDays.isWorkingDay(
+                    Instant.ofEpochMilli(nominal).atZone(ZoneId.systemDefault()).toLocalDate()) && k < 100_000
+            ) { k++; continue }
             val t = adjust(nominal, repeat, rule)
             if (t > after) return t
             if (keepThisPeriod && rule == WorkdayRule.PREVIOUS && nominal > after) return nominal

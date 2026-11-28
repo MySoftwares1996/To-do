@@ -14,55 +14,81 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
-/** Settings → Holidays: dates that count as off days for "Previous / Next working day". */
+/**
+ * Settings → Holidays (or, with EXTRA_LEAVE, My leave): dates that count as off days.
+ * Daily tasks set to "Working days only" skip them; other repeats move to a working day.
+ */
 class HolidaysActivity : BaseActivity() {
     private lateinit var list: IosList
+    private val leaveMode by lazy { intent.getBooleanExtra(EXTRA_LEAVE, false) }
+    private val days get() = if (leaveMode) WorkDays.leaves else WorkDays.holidays
+
+    companion object { const val EXTRA_LEAVE = "leave" }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_list)
-        title = getString(R.string.msg_holidays)
+        title = getString(if (leaveMode) R.string.leave_title else R.string.msg_holidays)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         list = IosList(this, findViewById(R.id.content))
         WorkDays.pruneOld(this)
         @Suppress("UNCHECKED_CAST")
         (supportFragmentManager.findFragmentByTag("date") as? MaterialDatePicker<Long>)?.let { attach(it) }
+        @Suppress("UNCHECKED_CAST")
+        (supportFragmentManager.findFragmentByTag("range") as? MaterialDatePicker<androidx.core.util.Pair<Long, Long>>)?.let { attachRange(it) }
         render()
     }
 
     private fun render() {
         list.clear()
         val fmt = DateTimeFormatter.ofPattern("EEE, d MMM")
-        val byYear = WorkDays.holidays.toSortedMap().entries.groupBy { it.key.year }
+        val byYear = days.toSortedMap().entries.groupBy { it.key.year }
         if (byYear.isEmpty()) {
-            list.label(getString(R.string.msg_holidays))
-            list.group().row(getString(R.string.msg_no_holidays_yet), "", centered = true)
+            list.label(getString(if (leaveMode) R.string.leave_title else R.string.msg_holidays))
+            list.group().row(getString(if (leaveMode) R.string.leave_none else R.string.msg_no_holidays_yet), "", centered = true)
         }
         byYear.forEach { (year, items) ->
             list.label(year.toString())
             val g = list.group()
             items.forEach { (date, name) ->
-                g.row(name.ifBlank { getString(R.string.msg_holiday) }, fmt.format(date)) { confirmDelete(date, name) }
+                g.row(name.ifBlank { getString(if (leaveMode) R.string.leave_default else R.string.msg_holiday) }, fmt.format(date)) {
+                    confirmDelete(date, name)
+                }
             }
         }
-        list.footer(
-            "Holidays count as off days for tasks set to “Previous working day” or “Next working day”. " +
-                "Tap a holiday to delete it. Holidays older than a year are removed automatically."
-        )
+        list.footer(getString(if (leaveMode) R.string.leave_footer else R.string.hol_footer))
     }
 
     private fun confirmDelete(date: LocalDate, name: String) {
         AlertDialog.Builder(this)
-            .setTitle(getString(R.string.hol_delete_q, name.ifBlank { getString(R.string.msg_holiday_2) }))
-            .setPositiveButton(getString(R.string.msg_delete)) { _, _ -> update(WorkDays.holidays - date) }
+            .setTitle(getString(R.string.hol_delete_q, name.ifBlank {
+                getString(if (leaveMode) R.string.leave_default else R.string.msg_holiday_2)
+            } + " – " + DateTimeFormatter.ofPattern("d MMM").format(date)))
+            .setPositiveButton(getString(R.string.msg_delete)) { _, _ -> update(days - date) }
             .setNegativeButton(getString(R.string.ui_cancel), null)
             .show()
     }
 
     private fun update(newList: Map<LocalDate, String>) {
-        WorkDays.setHolidays(this, newList)
+        if (leaveMode) WorkDays.setLeaves(this, newList) else WorkDays.setHolidays(this, newList)
         TaskActions.recomputeWorkdays(this) // move upcoming tasks off new holidays
         render()
+    }
+
+    /** Leave: pick a date range, e.g. 2–5 Dec. */
+    private fun addLeave() {
+        val picker = MaterialDatePicker.Builder.dateRangePicker().setTitleText(getString(R.string.leave_pick)).build()
+        attachRange(picker)
+        picker.show(supportFragmentManager, "range")
+    }
+
+    private fun attachRange(picker: MaterialDatePicker<androidx.core.util.Pair<Long, Long>>) {
+        picker.addOnPositiveButtonClickListener { sel ->
+            val from = Instant.ofEpochMilli(sel?.first ?: return@addOnPositiveButtonClickListener).atZone(ZoneOffset.UTC).toLocalDate()
+            val to = Instant.ofEpochMilli(sel.second ?: sel.first!!).atZone(ZoneOffset.UTC).toLocalDate()
+            val dates = generateSequence(from) { it.plusDays(1) }.takeWhile { !it.isAfter(to) }.take(370).toList()
+            update(days + dates.associateWith { getString(R.string.leave_default) })
+        }
     }
 
     private fun addHoliday() {
@@ -89,18 +115,18 @@ class HolidaysActivity : BaseActivity() {
         AlertDialog.Builder(this)
             .setTitle(DateTimeFormatter.ofPattern(getString(R.string.msg_eeee_d_mmm_yyyy)).format(date))
             .setView(box)
-            .setPositiveButton(getString(R.string.ui_add)) { _, _ -> update(WorkDays.holidays + (date to input.text.toString().trim())) }
+            .setPositiveButton(getString(R.string.ui_add)) { _, _ -> update(days + (date to input.text.toString().trim())) }
             .setNegativeButton(getString(R.string.ui_cancel), null)
             .show()
     }
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
-        menu.add(0, 1, 0, "Add").setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+        menu.add(0, 1, 0, getString(R.string.ui_add)).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
         return true
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        if (item.itemId == 1) { addHoliday(); return true }
+        if (item.itemId == 1) { if (leaveMode) addLeave() else addHoliday(); return true }
         return super.onOptionsItemSelected(item)
     }
 

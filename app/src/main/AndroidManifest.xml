@@ -116,7 +116,7 @@
             android:name=".TaskWidget"
             android:directBootAware="true"
             android:exported="true"
-            android:label="Office To-Do tasks">
+            android:label="My To do tasks">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>

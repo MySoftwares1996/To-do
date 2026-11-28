@@ -170,4 +170,15 @@ class RecurrenceTest {
         // 31 Jul 2027 is a Saturday → Friday 30th
         assertEquals(LocalDate.of(2027, 7, 30), occ(ms(2027, 7, 31), Repeat.MONTH_END, 0, WorkdayRule.PREVIOUS).toLocalDate())
     }
+
+    @Test fun dailyWorkingDaysOnlySkipsOffDaysHolidaysAndLeave() {
+        WorkDays.setForTest(WorkDays.OffDays.SUN, setOf(java.time.LocalDate.of(2026, 12, 1))) // Tue holiday
+        // Sat 28 Nov 10:00 done -> Sun 29 off -> Mon 30
+        val start = ms(2026, 11, 28)
+        assertEquals(ms(2026, 11, 30), Recurrence.nextAfter(start, Repeat.DAILY, ms(2026, 11, 28, 11), WorkdayRule.SKIP))
+        // Mon 30 done -> Tue 1 Dec holiday -> Wed 2
+        assertEquals(ms(2026, 12, 2), Recurrence.nextAfter(start, Repeat.DAILY, ms(2026, 11, 30, 11), WorkdayRule.SKIP))
+        // "Every day" still rings on Sunday
+        assertEquals(ms(2026, 11, 29), Recurrence.nextAfter(start, Repeat.DAILY, ms(2026, 11, 28, 11), WorkdayRule.SAME_DAY))
+    }
 }

@@ -131,10 +131,24 @@ class EditTaskActivity : BaseActivity() {
         }
         whenTime.setOnClickListener { pickTime() }
         rowRepeat.setOnClickListener {
-            choose(getString(R.string.msg_repeat), Repeat.entries.map { it.label }, repeatIndex) { repeatIndex = it; showSelections() }
+            choose(getString(R.string.msg_repeat), Repeat.entries.map { it.label }, repeatIndex) {
+                val wasDaily = Repeat.entries[repeatIndex] == Repeat.DAILY
+                repeatIndex = it
+                // Keep the working-day choice valid for the new repeat (daily defaults to working days only).
+                val rep = Repeat.entries[it]
+                if ((rep == Repeat.DAILY && !wasDaily) || WorkdayRule.entries[workdayIndex] !in WorkdayRule.choicesFor(rep))
+                    workdayIndex = (if (rep == Repeat.DAILY) WorkdayRule.SKIP else WorkdayRule.SAME_DAY).ordinal
+                showSelections()
+            }
         }
         rowWorkday.setOnClickListener {
-            choose(getString(R.string.msg_if_it_falls_on_a_weekly_off), WorkdayRule.entries.map { it.label }, workdayIndex) { workdayIndex = it; showSelections() }
+            val rep = Repeat.entries[repeatIndex]
+            val opts = WorkdayRule.choicesFor(rep)
+            choose(
+                getString(if (rep == Repeat.DAILY) R.string.wd_daily_title else R.string.msg_if_it_falls_on_a_weekly_off),
+                opts.map { WorkdayRule.labelFor(it, rep, short = false) },
+                opts.indexOf(WorkdayRule.entries[workdayIndex]).coerceAtLeast(0),
+            ) { workdayIndex = opts[it].ordinal; showSelections() }
         }
         rowEarly.setOnClickListener { chooseAdvances() }
         rowPriority.setOnClickListener {
@@ -301,7 +315,7 @@ class EditTaskActivity : BaseActivity() {
         val rep = Repeat.entries[repeatIndex]
         val showWorkday = rep.usesWorkdayRule()
         findViewById<View>(R.id.workday_wrap).visibility = if (showWorkday) View.VISIBLE else View.GONE
-        setValue(rowWorkday, WorkdayRule.entries[workdayIndex].short, accent = false)
+        setValue(rowWorkday, WorkdayRule.labelFor(WorkdayRule.entries[workdayIndex], rep, short = true), accent = false)
         findViewById<TextView>(R.id.workday_note).apply {
             visibility = if (showWorkday) View.VISIBLE else View.GONE
             text = getString(R.string.edit_weekly_off_note, WorkDays.offDays.label)

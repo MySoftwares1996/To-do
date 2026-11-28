@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Office To-Do</string>
+    <string name="app_name">My To do</string>
     <string name="setup_title">Alarm health</string>
     <string name="new_task">New task</string>
     <string name="edit_task">Edit task</string>
@@ -23,7 +23,7 @@
     <string name="ui_search_tasks_notes_categories">Search tasks, notes, categories</string>
     <string name="ui_alarms">Alarms</string>
     <string name="ui_work">Work</string>
-    <string name="ui_used_by_repeating_tasks_set_to_previous_">Weekly off and holidays are used by repeating tasks set to “Previous working day” or “Next working day”.</string>
+    <string name="ui_used_by_repeating_tasks_set_to_previous_">Weekly off, holidays and your leave days are off days. Daily tasks set to “Working days only” skip them; other repeating tasks set to “Previous” or “Next working day” move to a working day.</string>
     <string name="ui_look">Look</string>
     <string name="ui_data">Data</string>
     <string name="ui_clear_completed">Clear Completed</string>
@@ -122,7 +122,7 @@
     <string name="msg_update_available">Update available</string>
     <string name="msg_update_now">Update now</string>
     <string name="msg_downloading_update">Downloading update…</string>
-    <string name="msg_allow_install_unknown_apps_for_office_">Allow \'Install unknown apps\' for Office To-Do, then press Back to continue.</string>
+    <string name="msg_allow_install_unknown_apps_for_office_">Allow \'Install unknown apps\' for My To do, then press Back to continue.</string>
     <string name="msg_done">✔ Done</string>
     <string name="msg_snooze_1_hour">Snooze 1 hour</string>
     <string name="msg_already_done">✔ Already done</string>
@@ -301,7 +301,7 @@
     <string name="brand_huawei">Huawei/Honor: Battery → App launch → this app → Manage manually, turn ON all three switches.</string>
     <string name="brand_samsung">Samsung: Battery → Background usage limits → make sure this app is NOT in \'Sleeping\' or \'Deep sleeping\' apps. Set battery to \'Unrestricted\'.</string>
     <string name="health_late_title">Stop the phone from closing the app</string>
-    <string name="health_late_explain">Your phone stopped Office To-Do (for example when it was cleared from Recents, or by its battery manager). Android then cancels the app\'s alarms. Allow the app to start and run in the background:</string>
+    <string name="health_late_explain">Your phone stopped My To do (for example when it was cleared from Recents, or by its battery manager). Android then cancels the app\'s alarms. Allow the app to start and run in the background:</string>
     <string name="health_generic_steps">App info → Battery → Unrestricted, and allow Autostart / Auto launch if your phone has it. Do not clear the app from Recents.</string>
     <string name="health_open_autostart">Open settings</string>
     <string name="health_done_this">I\'ve done this</string>
@@ -348,14 +348,14 @@
     <string name="upd_whats_new">\n\nWhat\'s new:\n%1$s</string>
     <string name="upd_failed">Update failed: %1$s</string>
     <string name="hol_delete_q">Delete %1$s?</string>
-    <string name="rep_subject">Office To-Do report %1$s</string>
+    <string name="rep_subject">My To do report %1$s</string>
     <string name="rep_share">Share report</string>
     <string name="edit_weekly_off_note">Weekly off: %1$s (Settings → Work days &amp; holidays).</string>
     <string name="main_completed">Completed: %1$s</string>
     <string name="main_completed_next">Completed. Next: %1$s</string>
     <string name="main_deleted">Deleted: %1$s</string>
     <string name="main_undo">Undo</string>
-    <string name="main_settings_sub">Office To-Do %1$s</string>
+    <string name="main_settings_sub">My To do %1$s</string>
     <string name="main_test_notes">If you can hear this, alarms work. Tap Done.</string>
     <string name="main_on">On ›</string>
     <string name="main_off">Off ›</string>
@@ -388,7 +388,7 @@
     </plurals>
     <!-- PDF report -->
     <string name="rep_share_pdf">Share PDF report</string>
-    <string name="rep_pdf_title">Office To-Do report – %1$s</string>
+    <string name="rep_pdf_title">My To do report – %1$s</string>
     <string name="rep_footer">%1$d tasks completed in %2$s</string>
     <string name="rep_footer_late">" · %1$d completed late."</string>
     <string name="rep_col_task">Task</string>
@@ -400,11 +400,23 @@
     <string name="rep_page">Page %1$d of %2$d</string>
     <!-- App lock -->
     <string name="lock_setting">App lock</string>
-    <string name="lock_title">Unlock Office To-Do</string>
+    <string name="lock_title">Unlock My To do</string>
     <string name="lock_subtitle">Fingerprint, face or your phone PIN</string>
-    <string name="lock_locked">Office To-Do is locked</string>
+    <string name="lock_locked">My To do is locked</string>
     <string name="lock_unlock">Unlock</string>
     <string name="lock_on">App lock is on. Alarms still ring while locked.</string>
     <string name="lock_off">App lock is off</string>
     <string name="lock_no_screen_lock">Set a screen lock or fingerprint on the phone first.</string>
+    <!-- Daily: working days only / leave -->
+    <string name="wd_skip">Working days only (skip offs, holidays, leave)</string>
+    <string name="wd_skip_short">Working days</string>
+    <string name="wd_every">Every day</string>
+    <string name="wd_every_short">Every day</string>
+    <string name="wd_daily_title">Repeat daily on</string>
+    <string name="leave_title">My leave</string>
+    <string name="leave_none">No leave added</string>
+    <string name="leave_default">Leave</string>
+    <string name="leave_pick">Leave from – to</string>
+    <string name="leave_footer">Tap Add and pick the first and last day of your leave. Daily tasks are not created on these days, and other repeating tasks set to Previous or Next working day move around them. Tap a day to remove it.</string>
+    <string name="hol_footer">Holidays are off days: daily tasks set to “Working days only” skip them, and tasks set to “Previous” or “Next working day” move around them. Tap a holiday to delete it. Holidays older than a year are removed automatically.</string>
 </resources>

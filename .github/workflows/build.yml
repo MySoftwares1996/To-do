@@ -71,7 +71,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ env.VERSION_CODE }}
-          name: Office To-Do 1.0.${{ env.VERSION_CODE }}
+          name: My To do 1.0.${{ env.VERSION_CODE }}
           target_commitish: ${{ github.sha }}
           body: ${{ github.event.head_commit.message }}
           files: OfficeToDo.apk

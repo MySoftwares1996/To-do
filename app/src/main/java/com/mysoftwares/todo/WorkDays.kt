@@ -24,6 +24,10 @@ object WorkDays {
     @Volatile var holidays: Map<LocalDate, String> = emptyMap()
         private set
 
+    /** The user's own leave days: date → note. Count as off days like holidays. */
+    @Volatile var leaves: Map<LocalDate, String> = emptyMap()
+        private set
+
     private fun prefs(c: Context) =
         c.applicationContext.createDeviceProtectedStorageContext().getSharedPreferences("workdays", Context.MODE_PRIVATE)
 
@@ -33,6 +37,15 @@ object WorkDays {
             val date = runCatching { LocalDate.parse(line.substringBefore("|")) }.getOrNull() ?: return@mapNotNull null
             date to line.substringAfter("|", "")
         }.toMap()
+        leaves = prefs(c).getStringSet("leaves", emptySet())!!.mapNotNull { line ->
+            val date = runCatching { LocalDate.parse(line.substringBefore("|")) }.getOrNull() ?: return@mapNotNull null
+            date to line.substringAfter("|", "")
+        }.toMap()
+    }
+
+    fun setLeaves(c: Context, list: Map<LocalDate, String>) {
+        prefs(c).edit().putStringSet("leaves", list.map { (d, n) -> "$d|$n" }.toSet()).apply()
+        leaves = list
     }
 
     fun setHolidays(c: Context, list: Map<LocalDate, String>) {
@@ -44,6 +57,7 @@ object WorkDays {
     fun pruneOld(c: Context) {
         val cutoff = LocalDate.now().minusYears(1)
         if (holidays.keys.any { it.isBefore(cutoff) }) setHolidays(c, holidays.filterKeys { !it.isBefore(cutoff) })
+        if (leaves.keys.any { it.isBefore(cutoff) }) setLeaves(c, leaves.filterKeys { !it.isBefore(cutoff) })
     }
 
     /** For unit tests only. */
@@ -54,7 +68,7 @@ object WorkDays {
         offDays = value
     }
 
-    fun isWorkingDay(d: LocalDate): Boolean = d !in holidays && when (d.dayOfWeek) {
+    fun isWorkingDay(d: LocalDate): Boolean = d !in holidays && d !in leaves && when (d.dayOfWeek) {
         DayOfWeek.SUNDAY -> false
         DayOfWeek.SATURDAY -> when (offDays) {
             OffDays.SAT_SUN -> false

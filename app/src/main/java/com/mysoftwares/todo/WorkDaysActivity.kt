@@ -37,6 +37,11 @@ class WorkDaysActivity : BaseActivity() {
         list.group().row(getString(R.string.msg_holidays), "${WorkDays.holidays.size} ›") {
             startActivity(Intent(this, HolidaysActivity::class.java))
         }
+        list.label(getString(R.string.leave_title))
+        val upcoming = WorkDays.leaves.keys.count { !it.isBefore(java.time.LocalDate.now()) }
+        list.group().row(getString(R.string.leave_title), "$upcoming ›") {
+            startActivity(Intent(this, HolidaysActivity::class.java).putExtra(HolidaysActivity.EXTRA_LEAVE, true))
+        }
         list.footer(getString(R.string.ui_used_by_repeating_tasks_set_to_previous_))
     }
 

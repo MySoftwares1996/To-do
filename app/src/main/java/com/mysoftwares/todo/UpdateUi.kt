@@ -49,7 +49,7 @@ class UpdateUi(private val a: AppCompatActivity) {
             .setMessage(
                 "This update is signed with a new, more secure key, so Android can't install it over this version.\n\n" +
                     "1. Settings → Backup & restore → Back up now\n" +
-                    "2. Uninstall Office To-Do\n" +
+                    "2. Uninstall My To do\n" +
                     "3. Install the new version from the releases page\n" +
                     "4. Settings → Backup & restore → Restore from file\n\n" +
                     "After this, updates install normally again."
