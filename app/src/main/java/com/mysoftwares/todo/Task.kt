@@ -168,7 +168,8 @@ object Recurrence {
 
     /** Moves [ms] off a weekly off day according to [rule] (keeps the time of day). */
     fun adjust(ms: Long, repeat: Repeat, rule: WorkdayRule): Long {
-        if (!repeat.usesWorkdayRule() || rule == WorkdayRule.SAME_DAY || rule == WorkdayRule.SKIP) return ms
+        // Daily tasks are never moved (they skip off days instead, with SKIP).
+        if (!repeat.usesWorkdayRule() || repeat == Repeat.DAILY || rule == WorkdayRule.SAME_DAY || rule == WorkdayRule.SKIP) return ms
         var z = ZonedDateTime.ofInstant(Instant.ofEpochMilli(ms), ZoneId.systemDefault())
         var guard = 0
         while (!WorkDays.isWorkingDay(z.toLocalDate()) && guard++ < 14) {
