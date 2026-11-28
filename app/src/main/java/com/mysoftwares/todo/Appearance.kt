@@ -70,6 +70,12 @@ object Appearance {
     val wallpaperSupported get() = Build.VERSION.SDK_INT >= 31 && DynamicColors.isDynamicColorAvailable()
 
     /** Call once at app start. */
+    /** Settings were replaced (backup restore): apply them and let open screens redraw. */
+    fun reload(c: Context) {
+        stamp++
+        android.os.Handler(android.os.Looper.getMainLooper()).post { init(c) }
+    }
+
     fun init(c: Context) = AppCompatDelegate.setDefaultNightMode(mode(c).night)
 
     /** Call in each activity before super.onCreate(). */
@@ -88,6 +94,10 @@ open class BaseActivity : AppCompatActivity() {
     /** Screens with their own header (main list, alarm) turn this off. */
     protected open val wrapWithToolbar = true
     protected var toolbar: MaterialToolbar? = null
+
+    /** Screens behind the app lock (e.g. a task opened from the widget). */
+    protected open val lockable = true
+    private var lockPromptOpen = false
 
     /** Puts an iOS-style navigation bar (centred title, ‹ back) above the screen's layout. */
     override fun setContentView(layoutResID: Int) {
@@ -115,5 +125,13 @@ open class BaseActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         if (appliedStamp != Appearance.stamp) recreate()
+        if (lockable && !lockPromptOpen && AppLock.needsUnlock(this)) {
+            lockPromptOpen = true
+            window.decorView.alpha = 0f // hide the task while asking
+            AppLock.prompt(this, onSuccess = {
+                lockPromptOpen = false
+                window.decorView.animate().alpha(1f).setDuration(150).start()
+            }, onCancel = { lockPromptOpen = false; finish() })
+        }
     }
 }

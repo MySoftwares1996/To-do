@@ -40,8 +40,23 @@ object AppLock {
     fun needsUnlock(c: Context): Boolean =
         enabled(c) && (!unlocked || (leftAt > 0 && SystemClock.elapsedRealtime() - leftAt > RELOCK_MS))
 
-    /** Call from onStop of the main screen. */
-    fun onLeave() { leftAt = SystemClock.elapsedRealtime() }
+    private var started = 0
+
+    /** Counts visible screens; when the last one goes to the background the 1-minute timer starts. */
+    fun register(app: android.app.Application) {
+        app.registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
+            override fun onActivityStarted(a: android.app.Activity) { started++ }
+            override fun onActivityStopped(a: android.app.Activity) {
+                started = (started - 1).coerceAtLeast(0)
+                if (started == 0 && !a.isChangingConfigurations) leftAt = SystemClock.elapsedRealtime()
+            }
+            override fun onActivityCreated(a: android.app.Activity, b: android.os.Bundle?) {}
+            override fun onActivityResumed(a: android.app.Activity) {}
+            override fun onActivityPaused(a: android.app.Activity) {}
+            override fun onActivitySaveInstanceState(a: android.app.Activity, b: android.os.Bundle) {}
+            override fun onActivityDestroyed(a: android.app.Activity) {}
+        })
+    }
 
     fun prompt(activity: FragmentActivity, onSuccess: () -> Unit, onCancel: () -> Unit = {}) {
         val info = BiometricPrompt.PromptInfo.Builder()

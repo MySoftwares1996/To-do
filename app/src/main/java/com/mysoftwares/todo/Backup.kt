@@ -112,7 +112,7 @@ object Backup {
     // ---- Files ----
 
     fun writeTo(context: Context, uri: Uri) {
-        val json = toJson(TaskDb.get(context).all())
+        val json = toFullJson(context)
         val out = try { context.contentResolver.openOutputStream(uri, "wt") } catch (_: Exception) { null }
             ?: context.contentResolver.openOutputStream(uri, "w")
             ?: throw IllegalStateException("Cannot open the backup file")
@@ -122,11 +122,109 @@ object Backup {
     fun readFrom(context: Context, uri: Uri): List<Task> = readWithDate(context, uri).first
 
     /** Tasks in the file and when the backup was made (0 if unknown). */
-    fun readWithDate(context: Context, uri: Uri): Pair<List<Task>, Long> {
+    fun readWithDate(context: Context, uri: Uri): Pair<List<Task>, Long> = readFull(context, uri).let { it.tasks to it.at }
+
+    /** A backup file: its tasks, when it was made, and the raw text (for holidays, leave, templates, settings). */
+    class Parsed(val tasks: List<Task>, val at: Long, val text: String)
+
+    fun readFull(context: Context, uri: Uri): Parsed {
         val text = context.contentResolver.openInputStream(uri)?.use { it.bufferedReader().readText() }
             ?: throw IllegalStateException("Cannot open the file")
         val at = runCatching { JSONObject(text).optLong("exportedAt", 0) }.getOrDefault(0)
-        return fromJson(text) to at
+        return Parsed(fromJson(text), at, text)
+    }
+
+    // ---- Holidays, leave, templates and settings in the backup ----
+
+    private fun dpPrefs(c: Context, name: String) =
+        c.applicationContext.createDeviceProtectedStorageContext().getSharedPreferences(name, Context.MODE_PRIVATE)
+    private fun cePrefs(c: Context, name: String) = try {
+        c.applicationContext.getSharedPreferences(name, Context.MODE_PRIVATE)
+    } catch (_: Exception) { null }
+
+    /** SharedPreferences → JSON with a type tag per value. */
+    private fun dump(p: android.content.SharedPreferences?): JSONObject = JSONObject().apply {
+        p?.all?.forEach { (k, v) ->
+            when (v) {
+                is String -> put(k, JSONObject().put("t", "s").put("v", v))
+                is Boolean -> put(k, JSONObject().put("t", "b").put("v", v))
+                is Int -> put(k, JSONObject().put("t", "i").put("v", v))
+                is Long -> put(k, JSONObject().put("t", "l").put("v", v))
+                is Float -> put(k, JSONObject().put("t", "f").put("v", v.toDouble()))
+                is Set<*> -> put(k, JSONObject().put("t", "ss").put("v", JSONArray(v.map { it.toString() })))
+            }
+        }
+    }
+
+    private fun load(p: android.content.SharedPreferences?, o: JSONObject?, skip: Set<String> = emptySet()) {
+        if (p == null || o == null) return
+        val e = p.edit()
+        o.keys().forEach { k ->
+            if (k in skip) return@forEach
+            val v = o.optJSONObject(k) ?: return@forEach
+            when (v.optString("t")) {
+                "s" -> e.putString(k, v.optString("v"))
+                "b" -> e.putBoolean(k, v.optBoolean("v"))
+                "i" -> e.putInt(k, v.optInt("v"))
+                "l" -> e.putLong(k, v.optLong("v"))
+                "f" -> e.putFloat(k, v.optDouble("v").toFloat())
+                "ss" -> e.putStringSet(k, v.optJSONArray("v")?.let { a -> (0 until a.length()).map { a.getString(it) }.toSet() } ?: emptySet())
+            }
+        }
+        e.apply()
+    }
+
+    /** Tasks plus holidays, leave, templates and settings. */
+    fun toFullJson(context: Context): String = JSONObject(toJson(TaskDb.get(context).all())).apply {
+        put("extras", JSONObject().apply {
+            put("workdays", dump(runCatching { dpPrefs(context, "workdays") }.getOrNull()))
+            put("alarm", dump(runCatching { dpPrefs(context, "alarm") }.getOrNull()))
+            put("appearance", dump(cePrefs(context, "appearance")))
+            put("templates", dump(cePrefs(context, "templates")))
+        })
+    }.toString(2)
+
+    /**
+     * Holidays, leave and templates are always added (merged). Weekly off, alarm and
+     * appearance settings are taken from the backup only when replacing everything.
+     */
+    fun restoreExtras(context: Context, text: String, replace: Boolean) {
+        val ex = runCatching { JSONObject(text).optJSONObject("extras") }.getOrNull() ?: return
+        val wd = ex.optJSONObject("workdays")
+        if (wd != null) {
+            val p = dpPrefs(context, "workdays")
+            fun set(k: String) = wd.optJSONObject(k)?.optJSONArray("v")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
+            val e = p.edit()
+            for (k in listOf("holidays", "leaves")) {
+                val mine = p.getStringSet(k, emptySet())!!
+                val mineDates = mine.map { it.substringBefore("|") }.toSet()
+                e.putStringSet(k, mine + set(k).filter { it.substringBefore("|") !in mineDates })
+            }
+            if (replace) wd.optJSONObject("off")?.optString("v")?.let { e.putString("off", it) }
+            e.apply()
+            WorkDays.load(context)
+        }
+        // Templates: add the ones with a new name.
+        ex.optJSONObject("templates")?.optJSONObject("list")?.optString("v")?.let { s ->
+            runCatching {
+                val theirs = JSONArray(s)
+                val mine = Templates.all(context).map { it.title.lowercase() }.toSet()
+                val p = cePrefs(context, "templates")
+                val merged = JSONArray(p?.getString("list", "[]") ?: "[]")
+                for (i in 0 until theirs.length()) {
+                    val o = theirs.getJSONObject(i)
+                    if (o.optString("title").lowercase() !in mine) merged.put(o)
+                }
+                p?.edit()?.putString("list", merged.toString())?.apply()
+            }
+        }
+        if (replace) {
+            load(runCatching { dpPrefs(context, "alarm") }.getOrNull(), ex.optJSONObject("alarm"), skip = setOf("done_cleared_at"))
+            load(cePrefs(context, "appearance"), ex.optJSONObject("appearance"))
+            Appearance.reload(context)
+        }
+        TaskActions.recomputeWorkdays(context)
+        AlarmScheduler.rescheduleAll(context)
     }
 
     /** "ToDo_backup_26-11-28_113955.json": date and time of the backup in the file name. */

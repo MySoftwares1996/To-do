@@ -47,6 +47,7 @@ class HolidaysActivity : BaseActivity() {
             list.label(getString(if (leaveMode) R.string.leave_title else R.string.msg_holidays))
             list.group().row(getString(if (leaveMode) R.string.leave_none else R.string.msg_no_holidays_yet), "", centered = true)
         }
+        if (leaveMode) { renderLeaveRanges(); return }
         byYear.forEach { (year, items) ->
             list.label(year.toString())
             val g = list.group()
@@ -57,6 +58,39 @@ class HolidaysActivity : BaseActivity() {
             }
         }
         list.footer(getString(if (leaveMode) R.string.leave_footer else R.string.hol_footer))
+    }
+
+    /** Leave shown as ranges: "2 – 11 Dec · 10 days". Tap to remove the whole range. */
+    private fun renderLeaveRanges() {
+        val dates = days.keys.sorted()
+        val ranges = mutableListOf<MutableList<LocalDate>>()
+        dates.forEach { d ->
+            val last = ranges.lastOrNull()
+            if (last != null && last.last().plusDays(1) == d) last += d else ranges += mutableListOf(d)
+        }
+        val today = LocalDate.now()
+        val (past, upcoming) = ranges.partition { it.last().isBefore(today) }
+        fun group(label: String, list0: List<List<LocalDate>>) {
+            if (list0.isEmpty()) return
+            list.label(label)
+            val g = list.group()
+            list0.forEach { r ->
+                val from = r.first(); val to = r.last()
+                val text = if (from == to) DateTimeFormatter.ofPattern("EEE, d MMM yyyy").format(from)
+                else DateTimeFormatter.ofPattern(if (from.month == to.month) "d" else "d MMM").format(from) + " – " +
+                    DateTimeFormatter.ofPattern("d MMM yyyy").format(to)
+                g.row(text, resources.getQuantityString(R.plurals.leave_days, r.size, r.size)) {
+                    AlertDialog.Builder(this)
+                        .setTitle(getString(R.string.leave_remove_q, text))
+                        .setPositiveButton(getString(R.string.msg_delete)) { _, _ -> update(days - r.toSet()) }
+                        .setNegativeButton(getString(R.string.ui_cancel), null)
+                        .show()
+                }
+            }
+        }
+        group(getString(R.string.leave_upcoming), upcoming)
+        group(getString(R.string.leave_past), past.reversed())
+        list.footer(getString(R.string.leave_footer))
     }
 
     private fun confirmDelete(date: LocalDate, name: String) {

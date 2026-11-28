@@ -25,6 +25,7 @@ import java.io.File
 
 class MainActivity : BaseActivity() {
     override val wrapWithToolbar = false
+    override val lockable = false // the main screen shows its own lock cover
 
     private lateinit var adapter: TaskAdapter
     private lateinit var list: RecyclerView
@@ -277,11 +278,6 @@ class MainActivity : BaseActivity() {
         lockCover = null
     }
 
-    override fun onStop() {
-        super.onStop()
-        AppLock.onLeave()
-    }
-
     override fun onResume() {
         super.onResume()
         showLockIfNeeded()
@@ -343,27 +339,31 @@ class MainActivity : BaseActivity() {
     /** Tick checklist steps straight from the list. */
     private fun showChecklist(task: Task) {
         haptic()
-        val fresh = TaskDb.get(this).get(task.id) ?: return
+        val fresh = task // the row was drawn from the database moments ago
         if (fresh.checklist.isEmpty()) return
         val checked = fresh.checklist.map { it.done }.toBooleanArray()
         AlertDialog.Builder(this)
             .setTitle(fresh.title)
             .setMultiChoiceItems(fresh.checklist.map { it.text }.toTypedArray(), checked) { _, i, on -> checked[i] = on }
             .setPositiveButton(getString(R.string.chk_dialog_save)) { _, _ ->
-                val now = TaskDb.get(this).get(task.id) ?: return@setPositiveButton
-                if (now.dueAt != fresh.dueAt || now.done) { refresh(); return@setPositiveButton } // changed meanwhile
-                val list = now.checklist.mapIndexed { i, item -> item.copy(done = checked.getOrElse(i) { item.done }) }
-                TaskDb.get(this).save(now.copy(checklist = list))
+                bg({
+                    val now = TaskDb.get(this).get(task.id)
+                    if (now == null || now.dueAt != fresh.dueAt || now.done) null // changed meanwhile
+                    else {
+                        val list = now.checklist.mapIndexed { i, item -> item.copy(done = checked.getOrElse(i) { item.done }) }
+                        TaskDb.get(this).save(now.copy(checklist = list))
+                    }
+                }) { saved ->
                 refresh()
+                val list = saved?.checklist ?: return@bg
                 if (list.all { it.done } && !fresh.checklist.all { it.done }) {
                     AlertDialog.Builder(this)
                         .setTitle(getString(R.string.chk_all_done_title))
                         .setMessage(getString(R.string.chk_all_done_msg))
-                        .setPositiveButton(getString(R.string.chk_all_done_yes)) { _, _ ->
-                            TaskDb.get(this).get(task.id)?.let { toggleDone(it) }
-                        }
+                        .setPositiveButton(getString(R.string.chk_all_done_yes)) { _, _ -> toggleDone(saved) }
                         .setNegativeButton(getString(R.string.chk_all_done_no), null)
                         .show()
+                }
                 }
             }
             .setNegativeButton(getString(R.string.ui_cancel), null)
@@ -371,10 +371,8 @@ class MainActivity : BaseActivity() {
     }
 
     /** Nothing left for today: a short 🎉 moment. */
-    private fun celebrateIfDayDone() {
+    private fun celebrate() {
         if (tab != Tab.TODAY || onSettings) return
-        val endOfDay = java.time.LocalDate.now().plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
-        if (TaskDb.get(this).all().any { !it.done && it.dueAt < endOfDay }) return
         val root = findViewById<android.view.ViewGroup>(R.id.root)
         val v = android.widget.TextView(this).apply {
             text = "🎉\n" + getString(R.string.celebrate_text)
@@ -402,29 +400,49 @@ class MainActivity : BaseActivity() {
         )
     }
 
+    /** Runs database work in the background, then [ui] on the screen thread. */
+    private fun <T> bg(work: () -> T, ui: (T) -> Unit) {
+        io.execute {
+            val r = work()
+            runOnUiThread { if (!isFinishing && !isDestroyed) ui(r) }
+        }
+    }
+
     private fun toggleDone(task: Task) {
         haptic()
-        val before = TaskDb.get(this).get(task.id) ?: return
-        // Ignore a stale tap: the task already changed since this row was shown (double tap).
-        if (before.done != task.done || before.dueAt != task.dueAt) { refresh(); return }
-        if (before.done) {
-            TaskActions.undoDone(this, task.id)
+        // Result: null = stale tap, Pair(before, nextDue or null if undone)
+        bg({
+            val before = TaskDb.get(this).get(task.id)
+            when {
+                before == null -> null
+                // Ignore a stale tap: the task already changed since this row was shown (double tap).
+                before.done != task.done || before.dueAt != task.dueAt -> null
+                before.done -> { TaskActions.undoDone(this, task.id); Triple(before, 0L, false) }
+                else -> {
+                    TaskActions.done(this, task.id, task.dueAt)
+                    val endOfDay = java.time.LocalDate.now().plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+                    val dayDone = TaskDb.get(this).all().none { !it.done && it.dueAt < endOfDay }
+                    Triple(before, TaskDb.get(this).get(task.id)?.dueAt ?: before.dueAt, dayDone)
+                }
+            }
+        }) { r ->
             refresh()
-            return
+            if (r == null || r.second == 0L) return@bg
+            val (before, next, dayDone) = r
+            val msg = if (before.repeat == Repeat.NONE) getString(R.string.main_completed, before.title)
+            else getString(R.string.main_completed_next, TaskAdapter.friendlyTime(next))
+            showUndo(msg, before, undoesDone = true)
+            if (dayDone) celebrate()
         }
-        TaskActions.done(this, task.id, task.dueAt)
-        refresh()
-        val msg = if (before.repeat == Repeat.NONE) getString(R.string.main_completed, before.title)
-        else getString(R.string.main_completed_next, TaskAdapter.friendlyTime(TaskDb.get(this).get(task.id)?.dueAt ?: before.dueAt))
-        showUndo(msg, before, undoesDone = true)
-        celebrateIfDayDone()
     }
 
     /** Undo one completed date of a repeating task (only the newest one). */
     private fun undoHistory(h: TaskDb.Done) {
         haptic()
-        if (!TaskActions.undoHistory(this, h)) toast(getString(R.string.done_undo_only_latest))
-        refresh()
+        bg({ TaskActions.undoHistory(this, h) }) { ok ->
+            if (!ok) toast(getString(R.string.done_undo_only_latest))
+            refresh()
+        }
     }
 
     private fun showHistoryMenu(h: TaskDb.Done) {
@@ -445,7 +463,7 @@ class MainActivity : BaseActivity() {
         val actions = mutableListOf<Pair<String, () -> Unit>>()
         actions += (if (task.done) getString(R.string.menu_mark_not_done) else getString(R.string.menu_mark_done)) to { toggleDone(task) }
         if (!task.done) actions += getString(R.string.menu_snooze_hour) to {
-            TaskActions.snooze(this, task.id, 60); refresh()
+            bg({ TaskActions.snooze(this, task.id, 60) }) { refresh() }
         }
         actions += getString(R.string.menu_duplicate) to {
             // Same settings, new task; the user can change the date afterwards.
@@ -454,16 +472,15 @@ class MainActivity : BaseActivity() {
             val now = System.currentTimeMillis()
             val nextDue = if (task.dueAt > now) task.dueAt
             else Recurrence.nextAfter(task.startAt, task.repeat, now, task.workday, task.endOffset) ?: task.dueAt
-            val copy = TaskDb.get(this).save(
-                task.copy(
-                    id = 0, title = getString(R.string.menu_copy_suffix, task.title), done = false,
-                    dueAt = nextDue, snoozeUntil = 0, advanceShownFor = 0, autoRepeat = false,
-                    rangFor = if (nextDue <= now) nextDue else 0,
-                )
+            val copy = task.copy(
+                id = 0, title = getString(R.string.menu_copy_suffix, task.title), done = false,
+                dueAt = nextDue, snoozeUntil = 0, advanceShownFor = 0, autoRepeat = false,
+                rangFor = if (nextDue <= now) nextDue else 0,
             )
-            AlarmScheduler.schedule(this, copy)
-            refresh()
-            toast(getString(R.string.menu_duplicated))
+            bg({ AlarmScheduler.schedule(this, TaskDb.get(this).save(copy)) }) {
+                refresh()
+                toast(getString(R.string.menu_duplicated))
+            }
         }
         actions += getString(R.string.menu_delete) to { deleteWithUndo(task) }
         AlertDialog.Builder(this)
@@ -474,18 +491,20 @@ class MainActivity : BaseActivity() {
 
     private fun deleteWithUndo(task: Task) {
         haptic()
-        TaskActions.delete(this, task.id)
-        refresh()
-        showUndo(getString(R.string.main_deleted, task.title), task)
+        bg({ TaskActions.delete(this, task.id) }) {
+            refresh()
+            showUndo(getString(R.string.main_deleted, task.title), task)
+        }
     }
 
     private fun showUndo(msg: String, snapshot: Task, undoesDone: Boolean = false) {
         Snackbar.make(findViewById(R.id.root), msg, Snackbar.LENGTH_LONG)
             .setAnchorView(R.id.bottom_nav)
             .setAction(getString(R.string.main_undo)) {
-                if (undoesDone) TaskDb.get(this).unlogLast(snapshot.id)
-                AlarmScheduler.schedule(this, TaskDb.get(this).restore(snapshot))
-                refresh()
+                bg({
+                    if (undoesDone) TaskDb.get(this).unlogLast(snapshot.id)
+                    AlarmScheduler.schedule(this, TaskDb.get(this).restore(snapshot))
+                }) { refresh() }
             }
             .show()
     }

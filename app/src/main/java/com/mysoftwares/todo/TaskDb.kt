@@ -13,12 +13,25 @@ import android.database.sqlite.SQLiteOpenHelper
 class TaskDb private constructor(private val appContext: Context) :
     SQLiteOpenHelper(appContext.createDeviceProtectedStorageContext(), "tasks.db", null, 7) {
 
-    /** Keep the home screen widget in sync with every change. */
+    /**
+     * Keep the widget, app-icon count and backup in sync. Several quick changes
+     * (ticking a few tasks) are batched into one update 0.7 s after the last one.
+     */
     private fun changed() {
-        TaskWidget.refresh(appContext)
         Backup.scheduleAuto(appContext)
-        Notifications.updateBadge(appContext)
+        synchronized(this) {
+            pendingSync?.cancel(false)
+            pendingSync = syncWorker.schedule({
+                TaskWidget.refresh(appContext)
+                Notifications.updateBadge(appContext)
+            }, 700, java.util.concurrent.TimeUnit.MILLISECONDS)
+        }
     }
+
+    private val syncWorker = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r ->
+        Thread(r, "todo-sync").apply { isDaemon = true }
+    }
+    private var pendingSync: java.util.concurrent.ScheduledFuture<*>? = null
 
     companion object {
         @Volatile private var instance: TaskDb? = null

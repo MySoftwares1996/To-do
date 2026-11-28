@@ -14,6 +14,7 @@ import androidx.appcompat.app.AppCompatActivity
 /** Full-screen alarm shown over the lock screen. */
 class AlarmActivity : BaseActivity() {
     override val wrapWithToolbar = false
+    override val lockable = false // alarms always show, even when the app is locked
 
     private var taskId: Long = -1
     private var shownDue: Long = 0

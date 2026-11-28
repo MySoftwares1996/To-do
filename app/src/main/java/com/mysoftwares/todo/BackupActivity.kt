@@ -116,7 +116,7 @@ class BackupActivity : BaseActivity() {
             val r = runCatching {
                 val dir = java.io.File(cacheDir, "reports").apply { mkdirs() }
                 val file = java.io.File(dir, Backup.fileNameNow())
-                file.writeText(Backup.toJson(TaskDb.get(this).all()))
+                file.writeText(Backup.toFullJson(this))
                 androidx.core.content.FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
             }
             runOnUiThread {
@@ -167,15 +167,15 @@ class BackupActivity : BaseActivity() {
 
     private fun restoreFrom(uri: Uri) {
         io.execute {
-            val result = runCatching { Backup.readWithDate(this, uri) }
+            val result = runCatching { Backup.readFull(this, uri) }
             runOnUiThread {
-                result.onSuccess { (tasks, at) -> confirmRestore(tasks, at) }
+                result.onSuccess { p -> confirmRestore(p.tasks, p.at, p.text) }
                     .onFailure { Toast.makeText(this, it.message ?: getString(R.string.msg_could_not_read_the_file), Toast.LENGTH_LONG).show() }
             }
         }
     }
 
-    private fun confirmRestore(tasks: List<Task>, backupAt: Long = 0) {
+    private fun confirmRestore(tasks: List<Task>, backupAt: Long = 0, text: String = "") {
         if (tasks.isEmpty()) {
             Toast.makeText(this, getString(R.string.msg_this_backup_has_no_tasks), Toast.LENGTH_LONG).show(); return
         }
@@ -190,20 +190,22 @@ class BackupActivity : BaseActivity() {
             .setNegativeButton(getString(R.string.ui_cancel), null)
         if (current == 0) {
             dialog.setMessage(from + getString(R.string.msg_all_alarms_will_be_set_again))
-                .setPositiveButton(getString(R.string.ui_restore)) { _, _ -> doRestore(tasks, replace = true) }
+                .setPositiveButton(getString(R.string.ui_restore)) { _, _ -> doRestore(tasks, replace = true, text) }
         } else {
             dialog.setMessage(
                 from + getString(R.string.restore_have, current)
             )
-                .setPositiveButton(getString(R.string.ui_add)) { _, _ -> doRestore(tasks, replace = false) }
-                .setNeutralButton(getString(R.string.msg_replace)) { _, _ -> doRestore(tasks, replace = true) }
+                .setPositiveButton(getString(R.string.ui_add)) { _, _ -> doRestore(tasks, replace = false, text) }
+                .setNeutralButton(getString(R.string.msg_replace)) { _, _ -> doRestore(tasks, replace = true, text) }
         }
         dialog.show()
     }
 
-    private fun doRestore(tasks: List<Task>, replace: Boolean) {
+    private fun doRestore(tasks: List<Task>, replace: Boolean, text: String) {
         io.execute {
-            val result = runCatching { Backup.restore(this, tasks, replace) }
+            val result = runCatching {
+                Backup.restore(this, tasks, replace).also { runCatching { Backup.restoreExtras(this, text, replace) } }
+            }
             runOnUiThread {
                 result.onSuccess { n ->
                     Toast.makeText(this, getString(R.string.restore_done, n), Toast.LENGTH_LONG).show()

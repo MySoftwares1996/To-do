@@ -9,6 +9,7 @@ class App : Application() {
         WorkDays.load(this)
         Notifications.createChannels(this)
         Appearance.init(this)
+        AppLock.register(this)
         migrateDailyToWorkingDays()
     }
 

@@ -287,17 +287,18 @@ class EditTaskActivity : BaseActivity() {
         whenDate.text = if (rep0.usesEndOffset()) endOffsetLabel(endOffset)
         else java.text.SimpleDateFormat(pattern, java.util.Locale.getDefault()).format(java.util.Date(ms))
         whenTime.text = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(ms))
-        setValue(rowRepeat, if (repeatIndex == 0) "Never" else Repeat.entries[repeatIndex].label, accent = false)
+        setValue(rowRepeat, if (repeatIndex == 0) getString(R.string.edit_never) else Repeat.entries[repeatIndex].label, accent = false)
         setValue(rowEarly, when (advances.size) {
-            0 -> "None"
+            0 -> getString(R.string.edit_none)
             else -> advances.sorted().joinToString(", ") { m ->
                 // short labels: "1 day, 2 days"
-                ADVANCE_OPTIONS.firstOrNull { it.first == m }?.second?.removeSuffix(" before") ?: "$m min"
+                ADVANCE_OPTIONS.firstOrNull { it.first == m }?.second?.removeSuffix(getString(R.string.edit_before_suffix))
+                    ?: getString(R.string.edit_min, m)
             }
         }, accent = false)
-        setValue(rowPriority, if (priority == Priority.NONE) "None" else "${priority.label} ${priority.marks}", accent = false)
+        setValue(rowPriority, if (priority == Priority.NONE) getString(R.string.edit_none) else "${priority.label} ${priority.marks}", accent = false)
         // For month-end / quarter-end show the next actual date, e.g. "Next: Fri, 28 Nov".
-        val nextText = if (rep0.usesEndOffset()) {
+        val nextText = if (rep0 != Repeat.NONE) {
             val rule = if (rep0.usesWorkdayRule()) WorkdayRule.entries[workdayIndex] else WorkdayRule.SAME_DAY
             val next = Recurrence.nextAfter(startFor(rep0), rep0, System.currentTimeMillis(), rule, endOffset, keepThisPeriod = true)
             val fmt = java.text.SimpleDateFormat("EEE, d MMM", java.util.Locale.getDefault())
@@ -305,13 +306,13 @@ class EditTaskActivity : BaseActivity() {
             val plain = Recurrence.nextAfter(startFor(rep0), rep0, (next ?: 0L) - 7L * 86_400_000L, WorkdayRule.SAME_DAY, endOffset)
             val moved = if (next != null && plain != null && fmt.format(java.util.Date(plain)) != fmt.format(java.util.Date(next)) &&
                 kotlin.math.abs(plain - next) < 8L * 86_400_000L
-            ) " (moved from ${fmt.format(java.util.Date(plain))} – off day)" else ""
-            next?.let { "Next: " + fmt.format(java.util.Date(it)) + moved + ". " }.orEmpty()
+            ) getString(R.string.edit_moved_from, fmt.format(java.util.Date(plain))) else ""
+            next?.let { getString(R.string.edit_next, fmt.format(java.util.Date(it)) + moved) + " " }.orEmpty()
         } else ""
         findViewById<TextView>(R.id.important_note).text = nextText +
-            (if (remindType == RemindType.ALARM) "Alarm: full-screen ringing. " else "Notification: one alert with Done / Snooze. ") +
-                "Important: reminds again every ${AlarmPrefs.nagMinutes(this)} min until Done." +
-                if (advances.isNotEmpty()) " Early reminders ring ${EarlyChime.TIMES} times." else ""
+            getString(if (remindType == RemindType.ALARM) R.string.edit_note_alarm else R.string.edit_note_notification) + " " +
+                getString(R.string.edit_note_important, AlarmPrefs.nagMinutes(this)) +
+                if (advances.isNotEmpty()) " " + getString(R.string.edit_note_early, EarlyChime.TIMES) else ""
         val rep = Repeat.entries[repeatIndex]
         val showWorkday = rep.usesWorkdayRule()
         findViewById<View>(R.id.workday_wrap).visibility = if (showWorkday) View.VISIBLE else View.GONE

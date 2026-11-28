@@ -419,4 +419,22 @@
     <string name="leave_pick">Leave from – to</string>
     <string name="leave_footer">Tap Add and pick the first and last day of your leave. Daily tasks are not created on these days, and other repeating tasks set to Previous or Next working day move around them. Tap a day to remove it.</string>
     <string name="hol_footer">Holidays are off days: daily tasks set to “Working days only” skip them, and tasks set to “Previous” or “Next working day” move around them. Tap a holiday to delete it. Holidays older than a year are removed automatically.</string>
+    <!-- Task form -->
+    <string name="edit_never">Never</string>
+    <string name="edit_none">None</string>
+    <string name="edit_before_suffix">" before"</string>
+    <string name="edit_min">%1$d min</string>
+    <string name="edit_next">Next: %1$s.</string>
+    <string name="edit_moved_from">" (moved from %1$s – off day)"</string>
+    <string name="edit_note_alarm">Alarm: full-screen ringing.</string>
+    <string name="edit_note_notification">Notification: one alert with Done / Snooze.</string>
+    <string name="edit_note_important">Important: reminds again every %1$d min until Done.</string>
+    <string name="edit_note_early">Early reminders ring %1$d times.</string>
+    <plurals name="leave_days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
+    <string name="leave_remove_q">Remove leave %1$s?</string>
+    <string name="leave_upcoming">Upcoming</string>
+    <string name="leave_past">Past</string>
 </resources>
