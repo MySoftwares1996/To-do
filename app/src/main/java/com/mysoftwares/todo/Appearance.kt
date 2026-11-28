@@ -37,9 +37,9 @@ object Appearance {
         val label: String get() = Res.s(labelRes)
     }
 
-    /** COMPACT = iOS inset grouped list (default); CARDS = separate rounded cards. */
+    /** COMPACT = iOS inset grouped list (default); CARDS = separate rounded cards; COLOR = colour cards. */
     enum class ListStyle(private val labelRes: Int) {
-        CARDS(R.string.ui_cards), COMPACT(R.string.ui_grouped);
+        CARDS(R.string.ui_cards), COMPACT(R.string.ui_grouped), COLOR(R.string.ui_color_cards);
 
         val label: String get() = Res.s(labelRes)
     }

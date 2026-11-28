@@ -50,6 +50,7 @@ class AppearanceActivity : BaseActivity() {
         listOf(
             Appearance.ListStyle.COMPACT to getString(R.string.ui_grouped),
             Appearance.ListStyle.CARDS to getString(R.string.ui_cards),
+            Appearance.ListStyle.COLOR to getString(R.string.ui_color_cards),
         ).forEach { (s, label) ->
             style.row(label, if (Appearance.listStyle(this) == s) "✓" else "") {
                 Appearance.setListStyle(this, s); render()

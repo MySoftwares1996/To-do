@@ -47,4 +47,18 @@
     <color name="accent_pink_on_container">#FFFFFF</color>
     <color name="ios_tabbar">#161618</color>
     <color name="ios_search">#1C1C1E</color>
+    <!-- Colour cards (task list style) -->
+    <color name="card_hi">#3A1E1C</color>
+    <color name="card_hi_foot">#4A2724</color>
+    <color name="card_hi_text">#FF9C8C</color>
+    <color name="card_md">#36280F</color>
+    <color name="card_md_foot">#463413</color>
+    <color name="card_md_text">#FFC26B</color>
+    <color name="card_no">#16233C</color>
+    <color name="card_no_foot">#1D2E4E</color>
+    <color name="card_no_text">#8FB8FF</color>
+    <color name="card_done">#1C1C1E</color>
+    <color name="card_done_foot">#242426</color>
+    <color name="card_chip">#14FFFFFF</color>
+    <color name="card_bar_track">#1FFFFFFF</color>
 </resources>

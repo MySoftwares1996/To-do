@@ -46,6 +46,8 @@ class TaskAdapter(
     private val onHistory: (TaskDb.Done, longPress: Boolean) -> Unit = { _, _ -> },
     /** true = iOS inset grouped list; false = separate rounded cards. */
     private val grouped: Boolean = true,
+    /** "Colour cards": priority-tinted cards with a date chip and a footer strip. */
+    private val colorCards: Boolean = false,
 ) : ListAdapter<Row, RecyclerView.ViewHolder>(DIFF) {
 
     companion object {
@@ -54,6 +56,7 @@ class TaskAdapter(
         private const val T_HEADER = 2
         private const val T_TASK = 3
         private const val T_EMPTY = 4
+        private const val T_TASK_COLOR = 5
 
         private val DIFF = object : DiffUtil.ItemCallback<Row>() {
             override fun areItemsTheSame(a: Row, b: Row) = when {
@@ -210,7 +213,7 @@ class TaskAdapter(
         is Row.Banner -> T_BANNER
         is Row.Summary -> T_SUMMARY
         is Row.Header -> T_HEADER
-        is Row.Item -> T_TASK
+        is Row.Item -> if (colorCards) T_TASK_COLOR else T_TASK
         is Row.Empty -> T_EMPTY
     }
 
@@ -223,6 +226,7 @@ class TaskAdapter(
             T_SUMMARY -> R.layout.item_summary
             T_HEADER -> R.layout.item_header
             T_EMPTY -> R.layout.item_empty
+            T_TASK_COLOR -> R.layout.item_task_color
             else -> R.layout.item_task
         }
         return VH(inf.inflate(layout, parent, false))
@@ -244,7 +248,7 @@ class TaskAdapter(
                 v.findViewById<TextView>(R.id.header_count).text = row.count.toString()
             }
             is Row.Empty -> v.findViewById<TextView>(R.id.empty_title).text = row.text
-            is Row.Item -> bindTask(v, row)
+            is Row.Item -> if (colorCards) bindColorCard(v, row) else bindTask(v, row)
         }
     }
 
@@ -358,6 +362,13 @@ class TaskAdapter(
             }))
         }
 
+        bindActions(v, row)
+    }
+
+    /** Tick circle, tap and long-press (shared by both row layouts). */
+    private fun bindActions(v: View, row: Row.Item) {
+        val t = row.task
+        val ctx = v.context
         // rows are reused: undo any slide-away animation
         v.animate().cancel(); v.alpha = 1f; v.translationX = 0f
 
@@ -378,5 +389,82 @@ class TaskAdapter(
         }
         v.setOnClickListener { onClick(t) }
         v.setOnLongClickListener { row.history?.let { onHistory(it, true) } ?: onLongPress(t); true }
+    }
+
+    /** "Colour cards" row. */
+    private fun bindColorCard(v: View, row: Row.Item) {
+        val t = row.task
+        val ctx = v.context
+        val now = System.currentTimeMillis()
+        val d = ctx.resources.displayMetrics.density
+        fun c(id: Int) = ContextCompat.getColor(ctx, id)
+        val overdue = !t.done && t.dueAt < now
+        val (bgRes, footRes, textRes) = when {
+            t.done -> Triple(R.color.card_done, R.color.card_done_foot, R.color.ios_secondary)
+            t.important || t.priority == Priority.HIGH -> Triple(R.color.card_hi, R.color.card_hi_foot, R.color.card_hi_text)
+            t.priority == Priority.MEDIUM -> Triple(R.color.card_md, R.color.card_md_foot, R.color.card_md_text)
+            else -> Triple(R.color.card_no, R.color.card_no_foot, R.color.card_no_text)
+        }
+        val tint = c(textRes)
+        v.background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 18 * d; setColor(c(bgRes)) }
+        v.clipToOutline = true
+        v.elevation = 0f
+        (v.layoutParams as? RecyclerView.LayoutParams)?.let {
+            it.topMargin = (5 * d).toInt(); it.bottomMargin = it.topMargin
+            it.leftMargin = (2 * d).toInt(); it.rightMargin = it.leftMargin
+            v.layoutParams = it
+        }
+
+        // Date chip: weekday for the coming week, month otherwise.
+        val day = day(t.dueAt)
+        val today = LocalDate.now()
+        v.findViewById<View>(R.id.date_chip).background =
+            android.graphics.drawable.GradientDrawable().apply { cornerRadius = 11 * d; setColor(c(R.color.card_chip)) }
+        v.findViewById<TextView>(R.id.date_top).apply {
+            val pattern = if (day.isAfter(today) && day.isBefore(today.plusDays(7))) "EEE" else "MMM"
+            text = java.time.format.DateTimeFormatter.ofPattern(pattern).format(day)
+            setTextColor(if (overdue) c(R.color.ios_red) else tint)
+        }
+        v.findViewById<TextView>(R.id.date_num).text = day.dayOfMonth.toString()
+
+        v.findViewById<TextView>(R.id.title).apply {
+            text = t.title
+            paintFlags = if (t.done) paintFlags or Paint.STRIKE_THRU_TEXT_FLAG else paintFlags and Paint.STRIKE_THRU_TEXT_FLAG.inv()
+            setTextColor(c(if (t.done) R.color.ios_secondary else R.color.ios_label))
+        }
+        v.findViewById<android.widget.ProgressBar>(R.id.bar).apply {
+            visibility = if (t.checklist.isEmpty()) View.GONE else View.VISIBLE
+            if (t.checklist.isNotEmpty()) progress = t.checklist.count { it.done } * 100 / t.checklist.size
+        }
+        v.findViewById<TextView>(R.id.repeat).apply {
+            text = t.notes.lineSequence().firstOrNull().orEmpty()
+            visibility = if (t.notes.isBlank()) View.GONE else View.VISIBLE
+        }
+
+        // Footer: what kind of task on the left, the time on the right.
+        val parts = mutableListOf<String>()
+        if (!t.done) {
+            if (t.important) parts += "⚠ " + ctx.getString(R.string.alarm_tag_important)
+            if (t.priority != Priority.NONE) parts += t.priority.marks + " " + t.priority.label
+            if (t.snoozeUntil > 0) parts += (if (t.autoRepeat) "⟳ " else "⏰ ") +
+                DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(t.snoozeUntil))
+        }
+        if (t.repeat != Repeat.NONE) parts += "↻ " + t.repeat.label + if (t.repeat.usesEndOffset() && t.endOffset > 0) " −${t.endOffset}" else ""
+        if (t.checklist.isNotEmpty()) parts += "☑ ${t.checklist.count { it.done }}/${t.checklist.size}"
+        if (row.history != null && row.nextDue > 0)
+            parts += ctx.getString(R.string.done_next_tag, java.time.format.DateTimeFormatter.ofPattern("d MMM").format(day(row.nextDue)))
+        if (t.remindType == RemindType.NOTIFICATION) parts += "🔔"
+        v.findViewById<View>(R.id.foot).setBackgroundColor(c(footRes))
+        v.findViewById<TextView>(R.id.foot_left).text = parts.joinToString("  ·  ")
+        v.findViewById<TextView>(R.id.foot_time).apply {
+            val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(t.dueAt))
+            val (_, rel) = timeColumn(t, now).split("\n").let { it[0] to it.getOrElse(1) { "" } }
+            text = if (!t.done && day == today && t.dueAt >= now) "$time · $rel" else time
+            setTextColor(if (overdue) c(R.color.ios_red) else tint)
+        }
+
+        bindActions(v, row)
+        v.findViewById<ImageView>(R.id.check).imageTintList =
+            if (t.done) null else android.content.res.ColorStateList.valueOf(tint)
     }
 }

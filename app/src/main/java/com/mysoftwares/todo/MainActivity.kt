@@ -84,6 +84,7 @@ class MainActivity : BaseActivity() {
                 if (open) startActivity(Intent(this, SetupActivity::class.java)) else refresh()
             },
             grouped = grouped,
+            colorCards = Appearance.listStyle(this) == Appearance.ListStyle.COLOR,
         )
         list.layoutManager = LinearLayoutManager(this)
         list.adapter = adapter

@@ -53,4 +53,18 @@
     <color name="ios_tabbar">#F9F9FB</color>
     <color name="alarm_button">#2C2C2E</color>
     <color name="ios_search">#E3E3E8</color>
+    <!-- Colour cards (task list style) -->
+    <color name="card_hi">#FFECE8</color>
+    <color name="card_hi_foot">#FFDCD5</color>
+    <color name="card_hi_text">#C4362A</color>
+    <color name="card_md">#FFF3E0</color>
+    <color name="card_md_foot">#FFE6C2</color>
+    <color name="card_md_text">#B36200</color>
+    <color name="card_no">#ECF2FF</color>
+    <color name="card_no_foot">#DCE7FF</color>
+    <color name="card_no_text">#2F64C8</color>
+    <color name="card_done">#FFFFFF</color>
+    <color name="card_done_foot">#F2F2F5</color>
+    <color name="card_chip">#BFFFFFFF</color>
+    <color name="card_bar_track">#14000000</color>
 </resources>
