@@ -47,6 +47,10 @@ object AlarmPrefs {
     /** Time used by "Snooze until tomorrow" (minutes after midnight, default 9:00). */
     fun morningMinutes(c: Context) = prefs(c).getInt("morning", 9 * 60)
 
+    /** Overdue count on the app icon. */
+    fun badgeOn(c: Context) = prefs(c).getBoolean("badge_on", true)
+    fun setBadgeOn(c: Context, on: Boolean) = prefs(c).edit().putBoolean("badge_on", on).apply()
+
     /** Tomorrow at the "tomorrow snooze" time, as epoch millis. */
     fun tomorrowMorning(c: Context): Long {
         val m = morningMinutes(c)

@@ -53,6 +53,7 @@ object AlarmScheduler {
         try {
             TaskDb.get(context).all().forEach { schedule(context, it) }
             scheduleSummary(context)
+            Notifications.updateBadge(context)
         } catch (e: Exception) {
             Log.e(TAG, "rescheduleAll failed", e)
         }

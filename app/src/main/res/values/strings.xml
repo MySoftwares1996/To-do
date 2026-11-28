@@ -365,4 +365,46 @@
     <string name="empty_today_all_done">All done for today! 🎉\nYou finished %1$d task(s).</string>
     <string name="celebrate_text">All done for today!</string>
     <string name="chk_dialog_save">Save</string>
+    <!-- Templates -->
+    <string name="tpl_use">📋  Use a template…</string>
+    <string name="tpl_save">Save as template</string>
+    <string name="tpl_saved">Template saved: %1$s</string>
+    <string name="tpl_choose">Templates</string>
+    <string name="tpl_delete">Delete a template…</string>
+    <!-- Widget -->
+    <string name="w_all_done">All done</string>
+    <string name="w_pending">%1$d pending</string>
+    <string name="w_pending_overdue">%1$d pending · %2$d overdue</string>
+    <string name="w_overdue_prefix">Overdue · </string>
+    <!-- App icon count -->
+    <string name="ch_badge">Overdue count</string>
+    <string name="ch_badge_desc">Silent notification that shows the number of overdue tasks on the app icon</string>
+    <string name="badge_section">App icon</string>
+    <string name="badge_switch">Overdue count on app icon</string>
+    <string name="badge_hint">Shows how many tasks are overdue</string>
+    <plurals name="badge_overdue">
+        <item quantity="one">%d overdue task</item>
+        <item quantity="other">%d overdue tasks</item>
+    </plurals>
+    <!-- PDF report -->
+    <string name="rep_share_pdf">Share PDF report</string>
+    <string name="rep_pdf_title">Office To-Do report – %1$s</string>
+    <string name="rep_footer">%1$d tasks completed in %2$s</string>
+    <string name="rep_footer_late">" · %1$d completed late."</string>
+    <string name="rep_col_task">Task</string>
+    <string name="rep_col_due">Due</string>
+    <string name="rep_col_done">Completed</string>
+    <string name="rep_col_on_time">On time</string>
+    <string name="rep_yes">Yes</string>
+    <string name="rep_no">No</string>
+    <string name="rep_page">Page %1$d of %2$d</string>
+    <!-- App lock -->
+    <string name="lock_setting">App lock</string>
+    <string name="lock_title">Unlock Office To-Do</string>
+    <string name="lock_subtitle">Fingerprint, face or your phone PIN</string>
+    <string name="lock_locked">Office To-Do is locked</string>
+    <string name="lock_unlock">Unlock</string>
+    <string name="lock_on">App lock is on. Alarms still ring while locked.</string>
+    <string name="lock_off">App lock is off</string>
+    <string name="lock_no_screen_lock">Set a screen lock or fingerprint on the phone first.</string>
 </resources>

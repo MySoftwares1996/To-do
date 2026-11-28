@@ -16,6 +16,7 @@ class AlarmReceiver : BroadcastReceiver() {
             return
         }
         val id = intent.getLongExtra(AlarmScheduler.EXTRA_TASK_ID, -1)
+        Notifications.updateBadge(context) // this task is now due: count it on the app icon
         if (id < 0) return
         // Keep the CPU awake until the ringing service has started.
         val wl = context.getSystemService(PowerManager::class.java)

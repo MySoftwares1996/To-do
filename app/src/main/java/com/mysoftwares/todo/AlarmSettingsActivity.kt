@@ -59,6 +59,12 @@ class AlarmSettingsActivity : BaseActivity() {
                 AlarmPrefs.setNagMinutes(this, it); render()
             }
         }
+        list.label(getString(R.string.badge_section))
+        list.group().switchRow(getString(R.string.badge_switch), getString(R.string.badge_hint), AlarmPrefs.badgeOn(this)) { on ->
+            AlarmPrefs.setBadgeOn(this, on)
+            AppExecutors.io.execute { Notifications.updateBadge(this) }
+        }
+
         list.label(getString(R.string.summary_section))
         val summary = list.group()
         summary.switchRow(getString(R.string.summary_switch), getString(R.string.summary_hint), AlarmPrefs.summaryOn(this)) { on ->

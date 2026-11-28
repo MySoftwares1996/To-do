@@ -194,6 +194,8 @@ class MainActivity : BaseActivity() {
         main.row(getString(R.string.appearance_title), "›", dot = accent) {
             startActivity(Intent(this, AppearanceActivity::class.java))
         }
+        main.row(getString(R.string.lock_setting), if (AppLock.enabled(this)) getString(R.string.main_on) else getString(R.string.main_off),
+            dot = ContextCompat.getColor(this, R.color.ios_gray)) { toggleLock() }
 
         list.spacer()
         val data = list.group()
@@ -213,6 +215,17 @@ class MainActivity : BaseActivity() {
         }
     }
 
+    /** Turning the lock on or off asks for the fingerprint / PIN first. */
+    private fun toggleLock() {
+        if (!AppLock.available(this)) { toast(getString(R.string.lock_no_screen_lock)); return }
+        val turnOn = !AppLock.enabled(this)
+        AppLock.prompt(this, onSuccess = {
+            AppLock.setEnabled(this, turnOn)
+            toast(getString(if (turnOn) R.string.lock_on else R.string.lock_off))
+            refreshSettings()
+        })
+    }
+
     private fun testAlarm() {
         val at = System.currentTimeMillis() + 60_000
         val t = TaskDb.get(this).save(
@@ -222,8 +235,56 @@ class MainActivity : BaseActivity() {
         toast(getString(R.string.msg_test_alarm_in_1_minute_lock_the_phone_))
     }
 
+    /** Full-screen cover while the app is locked. */
+    private var lockCover: View? = null
+
+    private fun showLockIfNeeded() {
+        if (!AppLock.needsUnlock(this)) { removeLockCover(); return }
+        // Cover already shown (e.g. the prompt was cancelled): wait for the Unlock button, no prompt loop.
+        if (lockCover != null) return
+        run {
+            val root = findViewById<android.view.ViewGroup>(R.id.root)
+            val cover = android.widget.LinearLayout(this).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                gravity = android.view.Gravity.CENTER
+                setBackgroundColor(ContextCompat.getColor(context, R.color.ios_bg))
+                isClickable = true; isFocusable = true // blocks touches to the list behind
+                elevation = 100f
+                addView(android.widget.TextView(context).apply {
+                    text = "🔒"; textSize = 44f; gravity = android.view.Gravity.CENTER
+                })
+                addView(android.widget.TextView(context).apply {
+                    text = getString(R.string.lock_locked); textSize = 17f; gravity = android.view.Gravity.CENTER
+                    setTextColor(ContextCompat.getColor(context, R.color.ios_label))
+                    setPadding(0, 16, 0, 24)
+                })
+                addView(com.google.android.material.button.MaterialButton(context).apply {
+                    text = getString(R.string.lock_unlock)
+                    setOnClickListener { askUnlock() }
+                })
+            }
+            root.addView(cover, android.view.ViewGroup.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT))
+            lockCover = cover
+        }
+        askUnlock()
+    }
+
+    private fun askUnlock() = AppLock.prompt(this, onSuccess = { removeLockCover() })
+
+    private fun removeLockCover() {
+        lockCover?.let { v -> v.animate().alpha(0f).setDuration(180).withEndAction { (v.parent as? android.view.ViewGroup)?.removeView(v) }.start() }
+        lockCover = null
+    }
+
+    override fun onStop() {
+        super.onStop()
+        AppLock.onLeave()
+    }
+
     override fun onResume() {
         super.onResume()
+        showLockIfNeeded()
         // Self-healing: every time the app is opened, all alarms are re-armed (in the background).
         io.execute {
             AlarmScheduler.rescheduleAll(this)
@@ -291,7 +352,7 @@ class MainActivity : BaseActivity() {
             .setPositiveButton(getString(R.string.chk_dialog_save)) { _, _ ->
                 val now = TaskDb.get(this).get(task.id) ?: return@setPositiveButton
                 if (now.dueAt != fresh.dueAt || now.done) { refresh(); return@setPositiveButton } // changed meanwhile
-                val list = now.checklist.mapIndexed { i, it -> it.copy(done = checked.getOrElse(i) { it.done }) }
+                val list = now.checklist.mapIndexed { i, item -> item.copy(done = checked.getOrElse(i) { item.done }) }
                 TaskDb.get(this).save(now.copy(checklist = list))
                 refresh()
                 if (list.all { it.done } && !fresh.checklist.all { it.done }) {

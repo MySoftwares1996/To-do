@@ -21,6 +21,9 @@ object Notifications {
     const val CH_REMINDER = "reminder_v1"
     /** Early reminders: silent channel, the app plays the sound 5 times itself (EarlyChime). */
     const val CH_EARLY = "early_v1"
+    /** Silent "3 overdue tasks" notification that puts the count on the app icon. */
+    const val CH_BADGE = "badge_v1"
+    private const val BADGE_ID = Int.MAX_VALUE - 5
 
     fun createChannels(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
@@ -54,6 +57,14 @@ object Notifications {
                 setSound(null, null)
                 enableVibration(false)
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            }
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(CH_BADGE, context.getString(R.string.ch_badge), NotificationManager.IMPORTANCE_MIN).apply {
+                description = context.getString(R.string.ch_badge_desc)
+                setSound(null, null)
+                enableVibration(false)
+                setShowBadge(true)
             }
         )
         nm.createNotificationChannel(
@@ -211,6 +222,31 @@ object Notifications {
             .addAction(0, context.getString(R.string.msg_already_done), ActionReceiver.intent(context, task.id, ActionReceiver.ACTION_DONE, task.dueAt))
             .build()
         notify(context, ADVANCE_ID_OFFSET + task.id.toInt(), n)
+    }
+
+    /** Overdue count on the app icon (launchers show it from this silent notification). */
+    fun updateBadge(context: Context) {
+        try {
+            val nm = context.getSystemService(NotificationManager::class.java)
+            val now = System.currentTimeMillis()
+            val overdue = if (AlarmPrefs.badgeOn(context)) TaskDb.get(context).all().count { !it.done && it.dueAt < now } else 0
+            if (overdue == 0) { nm.cancel(BADGE_ID); return }
+            val open = PendingIntent.getActivity(
+                context, 8, Intent(context, MainActivity::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val n = NotificationCompat.Builder(context, CH_BADGE)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setContentTitle(context.resources.getQuantityString(R.plurals.badge_overdue, overdue, overdue))
+                .setNumber(overdue)
+                .setBadgeIconType(NotificationCompat.BADGE_ICON_SMALL)
+                .setPriority(NotificationCompat.PRIORITY_MIN)
+                .setOnlyAlertOnce(true)
+                .setSilent(true)
+                .setContentIntent(open)
+                .build()
+            notify(context, BADGE_ID, n)
+        } catch (_: Exception) { }
     }
 
     const val ADVANCE_ID_OFFSET = 1_000_000

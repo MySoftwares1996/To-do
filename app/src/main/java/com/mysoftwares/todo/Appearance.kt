@@ -59,7 +59,7 @@ object Appearance {
 
     fun setMode(c: Context, m: Mode) { save(c) { putString("mode", m.name) }; AppCompatDelegate.setDefaultNightMode(m.night) }
     fun setAccent(c: Context, a: Accent) = save(c) { putString("accent", a.name) }
-    fun setListStyle(c: Context, s: ListStyle) = save(c) { putString("list", s.name) }
+    fun setListStyle(c: Context, s: ListStyle) { save(c) { putString("list", s.name) }; TaskWidget.refresh(c) }
     fun setLargeText(c: Context, on: Boolean) = save(c) { putBoolean("large_text", on) }
 
     private fun save(c: Context, block: android.content.SharedPreferences.Editor.() -> Unit) {

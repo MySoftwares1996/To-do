@@ -17,6 +17,7 @@ class TaskDb private constructor(private val appContext: Context) :
     private fun changed() {
         TaskWidget.refresh(appContext)
         Backup.scheduleAuto(appContext)
+        Notifications.updateBadge(appContext)
     }
 
     companion object {

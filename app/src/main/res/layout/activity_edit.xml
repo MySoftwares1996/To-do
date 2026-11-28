@@ -67,6 +67,26 @@
             android:paddingTop="10dp"
             android:paddingBottom="20dp">
 
+            <!-- "Use a template…" (new tasks, when templates exist) -->
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/template_group"
+                style="@style/IosGroup"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="10dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/template_use"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:gravity="center"
+                    android:text="@string/tpl_use"
+                    android:textColor="?attr/colorPrimary"
+                    android:textSize="16sp" />
+            </com.google.android.material.card.MaterialCardView>
+
             <!-- Title + notes -->
             <com.google.android.material.card.MaterialCardView
                 style="@style/IosGroup"
@@ -352,6 +372,26 @@
                 android:layout_marginTop="16dp"
                 android:visibility="gone">
 
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/template_save"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:background="?attr/selectableItemBackground"
+                    android:gravity="center"
+                    android:text="@string/tpl_save"
+                    android:textColor="?attr/colorPrimary"
+                    android:textSize="16sp" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="0.6dp"
+                    android:background="@color/ios_separator" />
+
                 <TextView
                     android:id="@+id/delete"
                     android:layout_width="match_parent"
@@ -361,6 +401,7 @@
                     android:text="@string/ui_delete_task"
                     android:textColor="@color/ios_red"
                     android:textSize="16sp" />
+                </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
         </LinearLayout>
     </ScrollView>

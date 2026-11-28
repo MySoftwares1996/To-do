@@ -48,7 +48,7 @@ class ReportActivity : BaseActivity() {
         val (from, to) = range(month)
         val done = TaskDb.get(this).history(from, to)
         val late = done.count { !AlarmPrefs.isOnTime(this, it.dueAt, it.doneAt) }
-        list.footer("${done.size} tasks completed in ${fmt.format(month)}" + if (late > 0) " · $late completed late." else ".")
+        list.footer(getString(R.string.rep_footer, done.size, fmt.format(month)) + if (late > 0) getString(R.string.rep_footer_late, late) else ".")
         list.label(getString(R.string.report_on_time_means))
         val onTime = list.group()
         AlarmPrefs.ON_TIME_CHOICES.forEach { (m, label) ->
@@ -59,6 +59,68 @@ class ReportActivity : BaseActivity() {
         list.group().row(
             getString(R.string.report_share), titleColor = ContextCompat.getColor(this, R.color.brand), centered = true
         ) { share(done) }
+        list.spacer()
+        list.group().row(
+            getString(R.string.rep_share_pdf), titleColor = ContextCompat.getColor(this, R.color.brand), centered = true
+        ) { sharePdf(done) }
+    }
+
+    /** One-page-per-40-rows PDF: title, totals and a table of completed tasks. */
+    private fun sharePdf(done: List<TaskDb.Done>) {
+        val dt = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
+        val monthText = DateTimeFormatter.ofPattern("MMMM yyyy").format(month)
+        val pdf = android.graphics.pdf.PdfDocument()
+        val w = 595; val h = 842; val margin = 40f
+        val title = android.graphics.Paint().apply { textSize = 20f; isFakeBoldText = true; isAntiAlias = true }
+        val sub = android.graphics.Paint().apply { textSize = 11f; color = 0xFF6E6E73.toInt(); isAntiAlias = true }
+        val head = android.graphics.Paint().apply { textSize = 10.5f; isFakeBoldText = true; isAntiAlias = true }
+        val body = android.graphics.Paint().apply { textSize = 10f; isAntiAlias = true }
+        val late = android.graphics.Paint(body).apply { color = 0xFFD70015.toInt() }
+        val line = android.graphics.Paint().apply { color = 0xFFE0E0E5.toInt(); strokeWidth = 0.8f }
+        val cols = floatArrayOf(margin, 290f, 400f, 510f) // Task | Due | Completed | On time
+        fun fit(text: String, p: android.graphics.Paint, width: Float): String {
+            if (p.measureText(text) <= width) return text
+            var t = text
+            while (t.isNotEmpty() && p.measureText("$t…") > width) t = t.dropLast(1)
+            return "$t…"
+        }
+        val lateCount = done.count { !AlarmPrefs.isOnTime(this, it.dueAt, it.doneAt) }
+        val perPage = 40
+        val pages = maxOf(1, (done.size + perPage - 1) / perPage)
+        for (pi in 0 until pages) {
+            val page = pdf.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(w, h, pi + 1).create())
+            val c = page.canvas
+            var y = margin + 10
+            if (pi == 0) {
+                c.drawText(getString(R.string.rep_pdf_title, monthText), margin, y, title); y += 20
+                c.drawText(getString(R.string.rep_footer, done.size, monthText) +
+                    if (lateCount > 0) getString(R.string.rep_footer_late, lateCount) else ".", margin, y, sub); y += 26
+            }
+            listOf(R.string.rep_col_task, R.string.rep_col_due, R.string.rep_col_done, R.string.rep_col_on_time)
+                .forEachIndexed { i, r -> c.drawText(getString(r), cols[i], y, head) }
+            y += 6; c.drawLine(margin, y, w - margin, y, line); y += 14
+            done.drop(pi * perPage).take(perPage).forEach { d ->
+                val onTime = AlarmPrefs.isOnTime(this, d.dueAt, d.doneAt)
+                c.drawText(fit(d.title, body, cols[1] - cols[0] - 8), cols[0], y, body)
+                c.drawText(fit(dt.format(Date(d.dueAt)), body, cols[2] - cols[1] - 6), cols[1], y, body)
+                c.drawText(fit(dt.format(Date(d.doneAt)), body, cols[3] - cols[2] - 6), cols[2], y, body)
+                c.drawText(getString(if (onTime) R.string.rep_yes else R.string.rep_no), cols[3], y, if (onTime) body else late)
+                y += 5; c.drawLine(margin, y, w - margin, y, line); y += 13
+            }
+            c.drawText(getString(R.string.rep_page, pi + 1, pages), w - margin - 50, h - 24f, sub)
+            pdf.finishPage(page)
+        }
+        val dir = File(cacheDir, "reports").apply { mkdirs() }
+        val file = File(dir, "OfficeToDo-${DateTimeFormatter.ofPattern("MMM-yyyy").format(month)}.pdf")
+        runCatching { file.outputStream().use { pdf.writeTo(it) } }
+        pdf.close()
+        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+        startActivity(Intent.createChooser(
+            Intent(Intent.ACTION_SEND).setType("application/pdf").putExtra(Intent.EXTRA_STREAM, uri)
+                .putExtra(Intent.EXTRA_SUBJECT, getString(R.string.rep_subject, monthText))
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+            getString(R.string.rep_share)
+        ))
     }
 
     private fun share(done: List<TaskDb.Done>) {

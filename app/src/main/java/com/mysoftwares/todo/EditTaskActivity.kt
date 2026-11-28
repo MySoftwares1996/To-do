@@ -100,9 +100,14 @@ class EditTaskActivity : BaseActivity() {
             if (savedInstanceState == null) items.addAll(t.checklist)
             findViewById<View>(R.id.delete_group).visibility = View.VISIBLE
             findViewById<View>(R.id.delete).setOnClickListener { confirmDelete() }
+            findViewById<View>(R.id.template_save).setOnClickListener { saveAsTemplate() }
         } else {
             findViewById<TextView>(R.id.bar_title).text = getString(R.string.msg_new_task)
             if (savedInstanceState == null) important.isChecked = true
+            if (Templates.all(this).isNotEmpty()) {
+                findViewById<View>(R.id.template_group).visibility = View.VISIBLE
+                findViewById<View>(R.id.template_use).setOnClickListener { chooseTemplate() }
+            }
             title.requestFocus()
         }
         savedInstanceState?.let {
@@ -301,6 +306,70 @@ class EditTaskActivity : BaseActivity() {
             visibility = if (showWorkday) View.VISIBLE else View.GONE
             text = getString(R.string.edit_weekly_off_note, WorkDays.offDays.label)
         }
+    }
+
+    // ---- Templates ----
+
+    private fun saveAsTemplate() {
+        val name = title.text?.toString()?.trim().orEmpty()
+        if (name.isEmpty()) { title.requestFocus(); return }
+        val rep = Repeat.entries[repeatIndex]
+        Templates.save(this, Templates.Template(
+            title = name,
+            notes = notes.text?.toString()?.trim().orEmpty(),
+            repeat = rep,
+            important = important.isChecked,
+            priority = priority,
+            advances = advances.sorted(),
+            remindType = remindType,
+            workday = if (rep.usesWorkdayRule()) WorkdayRule.entries[workdayIndex] else WorkdayRule.SAME_DAY,
+            endOffset = if (rep.usesEndOffset()) endOffset else 0,
+            checklist = items.map { it.text.trim() }.filter { it.isNotEmpty() },
+            minutes = whenAt.hour * 60 + whenAt.minute,
+        ))
+        Toast.makeText(this, getString(R.string.tpl_saved, name), Toast.LENGTH_SHORT).show()
+    }
+
+    private fun chooseTemplate() {
+        val list = Templates.all(this)
+        if (list.isEmpty()) return
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.tpl_choose))
+            .setItems(list.map { t ->
+                t.title + if (t.checklist.isNotEmpty()) "  ·  ☑ ${t.checklist.size}" else ""
+            }.toTypedArray()) { _, i -> applyTemplate(list[i]) }
+            .setNeutralButton(getString(R.string.tpl_delete)) { _, _ -> deleteTemplate() }
+            .setNegativeButton(getString(R.string.ui_cancel), null)
+            .show()
+    }
+
+    private fun deleteTemplate() {
+        val list = Templates.all(this)
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.tpl_delete))
+            .setItems(list.map { it.title }.toTypedArray()) { _, i ->
+                Templates.delete(this, list[i].title)
+                if (Templates.all(this).isEmpty()) findViewById<View>(R.id.template_group).visibility = View.GONE
+            }
+            .setNegativeButton(getString(R.string.ui_cancel), null)
+            .show()
+    }
+
+    private fun applyTemplate(t: Templates.Template) {
+        title.setText(t.title)
+        notes.setText(t.notes)
+        important.isChecked = t.important
+        repeatIndex = t.repeat.ordinal
+        priority = t.priority
+        advances.clear(); advances.addAll(t.advances)
+        remindType = t.remindType
+        workdayIndex = t.workday.ordinal
+        endOffset = t.endOffset
+        whenAt = whenAt.toLocalDate().atTime(t.minutes / 60, t.minutes % 60)
+        items.clear(); items.addAll(t.checklist.map { CheckItem(it) })
+        showSelections()
+        renderChecklist()
+        updateSaveEnabled()
     }
 
     // ---- Checklist ----
