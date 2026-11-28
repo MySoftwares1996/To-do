@@ -109,6 +109,32 @@ class HolidaysActivity : BaseActivity() {
         render()
     }
 
+    /**
+     * India's fixed-date national holidays for this year and next (future dates only).
+     * Festival holidays (Holi, Diwali, Eid…) change every year and differ by state, so add those with "Add".
+     */
+    private fun addNational() {
+        val today = LocalDate.now()
+        val fixed = listOf(
+            Triple(1, 26, R.string.hol_republic), Triple(4, 14, R.string.hol_ambedkar),
+            Triple(8, 15, R.string.hol_independence), Triple(10, 2, R.string.hol_gandhi), Triple(12, 25, R.string.hol_christmas),
+        )
+        val items = (today.year..today.year + 1).flatMap { y -> fixed.map { (m, d, r) -> LocalDate.of(y, m, d) to getString(r) } }
+            .filter { !it.first.isBefore(today) && it.first !in WorkDays.holidays }
+        if (items.isEmpty()) { android.widget.Toast.makeText(this, getString(R.string.hol_national_none), android.widget.Toast.LENGTH_SHORT).show(); return }
+        val fmt = DateTimeFormatter.ofPattern("d MMM yyyy")
+        val checked = BooleanArray(items.size) { true }
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.hol_national))
+            .setMultiChoiceItems(items.map { "${it.second} – ${fmt.format(it.first)}" }.toTypedArray(), checked) { _, i, on -> checked[i] = on }
+            .setPositiveButton(getString(R.string.ui_add)) { _, _ ->
+                update(days + items.filterIndexed { i, _ -> checked[i] }.toMap())
+                android.widget.Toast.makeText(this, getString(R.string.hol_national_tip), android.widget.Toast.LENGTH_LONG).show()
+            }
+            .setNegativeButton(getString(R.string.ui_cancel), null)
+            .show()
+    }
+
     /** Leave: pick a date range, e.g. 2–5 Dec. */
     private fun addLeave() {
         val picker = MaterialDatePicker.Builder.dateRangePicker().setTitleText(getString(R.string.leave_pick)).build()
@@ -156,11 +182,13 @@ class HolidaysActivity : BaseActivity() {
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menu.add(0, 1, 0, getString(R.string.ui_add)).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+        if (!leaveMode) menu.add(0, 2, 1, getString(R.string.hol_national)).setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
         return true
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         if (item.itemId == 1) { if (leaveMode) addLeave() else addHoliday(); return true }
+        if (item.itemId == 2) { addNational(); return true }
         return super.onOptionsItemSelected(item)
     }
 

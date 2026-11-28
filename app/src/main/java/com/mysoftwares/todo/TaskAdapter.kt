@@ -52,6 +52,17 @@ class TaskAdapter(
     private val colorCards: Boolean = false,
 ) : ListAdapter<Row, RecyclerView.ViewHolder>(DIFF) {
 
+    /** Selection mode (select several tasks): taps toggle, the circle shows the selection. */
+    private var selecting = false
+    private var selected: Set<Long> = emptySet()
+    var onSelect: (Task) -> Unit = {}
+
+    @android.annotation.SuppressLint("NotifyDataSetChanged")
+    fun setSelection(on: Boolean, ids: Set<Long>) {
+        selecting = on; selected = ids
+        notifyDataSetChanged()
+    }
+
     companion object {
         private const val T_BANNER = 0
         private const val T_SUMMARY = 1
@@ -221,6 +232,9 @@ class TaskAdapter(
             return "$dayText, $time"
         }
     }
+
+    /** Tasks on screen that can be selected (not the completed dates of repeating tasks). */
+    fun selectableIds(): List<Long> = currentList.mapNotNull { (it as? Row.Item)?.takeIf { r -> r.history == null }?.task?.id }
 
     fun taskAt(position: Int): Task? =
         if (position in 0 until itemCount) (getItem(position) as? Row.Item)?.task else null
@@ -407,6 +421,21 @@ class TaskAdapter(
         }
         v.setOnClickListener { onClick(t) }
         v.setOnLongClickListener { row.history?.let { onHistory(it, true) } ?: onLongPress(t); true }
+        if (selecting) {
+            val canPick = row.history == null
+            val sel = canPick && t.id in selected
+            check.setImageResource(if (sel) R.drawable.ic_circle_checked else R.drawable.ic_circle_empty)
+            check.imageTintList = null
+            val pick = View.OnClickListener { if (canPick) onSelect(t) }
+            check.setOnClickListener(pick)
+            v.setOnClickListener(pick)
+            v.setOnLongClickListener { if (canPick) onSelect(t); true }
+            v.alpha = if (canPick) 1f else 0.45f
+            v.foreground = if (sel) android.graphics.drawable.ColorDrawable(
+                androidx.core.graphics.ColorUtils.setAlphaComponent(
+                    MaterialColors.getColor(v, androidx.appcompat.R.attr.colorPrimary), 0x30)
+            ) else null
+        } else v.foreground = null
     }
 
     /** "Colour cards" row. */
@@ -492,7 +521,7 @@ class TaskAdapter(
         }
 
         bindActions(v, row)
-        v.findViewById<ImageView>(R.id.check).imageTintList =
+        if (!selecting) v.findViewById<ImageView>(R.id.check).imageTintList =
             if (t.done) null else android.content.res.ColorStateList.valueOf(tint)
     }
 }

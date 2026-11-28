@@ -51,18 +51,29 @@ object AlarmPrefs {
     fun badgeOn(c: Context) = prefs(c).getBoolean("badge_on", true)
     fun setBadgeOn(c: Context, on: Boolean) = prefs(c).edit().putBoolean("badge_on", on).apply()
 
-    /** Tomorrow at the "tomorrow snooze" time, as epoch millis. */
+    /** The next working day (skips weekly offs, holidays, leave), e.g. Friday → Monday. */
+    private fun nextWorkingDay(): java.time.LocalDate {
+        var d = java.time.LocalDate.now().plusDays(1)
+        var guard = 0
+        while (!WorkDays.isWorkingDay(d) && guard++ < 60) d = d.plusDays(1)
+        return d
+    }
+
+    /** Next working day at the "tomorrow snooze" time, as epoch millis. */
     fun tomorrowMorning(c: Context): Long {
         val m = morningMinutes(c)
-        return java.time.LocalDate.now().plusDays(1).atTime(m / 60, m % 60)
+        return nextWorkingDay().atTime(m / 60, m % 60)
             .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
     }
 
-    /** "Tomorrow 9:00 AM" for buttons. */
-    fun tomorrowLabel(c: Context): String = c.getString(
-        R.string.n_snooze_tomorrow,
-        java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(tomorrowMorning(c)))
-    )
+    /** "Tomorrow 9:00 AM", or "Mon 9:00 AM" when tomorrow is an off day. */
+    fun tomorrowLabel(c: Context): String {
+        val at = tomorrowMorning(c)
+        val time = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(at))
+        val d = nextWorkingDay()
+        return if (d == java.time.LocalDate.now().plusDays(1)) c.getString(R.string.n_snooze_tomorrow, time)
+        else java.time.format.DateTimeFormatter.ofPattern("EEE").format(d) + " " + time
+    }
     fun setMorningMinutes(c: Context, m: Int) = prefs(c).edit().putInt("morning", m).apply()
 
     /** Report: how late a completion may be and still count as "on time" (minutes; -1 = same day). */

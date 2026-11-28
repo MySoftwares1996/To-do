@@ -437,4 +437,37 @@
     <string name="leave_remove_q">Remove leave %1$s?</string>
     <string name="leave_upcoming">Upcoming</string>
     <string name="leave_past">Past</string>
+    <!-- App shortcuts -->
+    <string name="sc_new_task">New task</string>
+    <string name="sc_template">Template</string>
+    <string name="sc_template_long">New task from template</string>
+    <string name="sc_today">Today</string>
+    <string name="sc_no_templates">No templates yet. Open a task and tap “Save as template”.</string>
+    <!-- Select several -->
+    <string name="sel_select">Select…</string>
+    <string name="sel_count">%1$d selected</string>
+    <string name="sel_hint">Tap tasks to add or remove</string>
+    <string name="sel_done">Done</string>
+    <string name="sel_delete">Delete</string>
+    <string name="sel_all">Select all</string>
+    <string name="sel_done_msg">%d task(s) marked done</string>
+    <string name="sel_snoozed_msg">%d task(s) snoozed for 1 hour</string>
+    <string name="sel_deleted_msg">%d task(s) deleted</string>
+    <string name="sel_delete_q">Delete %1$d task(s)?</string>
+    <!-- Notes -->
+    <string name="menu_copy_notes">Copy notes</string>
+    <string name="menu_copied">Copied</string>
+    <string name="menu_open_link">Open %1$s</string>
+    <string name="menu_email">Email %1$s</string>
+    <string name="menu_call">Call %1$s</string>
+    <string name="menu_cannot_open">No app can open this</string>
+    <!-- National holidays -->
+    <string name="hol_national">Add national holidays</string>
+    <string name="hol_national_none">National holidays are already added</string>
+    <string name="hol_national_tip">Added. Festival holidays (Holi, Diwali, Eid…) change every year: add them with Add.</string>
+    <string name="hol_republic">Republic Day</string>
+    <string name="hol_ambedkar">Ambedkar Jayanti</string>
+    <string name="hol_independence">Independence Day</string>
+    <string name="hol_gandhi">Gandhi Jayanti</string>
+    <string name="hol_christmas">Christmas</string>
 </resources>

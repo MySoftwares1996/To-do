@@ -52,6 +52,13 @@ class MainActivity : BaseActivity() {
         override fun run() { refresh(); ticker.postDelayed(this, 60_000) }
     }
 
+    /** Select several tasks: ids of the selected ones. */
+    private val selection = linkedSetOf<Long>()
+    private var selecting = false
+    private val exitSelect = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() { stopSelect() }
+    }
+
     /** Back from another tab returns to Today first. */
     private val backToToday = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() { bottomNav.select(R.id.tab_today) }
@@ -94,6 +101,7 @@ class MainActivity : BaseActivity() {
             PillTabBar.Item(R.id.tab_settings, R.drawable.ic_settings, getString(R.string.ui_settings)),
         ))
         onBackPressedDispatcher.addCallback(this, backToToday)
+        onBackPressedDispatcher.addCallback(this, exitSelect) // added last = checked first
 
         adapter = TaskAdapter(
             onClick = { startActivity(Intent(this, EditTaskActivity::class.java).putExtra(AlarmScheduler.EXTRA_TASK_ID, it.id)) },
@@ -109,6 +117,7 @@ class MainActivity : BaseActivity() {
             grouped = grouped,
             colorCards = Appearance.listStyle(this) == Appearance.ListStyle.COLOR,
         )
+        adapter.onSelect = { t -> if (!selection.remove(t.id)) selection += t.id; updateSelect() }
         list.layoutManager = LinearLayoutManager(this)
         list.adapter = adapter
         list.itemAnimator?.changeDuration = 150
@@ -142,6 +151,7 @@ class MainActivity : BaseActivity() {
     }
 
     private fun showTab(t: Tab) {
+        if (selecting) stopSelect()
         tab = t
         onSettings = false
         setHeader(t.title, null)
@@ -158,6 +168,7 @@ class MainActivity : BaseActivity() {
     }
 
     private fun showSettings() {
+        if (selecting) stopSelect()
         onSettings = true
         setHeader(getString(R.string.ui_settings), getString(R.string.main_settings_sub, Updater.currentVersionName))
         listBox.visibility = View.GONE
@@ -462,6 +473,18 @@ class MainActivity : BaseActivity() {
         haptic()
         val actions = mutableListOf<Pair<String, () -> Unit>>()
         actions += (if (task.done) getString(R.string.menu_mark_not_done) else getString(R.string.menu_mark_done)) to { toggleDone(task) }
+        actions += getString(R.string.sel_select) to { startSelect(task) }
+        // Notes: copy, and open phone numbers / emails / links found in them.
+        if (task.notes.isNotBlank()) {
+            actions += getString(R.string.menu_copy_notes) to {
+                getSystemService(android.content.ClipboardManager::class.java)
+                    .setPrimaryClip(android.content.ClipData.newPlainText(task.title, task.notes))
+                toast(getString(R.string.menu_copied))
+            }
+            noteLinks(task.notes).take(3).forEach { (label, intent) ->
+                actions += label to { runCatching { startActivity(intent) }.onFailure { toast(getString(R.string.menu_cannot_open)) } }
+            }
+        }
         if (!task.done) actions += getString(R.string.menu_snooze_hour) to {
             bg({ TaskActions.snooze(this, task.id, 60) }) { refresh() }
         }
@@ -509,18 +532,99 @@ class MainActivity : BaseActivity() {
             .show()
     }
 
+    /** Phone numbers, emails and links in the notes → "Call 98450…", "Open hdfcbank.com". */
+    private fun noteLinks(notes: String): List<Pair<String, Intent>> {
+        val out = mutableListOf<Pair<String, Intent>>()
+        val m1 = android.util.Patterns.WEB_URL.matcher(notes)
+        while (m1.find()) {
+            val u = m1.group()
+            if (!u.contains('.') || u.all { it.isDigit() || it == '.' }) continue // skip plain amounts like 1.5
+            val url = if (u.startsWith("http", true)) u else "https://$u"
+            out += getString(R.string.menu_open_link, u) to Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))
+        }
+        val m2 = android.util.Patterns.EMAIL_ADDRESS.matcher(notes)
+        while (m2.find()) out += getString(R.string.menu_email, m2.group()) to Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:" + m2.group()))
+        val m3 = Regex("""(?<![\d])(\+?\d[\d -]{8,14}\d)(?![\d])""").findAll(notes)
+        m3.forEach { r ->
+            val digits = r.value.filter { it.isDigit() || it == '+' }
+            if (digits.length in 10..13) out += getString(R.string.menu_call, r.value) to Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:$digits"))
+        }
+        return out.distinctBy { it.first }
+    }
+
+    // ---- Select several tasks ----
+
+    private fun startSelect(first: Task) {
+        selecting = true
+        selection.clear(); selection += first.id
+        exitSelect.isEnabled = true
+        updateSelect()
+    }
+
+    private fun stopSelect() {
+        selecting = false
+        selection.clear()
+        exitSelect.isEnabled = false
+        adapter.setSelection(false, emptySet())
+        setHeader(if (onSettings) getString(R.string.ui_settings) else tab.title, null)
+        invalidateOptionsMenu()
+        refresh()
+    }
+
+    private fun updateSelect() {
+        if (selection.isEmpty()) { stopSelect(); return }
+        adapter.setSelection(true, selection.toSet())
+        setHeader(getString(R.string.sel_count, selection.size), getString(R.string.sel_hint))
+        invalidateOptionsMenu()
+    }
+
+    /** Runs [action] for every selected task in the background, then leaves selection mode. */
+    private fun forSelected(done: String, action: (Task) -> Unit) {
+        val ids = selection.toList()
+        haptic()
+        bg({ ids.mapNotNull { TaskDb.get(this).get(it) }.forEach(action); ids.size }) { n ->
+            stopSelect()
+            toast(String.format(done, n))
+        }
+    }
+
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.main, menu)
+        menu.add(0, SEL_DONE, 0, getString(R.string.sel_done)).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+        menu.add(0, SEL_DELETE, 1, getString(R.string.sel_delete)).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+        menu.add(0, SEL_SNOOZE, 2, getString(R.string.menu_snooze_hour)).setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
+        menu.add(0, SEL_ALL, 3, getString(R.string.sel_all)).setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
+        menu.add(0, SEL_CANCEL, 4, getString(R.string.ui_cancel)).setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER)
         return true
     }
 
     override fun onPrepareOptionsMenu(menu: Menu): Boolean {
-        menu.findItem(R.id.menu_add)?.isVisible = !onSettings // "+" and search on task tabs only
-        menu.findItem(R.id.menu_search)?.isVisible = !onSettings
+        menu.findItem(R.id.menu_add)?.isVisible = !onSettings && !selecting // "+" and search on task tabs only
+        menu.findItem(R.id.menu_search)?.isVisible = !onSettings && !selecting
+        listOf(SEL_DONE, SEL_DELETE, SEL_SNOOZE, SEL_ALL, SEL_CANCEL).forEach { menu.findItem(it)?.isVisible = selecting }
         return super.onPrepareOptionsMenu(menu)
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
+        when (item.itemId) {
+            SEL_DONE -> { forSelected(getString(R.string.sel_done_msg)) { if (!it.done) TaskActions.done(this, it.id, it.dueAt) }; return true }
+            SEL_SNOOZE -> { forSelected(getString(R.string.sel_snoozed_msg)) { if (!it.done) TaskActions.snooze(this, it.id, 60) }; return true }
+            SEL_DELETE -> {
+                AlertDialog.Builder(this)
+                    .setTitle(getString(R.string.sel_delete_q, selection.size))
+                    .setPositiveButton(getString(R.string.msg_delete)) { _, _ ->
+                        forSelected(getString(R.string.sel_deleted_msg)) { TaskActions.delete(this, it.id) }
+                    }
+                    .setNegativeButton(getString(R.string.ui_cancel), null)
+                    .show()
+                return true
+            }
+            SEL_ALL -> {
+                selection += adapter.selectableIds()
+                updateSelect(); return true
+            }
+            SEL_CANCEL -> { stopSelect(); return true }
+        }
         if (item.itemId == R.id.menu_search) { toggleSearch(); return true }
         if (item.itemId == R.id.menu_add) {
             startActivity(Intent(this, EditTaskActivity::class.java)); return true
@@ -577,5 +681,13 @@ class MainActivity : BaseActivity() {
             }
             .setNegativeButton(getString(R.string.ui_cancel), null)
             .show()
+    }
+
+    private companion object {
+        const val SEL_DONE = 9001
+        const val SEL_DELETE = 9002
+        const val SEL_SNOOZE = 9003
+        const val SEL_ALL = 9004
+        const val SEL_CANCEL = 9005
     }
 }

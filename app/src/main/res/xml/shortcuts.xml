@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long-press the app icon: New task, Use a template, Today. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_add"
+        android:shortcutId="new_task"
+        android:shortcutLongLabel="@string/sc_new_task"
+        android:shortcutShortLabel="@string/sc_new_task">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="com.mysoftwares.todo.EditTaskActivity"
+            android:targetPackage="com.mysoftwares.todo" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_template"
+        android:shortcutId="template"
+        android:shortcutLongLabel="@string/sc_template_long"
+        android:shortcutShortLabel="@string/sc_template">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="com.mysoftwares.todo.EditTaskActivity"
+            android:targetPackage="com.mysoftwares.todo">
+            <extra android:name="use_template" android:value="true" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_today"
+        android:shortcutId="today"
+        android:shortcutLongLabel="@string/sc_today"
+        android:shortcutShortLabel="@string/sc_today">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="com.mysoftwares.todo.MainActivity"
+            android:targetPackage="com.mysoftwares.todo" />
+    </shortcut>
+</shortcuts>

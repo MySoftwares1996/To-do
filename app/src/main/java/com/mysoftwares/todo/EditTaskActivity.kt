@@ -108,6 +108,11 @@ class EditTaskActivity : BaseActivity() {
                 findViewById<View>(R.id.template_group).visibility = View.VISIBLE
                 findViewById<View>(R.id.template_use).setOnClickListener { chooseTemplate() }
             }
+            // Opened from the "Use a template" app shortcut
+            if (savedInstanceState == null && (intent.getBooleanExtra("use_template", false) || intent.getStringExtra("use_template") == "true")) {
+                if (Templates.all(this).isNotEmpty()) window.decorView.post { chooseTemplate() }
+                else Toast.makeText(this, getString(R.string.sc_no_templates), Toast.LENGTH_LONG).show()
+            }
             title.requestFocus()
         }
         savedInstanceState?.let {
