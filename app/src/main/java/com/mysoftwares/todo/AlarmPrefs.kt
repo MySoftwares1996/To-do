@@ -59,6 +59,14 @@ object AlarmPrefs {
         return d
     }
 
+    /**
+     * When an unanswered important task rings again: in [nagMinutes] on a working day,
+     * but on a weekly off, holiday or leave day it waits until the next working morning.
+     */
+    fun nagAt(c: Context): Long =
+        if (WorkDays.isWorkingDay(java.time.LocalDate.now())) System.currentTimeMillis() + nagMinutes(c) * 60_000L
+        else tomorrowMorning(c)
+
     /** Next working day at the "tomorrow snooze" time, as epoch millis. */
     fun tomorrowMorning(c: Context): Long {
         val m = morningMinutes(c)

@@ -44,6 +44,7 @@ class MainActivity : BaseActivity() {
     private var problemCount = 0
     /** Each refresh gets a number; an older background load never overwrites a newer one. */
     private var refreshGen = 0
+    private var filter = TaskFilter.ALL
     private val grouped by lazy { Appearance.listStyle(this) == Appearance.ListStyle.COMPACT }
 
     /** Refresh once a minute so "in 5 minutes" / overdue colours stay current. */
@@ -109,6 +110,7 @@ class MainActivity : BaseActivity() {
             onLongPress = { showTaskMenu(it) },
             onHistory = { h, longPress -> if (longPress) showHistoryMenu(h) else undoHistory(h) },
             onChecklist = { showChecklist(it) },
+            onHeaderAction = { key -> if (key == "overdue") moveOverdueToToday() },
             onBanner = { open ->
                 Reliability.markSeen(this) // don't show it again after updates
                 problemCount = 0
@@ -122,6 +124,7 @@ class MainActivity : BaseActivity() {
         list.adapter = adapter
         list.itemAnimator?.changeDuration = 150
 
+        buildFilterChips()
         bottomNav.onSelect = { id ->
             when (id) {
                 R.id.tab_today -> showTab(Tab.TODAY)
@@ -156,6 +159,7 @@ class MainActivity : BaseActivity() {
         onSettings = false
         setHeader(t.title, null)
         listBox.visibility = View.VISIBLE
+        findViewById<View>(R.id.filter_bar).visibility = View.VISIBLE
         settingsPage.visibility = View.GONE
         search.visibility = if (searchOpen) View.VISIBLE else View.GONE
         backToToday.isEnabled = t != Tab.TODAY
@@ -172,6 +176,7 @@ class MainActivity : BaseActivity() {
         onSettings = true
         setHeader(getString(R.string.ui_settings), getString(R.string.main_settings_sub, Updater.currentVersionName))
         listBox.visibility = View.GONE
+        findViewById<View>(R.id.filter_bar).visibility = View.GONE
         settingsPage.visibility = View.VISIBLE
         search.visibility = View.GONE
         backToToday.isEnabled = true
@@ -326,25 +331,77 @@ class MainActivity : BaseActivity() {
     /** Reloads the list. The database is read in the background so scrolling and taps never stutter. */
     private fun refresh() {
         val gen = ++refreshGen
-        val t = tab; val q = query; val problems = problemCount
+        val t = tab; val q = query; val problems = problemCount; val f = filter
         io.execute {
             val db = TaskDb.get(this)
             val tasks = db.all()
             // Completed dates of repeating tasks (last 60 days, since the last "Clear completed").
             val history = db.recentHistory(maxOf(AlarmPrefs.doneClearedAt(this), System.currentTimeMillis() - 60L * 24 * 3600_000))
-            val rows = TaskAdapter.buildRows(tasks, t, problems, q, history)
+            val rows = TaskAdapter.buildRows(tasks, t, problems, q, history, f)
             val summary = TaskAdapter.summary(tasks, t, q, history)
             val now = System.currentTimeMillis()
             val overdue = tasks.count { !it.done && it.dueAt < now }
             runOnUiThread {
                 if (gen != refreshGen || isFinishing || isDestroyed) return@runOnUiThread
                 adapter.submitList(rows)
-                if (!onSettings) setHeader(null, summary)
+                if (!onSettings && !selecting) setHeader(null, summary)
                 // Red badge on the Today tab = number of overdue tasks.
                 bottomNav.setBadge(R.id.tab_today, overdue)
             }
         }
         if (onSettings) refreshSettings()
+    }
+
+    /** Filter pills: All · Important · High · Checklist · Repeating. */
+    private fun buildFilterChips() {
+        val box = findViewById<android.widget.LinearLayout>(R.id.filter_chips)
+        box.removeAllViews()
+        val d = resources.displayMetrics.density
+        val accent = com.google.android.material.color.MaterialColors.getColor(box, androidx.appcompat.R.attr.colorPrimary)
+        TaskFilter.entries.forEach { f ->
+            val on = f == filter
+            box.addView(android.widget.TextView(this).apply {
+                text = f.label
+                textSize = 13f
+                setPadding((12 * d).toInt(), (5 * d).toInt(), (12 * d).toInt(), (5 * d).toInt())
+                setTextColor(if (on) android.graphics.Color.WHITE else ContextCompat.getColor(context, R.color.ios_label))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = 16 * d
+                    setColor(if (on) accent else ContextCompat.getColor(context, R.color.ios_cell))
+                }
+                setOnClickListener {
+                    filter = if (filter == f) TaskFilter.ALL else f
+                    buildFilterChips(); refresh()
+                }
+            }, android.widget.LinearLayout.LayoutParams(-2, -2).apply { marginEnd = (6 * d).toInt() })
+        }
+    }
+
+    /** "Move all to today": overdue tasks get a time later today (or in an hour) and ring again. */
+    private fun moveOverdueToToday() {
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.ovd_move_title))
+            .setMessage(getString(R.string.ovd_move_msg))
+            .setPositiveButton(getString(R.string.ovd_move_yes)) { _, _ ->
+                bg({
+                    val now = System.currentTimeMillis()
+                    val zone = java.time.ZoneId.systemDefault()
+                    val endOfDay = java.time.LocalDate.now().plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+                    val list = TaskDb.get(this).all().filter { !it.done && it.dueAt < now }
+                    list.forEach { t ->
+                        // Same time of day today if still ahead, otherwise one hour from now (but today).
+                        val sameTime = java.time.Instant.ofEpochMilli(t.dueAt).atZone(zone).toLocalTime()
+                            .atDate(java.time.LocalDate.now()).atZone(zone).toInstant().toEpochMilli()
+                        val at = if (sameTime > now) sameTime else minOf(now + 3_600_000L, endOfDay - 60_000L)
+                        AlarmScheduler.schedule(this, TaskDb.get(this).save(
+                            t.copy(dueAt = at, snoozeUntil = 0, rangFor = 0, advanceShownFor = at, autoRepeat = false)
+                        ))
+                    }
+                    list.size
+                }) { n -> refresh(); toast(getString(R.string.ovd_moved, n)) }
+            }
+            .setNegativeButton(getString(R.string.ui_cancel), null)
+            .show()
     }
 
     /** Tick checklist steps straight from the list. */
@@ -481,8 +538,14 @@ class MainActivity : BaseActivity() {
                     .setPrimaryClip(android.content.ClipData.newPlainText(task.title, task.notes))
                 toast(getString(R.string.menu_copied))
             }
-            noteLinks(task.notes).take(3).forEach { (label, intent) ->
-                actions += label to { runCatching { startActivity(intent) }.onFailure { toast(getString(R.string.menu_cannot_open)) } }
+            noteLinks(task.notes).take(4).forEach { (label, intent) ->
+                actions += label to {
+                    if (intent.action == ACTION_COPY) {
+                        getSystemService(android.content.ClipboardManager::class.java)
+                            .setPrimaryClip(android.content.ClipData.newPlainText(task.title, intent.getStringExtra(Intent.EXTRA_TEXT)))
+                        toast(getString(R.string.menu_copied))
+                    } else runCatching { startActivity(intent) }.onFailure { toast(getString(R.string.menu_cannot_open)) }
+                }
             }
         }
         if (!task.done) actions += getString(R.string.menu_snooze_hour) to {
@@ -544,10 +607,15 @@ class MainActivity : BaseActivity() {
         }
         val m2 = android.util.Patterns.EMAIL_ADDRESS.matcher(notes)
         while (m2.find()) out += getString(R.string.menu_email, m2.group()) to Intent(Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:" + m2.group()))
-        val m3 = Regex("""(?<![\d])(\+?\d[\d -]{8,14}\d)(?![\d])""").findAll(notes)
-        m3.forEach { r ->
-            val digits = r.value.filter { it.isDigit() || it == '+' }
-            if (digits.length in 10..13) out += getString(R.string.menu_call, r.value) to Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:$digits"))
+        // Phone numbers: Indian mobile (+91 / 0 optional, starts 6-9, 10 digits) or a landline with an STD code
+        // written with a separator (080-12345678). Other long numbers (bank accounts, UTR) are offered as Copy.
+        val phone = Regex("""^(\+?91[ -]?|0)?[6-9]\d{4}[ -]?\d{5}$|^0\d{2,4}[ -]\d{6,8}$""")
+        Regex("""(?<![\dA-Za-z])(\+?\d[\d -]{7,20}\d)(?![\dA-Za-z])""").findAll(notes).forEach { r ->
+            val v = r.value.trim()
+            val digits = v.filter { it.isDigit() || it == '+' }
+            if (phone.matches(v)) out += getString(R.string.menu_call, v) to Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:$digits"))
+            else if (digits.length >= 8) out += getString(R.string.menu_copy_number, v) to
+                Intent(ACTION_COPY).putExtra(Intent.EXTRA_TEXT, digits)
         }
         return out.distinctBy { it.first }
     }
@@ -675,9 +743,22 @@ class MainActivity : BaseActivity() {
             .setPositiveButton(getString(R.string.msg_clear)) { _, _ ->
                 // Repeating tasks stay (they are on their next date); their past dates leave the list
                 // but stay in the monthly report.
-                done.forEach { TaskActions.delete(this, it.id) }
-                AlarmPrefs.setDoneClearedAt(this, System.currentTimeMillis())
-                refresh()
+                val before = AlarmPrefs.doneClearedAt(this)
+                bg({
+                    done.forEach { TaskActions.delete(this, it.id) }
+                    AlarmPrefs.setDoneClearedAt(this, System.currentTimeMillis())
+                }) {
+                    refresh()
+                    Snackbar.make(findViewById(R.id.root), getString(R.string.done_cleared, shown), Snackbar.LENGTH_LONG)
+                        .setAnchorView(R.id.bottom_nav)
+                        .setAction(getString(R.string.main_undo)) {
+                            bg({
+                                done.forEach { TaskDb.get(this).restore(it) }
+                                AlarmPrefs.setDoneClearedAt(this, before)
+                            }) { refresh() }
+                        }
+                        .show()
+                }
             }
             .setNegativeButton(getString(R.string.ui_cancel), null)
             .show()
@@ -689,5 +770,7 @@ class MainActivity : BaseActivity() {
         const val SEL_SNOOZE = 9003
         const val SEL_ALL = 9004
         const val SEL_CANCEL = 9005
+        /** Marker for "copy this number" entries in the long-press menu (never started as an activity). */
+        const val ACTION_COPY = "com.mysoftwares.todo.COPY"
     }
 }

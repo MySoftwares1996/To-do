@@ -25,11 +25,28 @@ enum class Tab(private val titleRes: Int) {
     val title: String get() = Res.s(titleRes)
 }
 
+/** Filter chips above the list. */
+enum class TaskFilter(private val labelRes: Int) {
+    ALL(R.string.flt_all), IMPORTANT(R.string.flt_important), HIGH(R.string.flt_high),
+    CHECKLIST(R.string.flt_checklist), REPEATING(R.string.flt_repeating);
+
+    val label: String get() = Res.s(labelRes)
+
+    fun matches(t: Task) = when (this) {
+        ALL -> true
+        IMPORTANT -> t.important
+        HIGH -> t.priority == Priority.HIGH
+        CHECKLIST -> t.checklist.isNotEmpty()
+        REPEATING -> t.repeat != Repeat.NONE
+    }
+}
+
 /** A row in the list. */
 sealed class Row {
     data class Banner(val problems: Int) : Row()
     data class Summary(val text: String) : Row()
-    data class Header(val key: String, val title: String, val count: Int, val colorRes: Int?) : Row()
+    /** [action]: optional tappable text on the right instead of the count (e.g. "Move all to today"). */
+    data class Header(val key: String, val title: String, val count: Int, val colorRes: Int?, val action: String? = null) : Row()
     /** [history] is set for a completed date of a repeating task; [task] then shows that date. */
     data class Item(val task: Task, val first: Boolean, val last: Boolean, val history: TaskDb.Done? = null, val nextDue: Long = 0) : Row()
     data class Empty(val text: String) : Row()
@@ -46,6 +63,8 @@ class TaskAdapter(
     private val onHistory: (TaskDb.Done, longPress: Boolean) -> Unit = { _, _ -> },
     /** Checklist tag tapped: tick steps without opening the task. */
     private val onChecklist: (Task) -> Unit = {},
+    /** Section header action tapped (key of the section). */
+    private val onHeaderAction: (String) -> Unit = {},
     /** true = iOS inset grouped list; false = separate rounded cards. */
     private val grouped: Boolean = true,
     /** "Colour cards": priority-tinted cards with a date chip and a footer strip. */
@@ -102,7 +121,11 @@ class TaskAdapter(
             return (oneTime + repeating).sortedByDescending { it.second }.take(50).map { it.first }
         }
 
-        fun buildRows(tasks: List<Task>, tab: Tab, problems: Int, query: String = "", history: List<TaskDb.Done> = emptyList()): List<Row> {
+        fun buildRows(
+            allTasks: List<Task>, tab: Tab, problems: Int, query: String = "", history: List<TaskDb.Done> = emptyList(),
+            filter: TaskFilter = TaskFilter.ALL,
+        ): List<Row> {
+            val tasks = if (filter == TaskFilter.ALL) allTasks else allTasks.filter(filter::matches)
             val now = System.currentTimeMillis()
             val today = LocalDate.now()
             val rows = mutableListOf<Row>()
@@ -129,9 +152,9 @@ class TaskAdapter(
             }
             if (problems > 0 && tab == Tab.TODAY) rows += Row.Banner(problems)
 
-            fun section(key: String, title: String, color: Int?, list: List<Task>) {
+            fun section(key: String, title: String, color: Int?, list: List<Task>, action: String? = null) {
                 if (list.isEmpty()) return
-                rows += Row.Header(key, title, list.size, color)
+                rows += Row.Header(key, title, list.size, color, action)
                 list.forEachIndexed { i, t -> rows += Row.Item(t, i == 0, i == list.lastIndex) }
             }
             // Within each section: higher priority first, then by time.
@@ -141,7 +164,8 @@ class TaskAdapter(
                 Tab.TODAY -> {
                     val overdue = pending.filter { it.dueAt < now }
                     val due = pending.filter { it.dueAt >= now && day(it.dueAt) == today }
-                    section("overdue", Res.s(R.string.sec_overdue), R.color.ios_red, overdue)
+                    section("overdue", Res.s(R.string.sec_overdue), R.color.ios_red, overdue,
+                        action = if (overdue.size > 1) Res.s(R.string.ovd_move_all) else null)
                     section("today", Res.s(R.string.ui_today), null, due)
                     if (overdue.isEmpty() && due.isEmpty()) {
                         // Celebrate when something was finished today.
@@ -275,7 +299,17 @@ class TaskAdapter(
                 val t = v.findViewById<TextView>(R.id.header)
                 t.text = row.title
                 t.setTextColor(ContextCompat.getColor(v.context, row.colorRes ?: R.color.ios_label))
-                v.findViewById<TextView>(R.id.header_count).text = row.count.toString()
+                v.findViewById<TextView>(R.id.header_count).apply {
+                    if (row.action != null) {
+                        text = row.action
+                        setTextColor(MaterialColors.getColor(v, androidx.appcompat.R.attr.colorPrimary))
+                        setOnClickListener { onHeaderAction(row.key) }
+                    } else {
+                        text = row.count.toString()
+                        setTextColor(ContextCompat.getColor(v.context, R.color.ios_secondary))
+                        setOnClickListener(null); isClickable = false
+                    }
+                }
             }
             is Row.Empty -> v.findViewById<TextView>(R.id.empty_title).text = row.text
             is Row.Item -> if (colorCards) bindColorCard(v, row) else bindTask(v, row)
@@ -420,7 +454,10 @@ class TaskAdapter(
             check.postDelayed({ row.history?.let { onHistory(it, false) } ?: onCheck(t) }, 460)
         }
         v.setOnClickListener { onClick(t) }
-        v.setOnLongClickListener { row.history?.let { onHistory(it, true) } ?: onLongPress(t); true }
+        v.setOnLongClickListener {
+            v.performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+            row.history?.let { onHistory(it, true) } ?: onLongPress(t); true
+        }
         if (selecting) {
             val canPick = row.history == null
             val sel = canPick && t.id in selected

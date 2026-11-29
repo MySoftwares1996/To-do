@@ -18,6 +18,7 @@ class TaskDb private constructor(private val appContext: Context) :
      * (ticking a few tasks) are batched into one update 0.7 s after the last one.
      */
     private fun changed() {
+        cache = null
         Backup.scheduleAuto(appContext)
         synchronized(this) {
             pendingSync?.cancel(false)
@@ -154,11 +155,21 @@ class TaskDb private constructor(private val appContext: Context) :
             }
         }
 
+    /** All tasks, kept in memory until the next change (widget, badge, summary and list share it). */
+    @Volatile private var cache: List<Task>? = null
+
     @Synchronized
-    fun all(): List<Task> =
+    fun all(): List<Task> = cache ?:
         readableDatabase.query("tasks", null, null, null, null, null, "done ASC, due_at ASC").use { c ->
             buildList { while (c.moveToNext()) add(c.toTask()) }
-        }
+        }.also { cache = it }
+
+    /** Deletes completion history older than 2 years (the report shows the last 12 months). */
+    @Synchronized
+    fun pruneHistory() {
+        val cutoff = System.currentTimeMillis() - 730L * 86_400_000L
+        writableDatabase.delete("history", "done_at < ?", arrayOf(cutoff.toString()))
+    }
 
     @Synchronized
     fun get(id: Long): Task? =

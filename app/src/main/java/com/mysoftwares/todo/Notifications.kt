@@ -175,6 +175,8 @@ object Notifications {
 
     /** Morning summary: "Today: 3 tasks · 1 overdue" with the task names. Nothing if the day is empty. */
     fun showSummary(context: Context) {
+        // No morning summary on weekly offs, holidays and leave days.
+        if (!WorkDays.isWorkingDay(java.time.LocalDate.now())) return
         val now = System.currentTimeMillis()
         val endOfDay = java.time.LocalDate.now().plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
         val due = TaskDb.get(context).all().filter { !it.done && it.dueAt < endOfDay }

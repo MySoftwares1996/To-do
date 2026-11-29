@@ -470,4 +470,16 @@
     <string name="hol_independence">Independence Day</string>
     <string name="hol_gandhi">Gandhi Jayanti</string>
     <string name="hol_christmas">Christmas</string>
+    <string name="menu_copy_number">Copy %1$s</string>
+    <string name="flt_all">All</string>
+    <string name="flt_important">⚠ Important</string>
+    <string name="flt_high">!!! High</string>
+    <string name="flt_checklist">☑ Checklist</string>
+    <string name="flt_repeating">↻ Repeating</string>
+    <string name="ovd_move_all">Move all to today</string>
+    <string name="ovd_move_title">Move overdue tasks to today?</string>
+    <string name="ovd_move_msg">Each overdue task gets its usual time today, or one hour from now if that time has passed. Repeating tasks keep their schedule after this.</string>
+    <string name="ovd_move_yes">Move</string>
+    <string name="ovd_moved">Moved %1$d task(s) to today</string>
+    <string name="done_cleared">Cleared %1$d completed item(s)</string>
 </resources>

@@ -10,6 +10,7 @@ class App : Application() {
         Notifications.createChannels(this)
         Appearance.init(this)
         AppLock.register(this)
+        AppExecutors.io.execute { runCatching { TaskDb.get(this).pruneHistory() } }
         migrateDailyToWorkingDays()
     }
 

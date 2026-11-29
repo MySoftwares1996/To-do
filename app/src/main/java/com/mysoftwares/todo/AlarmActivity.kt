@@ -33,7 +33,9 @@ class AlarmActivity : BaseActivity() {
         // AM/PM only for 12-hour phones.
         if (android.text.format.DateFormat.is24HourFormat(this)) findViewById<View>(R.id.ampm).visibility = View.GONE
 
-        findViewById<View>(R.id.done).setOnClickListener { TaskActions.done(this, taskId, shownDue.takeIf { it > 0 }); finish() }
+        findViewById<View>(R.id.done).setOnClickListener {
+            it.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
+            TaskActions.done(this, taskId, shownDue.takeIf { it > 0 }); finish() }
         val s1 = AlarmPrefs.snooze1(this)
         val s2 = AlarmPrefs.snooze2(this)
         findViewById<TextView>(R.id.snooze10).apply {

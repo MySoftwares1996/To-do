@@ -80,6 +80,25 @@
             android:textColorHint="@color/ios_secondary"
             android:textSize="16sp"
             android:visibility="gone" />
+
+        <!-- Filter pills: All · Important · High · Checklist · Repeating -->
+        <HorizontalScrollView
+            android:id="@+id/filter_bar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:clipToPadding="false"
+            android:overScrollMode="never"
+            android:paddingHorizontal="14dp"
+            android:paddingTop="4dp"
+            android:paddingBottom="6dp"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:id="@+id/filter_chips"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal" />
+        </HorizontalScrollView>
     </com.google.android.material.appbar.AppBarLayout>
 
     <!-- Pull down to re-arm alarms and reload -->
