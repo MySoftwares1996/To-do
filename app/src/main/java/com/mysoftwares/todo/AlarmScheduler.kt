@@ -20,6 +20,7 @@ object AlarmScheduler {
     const val ACTION_ALARM = "com.mysoftwares.todo.ALARM"
     const val ACTION_ADVANCE = "com.mysoftwares.todo.ADVANCE"
     const val ACTION_SUMMARY = "com.mysoftwares.todo.SUMMARY"
+    const val ACTION_BACKUP = "com.mysoftwares.todo.BACKUP"
     const val EXTRA_TASK_ID = "task_id"
 
     fun schedule(context: Context, task: Task) {
@@ -53,10 +54,25 @@ object AlarmScheduler {
         try {
             TaskDb.get(context).all().forEach { schedule(context, it) }
             scheduleSummary(context)
+            scheduleBackup(context)
             Notifications.updateBadge(context)
         } catch (e: Exception) {
             Log.e(TAG, "rescheduleAll failed", e)
         }
+    }
+
+    /** Arms the next timed automatic backup (hourly / daily / weekly), or cancels it. */
+    fun scheduleBackup(context: Context) {
+        val am = context.getSystemService(AlarmManager::class.java)
+        val pi = PendingIntent.getBroadcast(
+            context, Int.MAX_VALUE - 6,
+            Intent(context, AlarmReceiver::class.java).setAction(ACTION_BACKUP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        am.cancel(pi)
+        val at = runCatching { Backup.nextTimedBackup(context) }.getOrNull() ?: return
+        // A few minutes late is fine for a backup: no exact alarm needed.
+        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
     }
 
     /** Arms tomorrow's (or today's) morning summary, or cancels it when switched off. */

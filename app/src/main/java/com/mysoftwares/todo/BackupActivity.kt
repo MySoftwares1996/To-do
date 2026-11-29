@@ -73,6 +73,14 @@ class BackupActivity : BaseActivity() {
             status.row(getString(R.string.backup_folder), Backup.cachedFolderName(this, tree)) { pickFolder.launch(tree) }
             val keep = Backup.keepCount(this)
             status.row(getString(R.string.backup_keep), getString(R.string.backup_keep_value, keep)) { chooseKeep(tree) }
+            // How often: after every change, every hour, every day or every Monday at a time
+            val freq = Backup.frequency(this)
+            status.row(getString(R.string.bk_freq), getString(freq.labelRes)) { chooseFrequency() }
+            if (freq == Backup.Frequency.DAILY || freq == Backup.Frequency.WEEKLY) {
+                val m = Backup.backupMinutes(this)
+                status.row(getString(R.string.bk_time), timeText(m)) { chooseBackupTime() }
+            }
+            Backup.nextTimedBackup(this)?.let { status.row(getString(R.string.bk_next), TaskAdapter.friendlyTime(it)) }
             Backup.lastFileName(this)?.let { status.row(getString(R.string.backup_latest_file), it) }
             status.row(
                 getString(R.string.backup_last),
@@ -90,7 +98,9 @@ class BackupActivity : BaseActivity() {
         }
         if (error != null) list.footer("⚠ $error")
         else if (tree == null && auto != null) list.footer(getString(R.string.backup_old_single_file))
-        else if (tree != null) list.footer(getString(R.string.backup_folder_footer, Backup.keepCount(this)))
+        else if (tree != null) list.footer(getString(
+            if (Backup.frequency(this) == Backup.Frequency.CHANGE) R.string.backup_folder_footer else R.string.bk_footer_timed,
+            Backup.keepCount(this)))
 
         // Back up
         list.label(getString(R.string.ui_back_up))
@@ -144,6 +154,33 @@ class BackupActivity : BaseActivity() {
                 render()
             }
         }
+    }
+
+    private fun timeText(m: Int) = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(
+        java.util.Date(java.time.LocalDate.now().atTime(m / 60, m % 60).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()))
+
+    private fun chooseFrequency() {
+        val opts = Backup.Frequency.entries
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.bk_freq))
+            .setSingleChoiceItems(opts.map { getString(it.labelRes) }.toTypedArray(), opts.indexOf(Backup.frequency(this))) { d, i ->
+                d.dismiss(); Backup.setFrequency(this, opts[i]); render()
+            }
+            .show()
+    }
+
+    private fun chooseBackupTime() {
+        val m = Backup.backupMinutes(this)
+        val picker = com.google.android.material.timepicker.MaterialTimePicker.Builder()
+            .setTimeFormat(
+                if (android.text.format.DateFormat.is24HourFormat(this)) com.google.android.material.timepicker.TimeFormat.CLOCK_24H
+                else com.google.android.material.timepicker.TimeFormat.CLOCK_12H
+            )
+            .setHour(m / 60).setMinute(m % 60)
+            .setTitleText(getString(R.string.bk_time))
+            .build()
+        picker.addOnPositiveButtonClickListener { Backup.setBackupMinutes(this, picker.hour * 60 + picker.minute); render() }
+        picker.show(supportFragmentManager, "backup_time")
     }
 
     private fun chooseKeep(tree: Uri) {

@@ -274,6 +274,7 @@ object Backup {
         disableAuto(context)
         prefs(context)?.edit()?.putString(KEY_TREE, tree.toString())?.remove(KEY_ERROR)
             ?.putString(KEY_TREE_NAME, folderName(context, tree))?.apply()
+        AlarmScheduler.scheduleBackup(context)
     }
 
     private fun folderDoc(tree: Uri): Uri =
@@ -356,6 +357,7 @@ object Backup {
             } catch (_: Exception) { }
         }
         prefs(context)?.edit()?.remove(KEY_TREE)?.apply()
+        AlarmScheduler.scheduleBackup(context)
     }
 
     /** Automatic backup is on (folder, or the old single file). */
@@ -376,10 +378,43 @@ object Backup {
     @Synchronized
     fun scheduleAuto(context: Context) {
         val app = context.applicationContext
-        if (!isOn(app)) return
+        if (!isOn(app) || frequency(app) != Frequency.CHANGE) return // timed backups run from their alarm
         pending?.cancel(false)
         pending = worker.schedule({ runAuto(app) }, if (autoTree(app) != null) 60 else 3, TimeUnit.SECONDS)
     }
+
+    /** How often the automatic backup runs. */
+    enum class Frequency(val labelRes: Int) {
+        CHANGE(R.string.bk_freq_change), HOURLY(R.string.bk_freq_hourly),
+        DAILY(R.string.bk_freq_daily), WEEKLY(R.string.bk_freq_weekly);
+    }
+
+    fun frequency(c: Context): Frequency =
+        runCatching { Frequency.valueOf(prefs(c)?.getString("freq", null) ?: "") }.getOrDefault(Frequency.CHANGE)
+    fun setFrequency(c: Context, f: Frequency) { prefs(c)?.edit()?.putString("freq", f.name)?.apply(); AlarmScheduler.scheduleBackup(c) }
+    /** Time of day for daily / weekly backups, in minutes (default 6:00 PM). */
+    fun backupMinutes(c: Context): Int = prefs(c)?.getInt("freq_time", 18 * 60) ?: (18 * 60)
+    fun setBackupMinutes(c: Context, m: Int) { prefs(c)?.edit()?.putInt("freq_time", m)?.apply(); AlarmScheduler.scheduleBackup(c) }
+
+    /** Next timed backup, or null when backing up after every change (or when off). */
+    fun nextTimedBackup(c: Context, now: java.time.LocalDateTime = java.time.LocalDateTime.now()): Long? {
+        if (!isOn(c)) return null
+        val m = backupMinutes(c)
+        val at = when (frequency(c)) {
+            Frequency.CHANGE -> return null
+            Frequency.HOURLY -> now.plusHours(1).withMinute(0).withSecond(0).withNano(0)
+            Frequency.DAILY -> now.toLocalDate().atTime(m / 60, m % 60).let { if (it.isAfter(now)) it else it.plusDays(1) }
+            Frequency.WEEKLY -> { // every Monday
+                var d = now.toLocalDate().atTime(m / 60, m % 60)
+                while (d.dayOfWeek != java.time.DayOfWeek.MONDAY || !d.isAfter(now)) d = d.plusDays(1)
+                d
+            }
+        }
+        return at.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+    }
+
+    /** Called by the backup alarm. */
+    fun runTimed(context: Context) = runAuto(context.applicationContext)
 
     private fun runAuto(context: Context) {
         try {

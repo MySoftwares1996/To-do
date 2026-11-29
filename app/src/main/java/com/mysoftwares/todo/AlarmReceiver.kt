@@ -10,6 +10,13 @@ import androidx.core.content.ContextCompat
 /** Receives the system alarm and starts ringing. */
 class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == AlarmScheduler.ACTION_BACKUP) {
+            val done = goAsync()
+            AppExecutors.io.execute {
+                try { Backup.runTimed(context); AlarmScheduler.scheduleBackup(context) } finally { done.finish() }
+            }
+            return
+        }
         if (intent.action == AlarmScheduler.ACTION_SUMMARY) {
             Notifications.showSummary(context)
             AlarmScheduler.scheduleSummary(context) // tomorrow

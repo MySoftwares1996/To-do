@@ -131,7 +131,7 @@
     <!-- Backup screen -->
     <string name="backup_status">Status</string>
     <string name="backup_auto">Automatic backup</string>
-    <string name="backup_auto_hint">A new file after every change, in the folder you choose</string>
+    <string name="backup_auto_hint">A new backup file in the folder you choose</string>
     <string name="backup_file">File</string>
     <string name="backup_last">Last backup</string>
     <string name="backup_not_yet">Not yet</string>
@@ -509,4 +509,13 @@
     <string name="note_title">Completion note</string>
     <string name="note_hint">e.g. Paid, UTR 1234…</string>
     <string name="rep_col_note">Note</string>
+    <!-- Backup schedule -->
+    <string name="bk_freq">Back up</string>
+    <string name="bk_freq_change">After every change</string>
+    <string name="bk_freq_hourly">Every hour</string>
+    <string name="bk_freq_daily">Every day</string>
+    <string name="bk_freq_weekly">Every Monday</string>
+    <string name="bk_time">At</string>
+    <string name="bk_next">Next backup</string>
+    <string name="bk_footer_timed">A new backup file is made on this schedule, even when nothing changed. Only the newest %1$d are kept; older ones are deleted automatically.</string>
 </resources>
