@@ -10,11 +10,11 @@ object TaskActions {
      * (a double tap, or Done pressed on two places) the call is ignored, so a
      * repeating task never skips a date.
      */
-    fun done(context: Context, id: Long, expectedDue: Long? = null) {
+    fun done(context: Context, id: Long, expectedDue: Long? = null, note: String = "") {
         val db = TaskDb.get(context)
         val t = db.get(id)
         if (t != null && !t.done && (expectedDue == null || expectedDue == t.dueAt)) {
-            db.logDone(t, System.currentTimeMillis()) // for the monthly report
+            db.logDone(t, System.currentTimeMillis(), note.trim()) // for the monthly report and the Done tab
             val next = Recurrence.nextAfter(t.startAt, t.repeat, maxOf(System.currentTimeMillis(), t.dueAt), t.workday, t.endOffset)
             val saved = if (next == null) {
                 db.save(t.copy(done = true, snoozeUntil = 0, autoRepeat = false))
@@ -71,6 +71,29 @@ object TaskActions {
         db.deleteHistory(h.id)
         AlarmScheduler.schedule(context, back)
         return true
+    }
+
+    /** Pause a repeating task until [until]: nothing rings before; it continues on its first date after. */
+    fun pause(context: Context, id: Long, until: Long): Task? {
+        val db = TaskDb.get(context)
+        val t = db.get(id) ?: return null
+        if (t.repeat == Repeat.NONE || t.done) return null
+        val next = Recurrence.nextAfter(t.startAt, t.repeat, until - 1, t.workday, t.endOffset) ?: return null
+        val saved = db.save(t.copy(
+            dueAt = next, pausedUntil = until, snoozeUntil = 0, rangFor = 0, advanceShownFor = 0, autoRepeat = false,
+            checklist = t.checklist.map { it.copy(done = false) },
+        ))
+        AlarmScheduler.schedule(context, saved)
+        finishAlarm(context, id)
+        return saved
+    }
+
+    /** End a pause now: the task goes to its next date from today. */
+    fun resume(context: Context, id: Long): Task? {
+        val db = TaskDb.get(context)
+        val t = db.get(id) ?: return null
+        val next = Recurrence.nextAfter(t.startAt, t.repeat, System.currentTimeMillis(), t.workday, t.endOffset) ?: t.dueAt
+        return db.save(t.copy(dueAt = next, pausedUntil = 0, rangFor = 0, advanceShownFor = 0)).also { AlarmScheduler.schedule(context, it) }
     }
 
     fun undoDone(context: Context, id: Long) {

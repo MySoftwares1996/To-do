@@ -132,18 +132,35 @@ class EditTaskActivity : BaseActivity() {
         showSelections()
 
         whenDate.setOnClickListener {
-            if (Repeat.entries[repeatIndex].usesEndOffset()) chooseEndOffset() else pickDate()
+            val rep = Repeat.entries[repeatIndex]
+            when {
+                rep.usesEndOffset() -> chooseEndOffset()
+                rep == Repeat.MONTH_WORKDAY -> chooseNth()
+                else -> pickDate()
+            }
         }
         whenTime.setOnClickListener { pickTime() }
         rowRepeat.setOnClickListener {
             choose(getString(R.string.msg_repeat), Repeat.entries.map { it.label }, repeatIndex) {
                 val wasDaily = Repeat.entries[repeatIndex] == Repeat.DAILY
+                val oldRep = Repeat.entries[repeatIndex]
                 repeatIndex = it
                 // Keep the working-day choice valid for the new repeat (daily defaults to working days only).
                 val rep = Repeat.entries[it]
                 if ((rep == Repeat.DAILY && !wasDaily) || WorkdayRule.entries[workdayIndex] !in WorkdayRule.choicesFor(rep))
                     workdayIndex = (if (rep == Repeat.DAILY) WorkdayRule.SKIP else WorkdayRule.SAME_DAY).ordinal
+                // The number means something different for each repeat: start from a sensible value.
+                if (rep != oldRep) endOffset = when (rep) {
+                    Repeat.MONTH_WORKDAY -> 1
+                    Repeat.EVERY_N_DAYS, Repeat.EVERY_N_WEEKS -> 2
+                    else -> 0
+                }
                 showSelections()
+                when (rep) {
+                    Repeat.EVERY_N_DAYS, Repeat.EVERY_N_WEEKS -> chooseInterval(rep)
+                    Repeat.MONTH_WORKDAY -> chooseNth()
+                    else -> {}
+                }
             }
         }
         rowWorkday.setOnClickListener {
@@ -290,9 +307,10 @@ class EditTaskActivity : BaseActivity() {
         val pattern = if (whenAt.year == LocalDate.now().year) "EEE, d MMM" else "EEE, d MMM yyyy"
         val rep0 = Repeat.entries[repeatIndex]
         whenDate.text = if (rep0.usesEndOffset()) endOffsetLabel(endOffset)
+        else if (rep0 == Repeat.MONTH_WORKDAY) getString(R.string.rep_month_workday_fmt, ordinal(endOffset.coerceAtLeast(1)))
         else java.text.SimpleDateFormat(pattern, java.util.Locale.getDefault()).format(java.util.Date(ms))
         whenTime.text = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(ms))
-        setValue(rowRepeat, if (repeatIndex == 0) getString(R.string.edit_never) else Repeat.entries[repeatIndex].label, accent = false)
+        setValue(rowRepeat, if (repeatIndex == 0) getString(R.string.edit_never) else repeatText(Repeat.entries[repeatIndex], endOffset), accent = false)
         setValue(rowEarly, when (advances.size) {
             0 -> getString(R.string.edit_none)
             else -> advances.sorted().joinToString(", ") { m ->
@@ -343,7 +361,7 @@ class EditTaskActivity : BaseActivity() {
             advances = advances.sorted(),
             remindType = remindType,
             workday = if (rep.usesWorkdayRule()) WorkdayRule.entries[workdayIndex] else WorkdayRule.SAME_DAY,
-            endOffset = if (rep.usesEndOffset()) endOffset else 0,
+            endOffset = if (rep.usesParam()) endOffset else 0,
             checklist = items.map { it.text.trim() }.filter { it.isNotEmpty() },
             minutes = whenAt.hour * 60 + whenAt.minute,
         ))
@@ -484,6 +502,23 @@ class EditTaskActivity : BaseActivity() {
     /** "Last day", "Last day −2" */
     private fun endOffsetLabel(n: Int) = if (n == 0) getString(R.string.end_last_day) else getString(R.string.end_last_day_minus, n)
 
+    /** "Every N days / weeks": pick N. */
+    private fun chooseInterval(rep: Repeat) {
+        val options = if (rep == Repeat.EVERY_N_DAYS) listOf(2, 3, 4, 5, 6, 10, 14, 15, 20, 21, 28, 30, 45, 60, 90)
+        else listOf(2, 3, 4, 5, 6, 8, 12, 13, 26)
+        choose(
+            getString(if (rep == Repeat.EVERY_N_DAYS) R.string.rep_choose_days else R.string.rep_choose_weeks),
+            options.map { repeatText(rep, it) }, options.indexOf(endOffset).coerceAtLeast(0),
+        ) { endOffset = options[it]; showSelections() }
+    }
+
+    /** "Nth working day of the month": pick N (1st … 10th). */
+    private fun chooseNth() {
+        val options = (1..10).toList()
+        choose(getString(R.string.rep_choose_nth), options.map { getString(R.string.rep_month_workday_fmt, ordinal(it)) },
+            options.indexOf(endOffset).coerceAtLeast(0)) { endOffset = options[it]; showSelections() }
+    }
+
     private fun chooseEndOffset() {
         val options = (0..7).toList()
         choose(getString(R.string.end_which_day), options.map { endOffsetLabel(it) }, endOffset) { endOffset = options[it]; showSelections() }
@@ -494,7 +529,7 @@ class EditTaskActivity : BaseActivity() {
      * this month at the chosen time; the "last day −N" is applied by the repeat rule.
      */
     private fun startFor(rep: Repeat): Long {
-        val start = if (rep.usesEndOffset()) LocalDate.now().withDayOfMonth(1).atTime(whenAt.toLocalTime()) else whenAt
+        val start = if (rep.dateFromRule()) LocalDate.now().withDayOfMonth(1).atTime(whenAt.toLocalTime()) else whenAt
         return start.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
     }
 
@@ -506,7 +541,7 @@ class EditTaskActivity : BaseActivity() {
         val now = System.currentTimeMillis()
 
         val rule = if (rep.usesWorkdayRule()) WorkdayRule.entries[workdayIndex] else WorkdayRule.SAME_DAY
-        val offset = if (rep.usesEndOffset()) endOffset else 0
+        val offset = if (rep.usesParam()) endOffset else 0
         val checklist = items.map { it.copy(text = it.text.trim()) }.filter { it.text.isNotEmpty() }
         val old = existing
 
@@ -527,7 +562,7 @@ class EditTaskActivity : BaseActivity() {
         // keep the task on its current date, even if that is already past, so it
         // stays pending instead of jumping to the next month.
         val oldWhen = old?.let { LocalDateTime.ofInstant(Instant.ofEpochMilli(it.dueAt), ZoneId.systemDefault()) }
-        val sameWhen = oldWhen != null && (if (rep.usesEndOffset()) oldWhen.toLocalTime() == whenAt.toLocalTime() else oldWhen == whenAt)
+        val sameWhen = oldWhen != null && (if (rep.dateFromRule()) oldWhen.toLocalTime() == whenAt.toLocalTime() else oldWhen == whenAt)
         if (old != null && !old.done && sameWhen && old.repeat == rep &&
             (!rep.usesWorkdayRule() || old.workday == rule) && old.endOffset == offset
         ) {

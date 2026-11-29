@@ -66,6 +66,7 @@ object Backup {
                 put("rangFor", t.rangFor)
                 put("advanceShownFor", t.advanceShownFor)
                 put("workday", t.workday.name)
+                put("pausedUntil", t.pausedUntil)
             })
         }
         return JSONObject().apply {
@@ -105,6 +106,7 @@ object Backup {
                 rangFor = o.optLong("rangFor"),
                 advanceShownFor = o.optLong("advanceShownFor"),
                 workday = runCatching { WorkdayRule.valueOf(o.optString("workday")) }.getOrDefault(WorkdayRule.SAME_DAY),
+                pausedUntil = o.optLong("pausedUntil", 0),
             )
         }
     }

@@ -476,7 +476,7 @@ class MainActivity : BaseActivity() {
         }
     }
 
-    private fun toggleDone(task: Task) {
+    private fun toggleDone(task: Task, note: String = "") {
         haptic()
         // Result: null = stale tap, Pair(before, nextDue or null if undone)
         bg({
@@ -487,7 +487,7 @@ class MainActivity : BaseActivity() {
                 before.done != task.done || before.dueAt != task.dueAt -> null
                 before.done -> { TaskActions.undoDone(this, task.id); Triple(before, 0L, false) }
                 else -> {
-                    TaskActions.done(this, task.id, task.dueAt)
+                    TaskActions.done(this, task.id, task.dueAt, note)
                     val endOfDay = java.time.LocalDate.now().plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
                     val dayDone = TaskDb.get(this).all().none { !it.done && it.dueAt < endOfDay }
                     Triple(before, TaskDb.get(this).get(task.id)?.dueAt ?: before.dueAt, dayDone)
@@ -530,6 +530,14 @@ class MainActivity : BaseActivity() {
         haptic()
         val actions = mutableListOf<Pair<String, () -> Unit>>()
         actions += (if (task.done) getString(R.string.menu_mark_not_done) else getString(R.string.menu_mark_done)) to { toggleDone(task) }
+        if (!task.done) actions += getString(R.string.note_menu) to { doneWithNote(task) }
+        if (task.repeat != Repeat.NONE && !task.done) {
+            if (task.isPaused()) actions += getString(R.string.pause_resume) to {
+                bg({ TaskActions.resume(this, task.id) }) { t ->
+                    refresh(); t?.let { toast(getString(R.string.pause_resumed, TaskAdapter.friendlyTime(it.dueAt))) }
+                }
+            } else actions += getString(R.string.pause_menu) to { choosePause(task) }
+        }
         actions += getString(R.string.sel_select) to { startSelect(task) }
         // Notes: copy, and open phone numbers / emails / links found in them.
         if (task.notes.isNotBlank()) {
@@ -618,6 +626,63 @@ class MainActivity : BaseActivity() {
                 Intent(ACTION_COPY).putExtra(Intent.EXTRA_TEXT, digits)
         }
         return out.distinctBy { it.first }
+    }
+
+    /** "Done with note…": e.g. "Paid, UTR 1234". Shown in the Done tab and the report. */
+    private fun doneWithNote(task: Task) {
+        val pad = (20 * resources.displayMetrics.density).toInt()
+        val input = android.widget.EditText(this).apply {
+            hint = getString(R.string.note_hint)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            setTextColor(ContextCompat.getColor(context, R.color.ios_label))
+        }
+        val box = android.widget.FrameLayout(this).apply { setPadding(pad, pad / 2, pad, 0); addView(input) }
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.note_title))
+            .setView(box)
+            .setPositiveButton(getString(R.string.sel_done)) { _, _ -> toggleDone(task, input.text.toString()) }
+            .setNegativeButton(getString(R.string.ui_cancel), null)
+            .show()
+        input.requestFocus()
+    }
+
+    /** Pause a repeating task: 1 week, 2 weeks, 1 month, 3 months or until a picked date. */
+    private fun choosePause(task: Task) {
+        val zone = java.time.ZoneId.systemDefault()
+        fun at(d: java.time.LocalDate) = d.atStartOfDay(zone).toInstant().toEpochMilli()
+        val today = java.time.LocalDate.now()
+        val labels = arrayOf(getString(R.string.pause_1w), getString(R.string.pause_2w), getString(R.string.pause_1m),
+            getString(R.string.pause_3m), getString(R.string.pause_until))
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.pause_title))
+            .setItems(labels) { _, i ->
+                when (i) {
+                    0 -> doPause(task, at(today.plusWeeks(1)))
+                    1 -> doPause(task, at(today.plusWeeks(2)))
+                    2 -> doPause(task, at(today.plusMonths(1)))
+                    3 -> doPause(task, at(today.plusMonths(3)))
+                    else -> {
+                        val picker = com.google.android.material.datepicker.MaterialDatePicker.Builder.datePicker()
+                            .setTitleText(getString(R.string.pause_until)).build()
+                        picker.addOnPositiveButtonClickListener { sel ->
+                            val d = java.time.Instant.ofEpochMilli(sel).atZone(java.time.ZoneOffset.UTC).toLocalDate()
+                            if (d.isAfter(today)) doPause(task, at(d))
+                        }
+                        picker.show(supportFragmentManager, "pause_date")
+                    }
+                }
+            }
+            .setNegativeButton(getString(R.string.ui_cancel), null)
+            .show()
+    }
+
+    private fun doPause(task: Task, until: Long) {
+        bg({ TaskActions.pause(this, task.id, until) }) { t ->
+            refresh()
+            if (t != null) toast(getString(R.string.pause_done,
+                java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(until)),
+                TaskAdapter.friendlyTime(t.dueAt)))
+        }
     }
 
     // ---- Select several tasks ----

@@ -85,7 +85,7 @@ class ReportActivity : BaseActivity() {
             return "$t…"
         }
         val lateCount = done.count { !AlarmPrefs.isOnTime(this, it.dueAt, it.doneAt) }
-        val perPage = 40
+        val perPage = 24 // room for completion notes
         val pages = maxOf(1, (done.size + perPage - 1) / perPage)
         for (pi in 0 until pages) {
             val page = pdf.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(w, h, pi + 1).create())
@@ -105,6 +105,7 @@ class ReportActivity : BaseActivity() {
                 c.drawText(fit(dt.format(Date(d.dueAt)), body, cols[2] - cols[1] - 6), cols[1], y, body)
                 c.drawText(fit(dt.format(Date(d.doneAt)), body, cols[3] - cols[2] - 6), cols[2], y, body)
                 c.drawText(getString(if (onTime) R.string.rep_yes else R.string.rep_no), cols[3], y, if (onTime) body else late)
+                if (d.note.isNotBlank()) { y += 12; c.drawText(fit("📝 " + d.note, sub, w - 2 * margin), cols[0] + 8, y, sub) }
                 y += 5; c.drawLine(margin, y, w - margin, y, line); y += 13
             }
             c.drawText(getString(R.string.rep_page, pi + 1, pages), w - margin - 50, h - 24f, sub)
@@ -127,11 +128,12 @@ class ReportActivity : BaseActivity() {
         val dt = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
         fun q(s: String) = "\"" + s.replace("\"", "\"\"") + "\""
         val csv = buildString {
-            append("Task,Due,Completed,On time\r\n")
+            append("Task,Due,Completed,On time,Note\r\n")
             done.forEach {
                 append(listOf(
                     q(it.title), q(dt.format(Date(it.dueAt))), q(dt.format(Date(it.doneAt))),
                     if (AlarmPrefs.isOnTime(this@ReportActivity, it.dueAt, it.doneAt)) "Yes" else "No",
+                    q(it.note),
                 ).joinToString(",")).append("\r\n")
             }
         }

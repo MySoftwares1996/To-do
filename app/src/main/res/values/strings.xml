@@ -482,4 +482,31 @@
     <string name="ovd_move_yes">Move</string>
     <string name="ovd_moved">Moved %1$d task(s) to today</string>
     <string name="done_cleared">Cleared %1$d completed item(s)</string>
+    <!-- New repeats -->
+    <string name="rep_every_n_days">Every N days…</string>
+    <string name="rep_every_n_weeks">Every N weeks…</string>
+    <string name="rep_month_workday">Nth working day of month…</string>
+    <string name="rep_every_n_days_fmt">Every %1$d days</string>
+    <string name="rep_every_n_weeks_fmt">Every %1$d weeks</string>
+    <string name="rep_month_workday_fmt">%1$s working day</string>
+    <string name="rep_choose_days">Repeat every … days</string>
+    <string name="rep_choose_weeks">Repeat every … weeks</string>
+    <string name="rep_choose_nth">Which working day of the month?</string>
+    <!-- Pause -->
+    <string name="pause_menu">Pause…</string>
+    <string name="pause_resume">Resume now</string>
+    <string name="pause_title">Pause this repeating task</string>
+    <string name="pause_1w">1 week</string>
+    <string name="pause_2w">2 weeks</string>
+    <string name="pause_1m">1 month</string>
+    <string name="pause_3m">3 months</string>
+    <string name="pause_until">Until a date…</string>
+    <string name="pause_tag">⏸ until %1$s</string>
+    <string name="pause_done">Paused until %1$s. Next: %2$s</string>
+    <string name="pause_resumed">Resumed. Next: %1$s</string>
+    <!-- Completion note -->
+    <string name="note_menu">Done with note…</string>
+    <string name="note_title">Completion note</string>
+    <string name="note_hint">e.g. Paid, UTR 1234…</string>
+    <string name="rep_col_note">Note</string>
 </resources>

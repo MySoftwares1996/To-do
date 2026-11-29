@@ -9,8 +9,11 @@ enum class Repeat(private val labelRes: Int) {
     NONE(R.string.rep_none),
     DAILY(R.string.rep_daily),
     WEEKLY(R.string.rep_weekly),
+    EVERY_N_DAYS(R.string.rep_every_n_days),
+    EVERY_N_WEEKS(R.string.rep_every_n_weeks),
     MONTHLY(R.string.rep_monthly),
     MONTH_END(R.string.rep_month_end),
+    MONTH_WORKDAY(R.string.rep_month_workday),
     QUARTERLY(R.string.rep_quarterly),
     QUARTER_END(R.string.rep_quarter_end),
     YEARLY(R.string.rep_yearly);
@@ -59,8 +62,34 @@ enum class RemindType(private val labelRes: Int) {
 /** Month-end and quarter-end tasks are set as "last day minus N" instead of a date. */
 fun Repeat.usesEndOffset() = this == Repeat.MONTH_END || this == Repeat.QUARTER_END
 
-/** The working-day rule applies to repeating tasks except Daily. */
-fun Repeat.usesWorkdayRule() = this != Repeat.NONE
+/**
+ * Repeats with a number stored in Task.endOffset: last day −N, every N days / weeks,
+ * Nth working day of the month.
+ */
+fun Repeat.usesParam() = usesEndOffset() || this == Repeat.EVERY_N_DAYS || this == Repeat.EVERY_N_WEEKS || this == Repeat.MONTH_WORKDAY
+
+/** The date is not picked but follows from the rule (last day −N, Nth working day). */
+fun Repeat.dateFromRule() = usesEndOffset() || this == Repeat.MONTH_WORKDAY
+
+/** The working-day rule applies to repeating tasks (not to "Nth working day", which is always one). */
+fun Repeat.usesWorkdayRule() = this != Repeat.NONE && this != Repeat.MONTH_WORKDAY
+
+/** "1st", "2nd", "3rd", "4th"… */
+fun ordinal(n: Int): String = n.toString() + when {
+    n % 100 in 11..13 -> "th"
+    n % 10 == 1 -> "st"
+    n % 10 == 2 -> "nd"
+    n % 10 == 3 -> "rd"
+    else -> "th"
+}
+
+/** Text for a repeat with its number: "Every 15 days", "3rd working day", "Month-end −2". */
+fun repeatText(repeat: Repeat, param: Int): String = when (repeat) {
+    Repeat.EVERY_N_DAYS -> Res.f(R.string.rep_every_n_days_fmt, param.coerceAtLeast(1))
+    Repeat.EVERY_N_WEEKS -> Res.f(R.string.rep_every_n_weeks_fmt, param.coerceAtLeast(1))
+    Repeat.MONTH_WORKDAY -> Res.f(R.string.rep_month_workday_fmt, ordinal(param.coerceAtLeast(1)))
+    else -> repeat.label + if (repeat.usesEndOffset() && param > 0) " −$param" else ""
+}
 
 /** Options for "remind me before the due time" (in minutes). */
 val ADVANCE_OPTIONS: List<Pair<Int, String>>
@@ -122,7 +151,12 @@ data class Task(
     val autoRepeat: Boolean = false,
     /** Steps to tick off; unticked again when a repeating task moves to its next date. */
     val checklist: List<CheckItem> = emptyList(),
+    /** Repeating task paused until this time (0 = not paused); the next date is after it. */
+    val pausedUntil: Long = 0,
 ) {
+    val repeatText: String get() = repeatText(repeat, endOffset)
+    fun isPaused(now: Long = System.currentTimeMillis()) = pausedUntil > now
+
     /** When the main alarm should ring. */
     val alarmAt: Long get() = if (snoozeUntil > 0) snoozeUntil else dueAt
 
@@ -154,6 +188,21 @@ object Recurrence {
             Repeat.NONE -> s
             Repeat.DAILY -> s.plusDays(k)
             Repeat.WEEKLY -> s.plusWeeks(k)
+            Repeat.EVERY_N_DAYS -> s.plusDays(k * endOffset.coerceAtLeast(1))
+            Repeat.EVERY_N_WEEKS -> s.plusWeeks(k * endOffset.coerceAtLeast(1))
+            Repeat.MONTH_WORKDAY -> { // Nth working day of the month (weekly offs, holidays and leave skipped)
+                var d = s.plusMonths(k).withDayOfMonth(1)
+                val month = d.month
+                var n = 0
+                while (true) {
+                    if (WorkDays.isWorkingDay(d.toLocalDate())) n++
+                    if (n >= endOffset.coerceAtLeast(1)) break
+                    val next = d.plusDays(1)
+                    if (next.month != month) break // fewer working days than N: last day of the month
+                    d = next
+                }
+                d
+            }
             Repeat.MONTHLY -> s.plusMonths(k) // clamps 31st -> 30th/28th without drifting
             Repeat.MONTH_END -> s.plusMonths(k).with(TemporalAdjusters.lastDayOfMonth()).minusDays(endOffset.toLong())
             Repeat.QUARTERLY -> s.plusMonths(3 * k) // same date every 3 months, clamped like monthly

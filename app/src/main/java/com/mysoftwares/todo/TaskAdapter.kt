@@ -48,7 +48,11 @@ sealed class Row {
     /** [action]: optional tappable text on the right instead of the count (e.g. "Move all to today"). */
     data class Header(val key: String, val title: String, val count: Int, val colorRes: Int?, val action: String? = null) : Row()
     /** [history] is set for a completed date of a repeating task; [task] then shows that date. */
-    data class Item(val task: Task, val first: Boolean, val last: Boolean, val history: TaskDb.Done? = null, val nextDue: Long = 0) : Row()
+    data class Item(
+        val task: Task, val first: Boolean, val last: Boolean, val history: TaskDb.Done? = null, val nextDue: Long = 0,
+        /** Completion note shown on Done rows. */
+        val doneNote: String = "",
+    ) : Row()
     data class Empty(val text: String) : Row()
 }
 
@@ -108,7 +112,9 @@ class TaskAdapter(
          */
         fun doneItems(tasks: List<Task>, history: List<TaskDb.Done>): List<Row.Item> {
             val byId = tasks.associateBy { it.id }
-            val oneTime = tasks.filter { it.done }.map { Row.Item(it, false, false) to it.dueAt }
+            val oneTime = tasks.filter { it.done }.map { t ->
+                Row.Item(t, false, false, doneNote = history.firstOrNull { it.taskId == t.id }?.note.orEmpty()) to t.dueAt
+            }
             val repeating = history.mapNotNull { h ->
                 val live = byId[h.taskId] ?: return@mapNotNull null // task deleted
                 if (live.done || live.repeat == Repeat.NONE) return@mapNotNull null // shown as a one-time task
@@ -116,7 +122,7 @@ class TaskAdapter(
                     dueAt = h.dueAt, done = true, snoozeUntil = 0,
                     checklist = live.checklist.map { it.copy(done = true) },
                 )
-                Row.Item(shown, false, false, history = h, nextDue = live.dueAt) to h.doneAt
+                Row.Item(shown, false, false, history = h, nextDue = live.dueAt, doneNote = h.note) to h.doneAt
             }
             return (oneTime + repeating).sortedByDescending { it.second }.take(50).map { it.first }
         }
@@ -401,9 +407,9 @@ class TaskAdapter(
             tag("☑ $n/${t.checklist.size}", if (n == t.checklist.size) ContextCompat.getColor(ctx, R.color.ios_green) else gray)
             if (!t.done && row.history == null) tags.getChildAt(tags.childCount - 1).setOnClickListener { onChecklist(t) }
         }
-        if (t.repeat != Repeat.NONE) tag(
-            "↻ " + t.repeat.label + if (t.repeat.usesEndOffset() && t.endOffset > 0) " −${t.endOffset}" else "", gray
-        )
+        if (t.repeat != Repeat.NONE) tag("↻ " + t.repeatText, gray)
+        if (t.isPaused(now) && !t.done) tag(ctx.getString(R.string.pause_tag,
+            java.time.format.DateTimeFormatter.ofPattern("d MMM").format(day(t.pausedUntil))), accent)
         if (t.remindType == RemindType.NOTIFICATION) tag("🔔", gray)
         v.findViewById<View>(R.id.tags_scroll).apply {
             visibility = if (tags.childCount == 0) View.GONE else View.VISIBLE
@@ -412,8 +418,9 @@ class TaskAdapter(
 
         // First line of the notes
         v.findViewById<TextView>(R.id.repeat).apply {
-            text = t.notes.lineSequence().firstOrNull().orEmpty()
-            visibility = if (t.notes.isBlank()) View.GONE else View.VISIBLE
+            // Done rows show the completion note ("📝 Paid, UTR…"); others the first line of the notes.
+            text = if (row.doneNote.isNotBlank()) "📝 " + row.doneNote else t.notes.lineSequence().firstOrNull().orEmpty()
+            visibility = if (text.isBlank()) View.GONE else View.VISIBLE
         }
 
         // Priority marks: !!! red, !! orange, ! grey
@@ -521,8 +528,9 @@ class TaskAdapter(
             if (t.checklist.isNotEmpty()) progress = t.checklist.count { it.done } * 100 / t.checklist.size
         }
         v.findViewById<TextView>(R.id.repeat).apply {
-            text = t.notes.lineSequence().firstOrNull().orEmpty()
-            visibility = if (t.notes.isBlank()) View.GONE else View.VISIBLE
+            // Done rows show the completion note ("📝 Paid, UTR…"); others the first line of the notes.
+            text = if (row.doneNote.isNotBlank()) "📝 " + row.doneNote else t.notes.lineSequence().firstOrNull().orEmpty()
+            visibility = if (text.isBlank()) View.GONE else View.VISIBLE
         }
 
         // Footer: what kind of task on the left, the time on the right.
@@ -533,7 +541,9 @@ class TaskAdapter(
             if (t.snoozeUntil > 0) parts += (if (t.autoRepeat) "⟳ " else "⏰ ") +
                 DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(t.snoozeUntil))
         }
-        if (t.repeat != Repeat.NONE) parts += "↻ " + t.repeat.label + if (t.repeat.usesEndOffset() && t.endOffset > 0) " −${t.endOffset}" else ""
+        if (t.repeat != Repeat.NONE) parts += "↻ " + t.repeatText
+        if (t.isPaused(now) && !t.done) parts += ctx.getString(R.string.pause_tag,
+            java.time.format.DateTimeFormatter.ofPattern("d MMM").format(day(t.pausedUntil)))
         if (t.checklist.isNotEmpty()) parts += "☑ ${t.checklist.count { it.done }}/${t.checklist.size}"
         if (row.history != null && row.nextDue > 0)
             parts += ctx.getString(R.string.done_next_tag, java.time.format.DateTimeFormatter.ofPattern("d MMM").format(day(row.nextDue)))

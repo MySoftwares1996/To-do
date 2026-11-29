@@ -181,4 +181,18 @@ class RecurrenceTest {
         // "Every day" still rings on Sunday
         assertEquals(ms(2026, 11, 29), Recurrence.nextAfter(start, Repeat.DAILY, ms(2026, 11, 28, 11), WorkdayRule.SAME_DAY))
     }
+
+    @Test fun everyNDaysAndWeeks() {
+        val start = ms(2026, 11, 2) // Mon
+        assertEquals(ms(2026, 11, 17), Recurrence.nextAfter(start, Repeat.EVERY_N_DAYS, ms(2026, 11, 3), WorkdayRule.SAME_DAY, 15))
+        assertEquals(ms(2026, 11, 16), Recurrence.nextAfter(start, Repeat.EVERY_N_WEEKS, ms(2026, 11, 3), WorkdayRule.SAME_DAY, 2))
+    }
+
+    @Test fun nthWorkingDayOfMonth() {
+        WorkDays.setForTest(WorkDays.OffDays.SAT_SUN, setOf(LocalDate.of(2027, 1, 1))) // Fri 1 Jan holiday
+        val start = ms(2026, 12, 1)
+        // January 2027: Fri 1 holiday, Sat/Sun off -> 1st working day Mon 4, 3rd = Wed 6
+        assertEquals(ms(2027, 1, 4), Recurrence.nextAfter(start, Repeat.MONTH_WORKDAY, ms(2026, 12, 31), WorkdayRule.SAME_DAY, 1))
+        assertEquals(ms(2027, 1, 6), Recurrence.nextAfter(start, Repeat.MONTH_WORKDAY, ms(2026, 12, 31), WorkdayRule.SAME_DAY, 3))
+    }
 }

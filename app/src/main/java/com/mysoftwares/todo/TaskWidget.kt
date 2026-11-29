@@ -112,7 +112,7 @@ class TaskWidget : AppWidgetProvider() {
             val time = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(t.dueAt))
             val extra = buildList {
                 if (t.checklist.isNotEmpty()) add("☑ ${t.checklist.count { it.done }}/${t.checklist.size}")
-                if (t.repeat != Repeat.NONE) add("↻ " + t.repeat.label)
+                if (t.repeat != Repeat.NONE) add("↻ " + t.repeatText)
             }
             row.setTextViewText(R.id.row_time, (listOf(time) + extra).joinToString("  ·  "))
             row.setTextColor(R.id.row_time, if (overdue) red else tint)

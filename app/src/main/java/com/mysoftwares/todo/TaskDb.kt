@@ -11,7 +11,7 @@ import android.database.sqlite.SQLiteOpenHelper
  * ring even right after a reboot, before the phone is unlocked.
  */
 class TaskDb private constructor(private val appContext: Context) :
-    SQLiteOpenHelper(appContext.createDeviceProtectedStorageContext(), "tasks.db", null, 7) {
+    SQLiteOpenHelper(appContext.createDeviceProtectedStorageContext(), "tasks.db", null, 8) {
 
     /**
      * Keep the widget, app-icon count and backup in sync. Several quick changes
@@ -64,7 +64,8 @@ class TaskDb private constructor(private val appContext: Context) :
                 priority TEXT NOT NULL DEFAULT 'NONE',
                 end_offset INTEGER NOT NULL DEFAULT 0,
                 snooze_auto INTEGER NOT NULL DEFAULT 0,
-                checklist TEXT NOT NULL DEFAULT ''
+                checklist TEXT NOT NULL DEFAULT '',
+                paused_until INTEGER NOT NULL DEFAULT 0
             )"""
         )
         createHistory(db)
@@ -83,6 +84,11 @@ class TaskDb private constructor(private val appContext: Context) :
         if (oldVersion < 5) db.execSQL("ALTER TABLE tasks ADD COLUMN end_offset INTEGER NOT NULL DEFAULT 0")
         if (oldVersion < 6) db.execSQL("ALTER TABLE tasks ADD COLUMN snooze_auto INTEGER NOT NULL DEFAULT 0")
         if (oldVersion < 7) db.execSQL("ALTER TABLE tasks ADD COLUMN checklist TEXT NOT NULL DEFAULT ''")
+        if (oldVersion < 8) {
+            db.execSQL("ALTER TABLE tasks ADD COLUMN paused_until INTEGER NOT NULL DEFAULT 0")
+            // the history table from v3-v7 has no note column (a v1/v2 upgrade just created it with one)
+            if (oldVersion >= 3) db.execSQL("ALTER TABLE history ADD COLUMN note TEXT NOT NULL DEFAULT ''")
+        }
     }
 
     /** One row per completed occurrence – used by the monthly report. */
@@ -94,7 +100,8 @@ class TaskDb private constructor(private val appContext: Context) :
                 title TEXT NOT NULL,
                 category TEXT NOT NULL,
                 due_at INTEGER NOT NULL,
-                done_at INTEGER NOT NULL
+                done_at INTEGER NOT NULL,
+                note TEXT NOT NULL DEFAULT ''
             )"""
         )
     }
@@ -102,13 +109,15 @@ class TaskDb private constructor(private val appContext: Context) :
     data class Done(
         val title: String, val category: String, val dueAt: Long, val doneAt: Long,
         val id: Long = 0, val taskId: Long = 0,
+        /** Completion note, e.g. "Paid, UTR 1234…". */
+        val note: String = "",
     )
 
     @Synchronized
-    fun logDone(t: Task, doneAt: Long) {
+    fun logDone(t: Task, doneAt: Long, note: String = "") {
         writableDatabase.insert("history", null, ContentValues().apply {
             put("task_id", t.id); put("title", t.title); put("category", "")
-            put("due_at", t.dueAt); put("done_at", doneAt)
+            put("due_at", t.dueAt); put("done_at", doneAt); put("note", note)
         })
     }
 
@@ -150,6 +159,7 @@ class TaskDb private constructor(private val appContext: Context) :
                         c.getLong(c.getColumnIndexOrThrow("done_at")),
                         c.getLong(c.getColumnIndexOrThrow("id")),
                         c.getLong(c.getColumnIndexOrThrow("task_id")),
+                        c.getString(c.getColumnIndexOrThrow("note")) ?: "",
                     )
                 )
             }
@@ -220,6 +230,7 @@ class TaskDb private constructor(private val appContext: Context) :
             put("rang_for", t.rangFor)
             put("advance_shown_for", t.advanceShownFor)
             put("workday", t.workday.name)
+            put("paused_until", t.pausedUntil)
         }
 
     @Synchronized
@@ -247,6 +258,7 @@ class TaskDb private constructor(private val appContext: Context) :
         rangFor = getLong(getColumnIndexOrThrow("rang_for")),
         advanceShownFor = getLong(getColumnIndexOrThrow("advance_shown_for")),
         workday = runCatching { WorkdayRule.valueOf(getString(getColumnIndexOrThrow("workday"))) }.getOrDefault(WorkdayRule.SAME_DAY),
+        pausedUntil = getLong(getColumnIndexOrThrow("paused_until")),
     )
 
     private fun parseAdvances(list: String, single: Int): List<Int> {
