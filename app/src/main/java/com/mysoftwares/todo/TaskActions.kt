@@ -30,6 +30,24 @@ object TaskActions {
         finishAlarm(context, id)
     }
 
+    /**
+     * All checklist steps are done: log this round as done and move the task to the
+     * [nextDue] the user picked, with a fresh (unticked) checklist.
+     */
+    fun doneWithNext(context: Context, id: Long, expectedDue: Long?, nextDue: Long) {
+        val db = TaskDb.get(context)
+        val t = db.get(id)
+        if (t != null && !t.done && (expectedDue == null || expectedDue == t.dueAt)) {
+            db.logDone(t, System.currentTimeMillis(), "")
+            val saved = db.save(t.copy(
+                dueAt = nextDue, snoozeUntil = 0, rangFor = 0, advanceShownFor = 0, autoRepeat = false,
+                checklist = t.checklist.map { it.copy(done = false) },
+            ))
+            AlarmScheduler.schedule(context, saved)
+        }
+        finishAlarm(context, id)
+    }
+
     fun snooze(context: Context, id: Long, minutes: Int) {
         val db = TaskDb.get(context)
         db.get(id)?.let { t ->

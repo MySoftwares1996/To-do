@@ -364,6 +364,12 @@
     <string name="sec_completed_earlier">Completed earlier</string>
     <string name="empty_today_all_done">All done for today! 🎉\nYou finished %1$d task(s).</string>
     <string name="celebrate_text">All done for today!</string>
+    <string name="alarm_all_done_title">All steps done</string>
+    <string name="alarm_all_done_msg">When is the next due date for this task?</string>
+    <string name="alarm_next_date">Set next due date</string>
+    <string name="alarm_mark_done">Mark done, no next date</string>
+    <string name="alarm_next_date_title">Next due date</string>
+    <string name="alarm_next_time_title">Next due time</string>
     <string name="chk_dialog_save">Save</string>
     <!-- Templates -->
     <string name="tpl_use">📋  Use a template…</string>

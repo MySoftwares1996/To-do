@@ -151,6 +151,22 @@
             android:textColor="@color/white"
             android:textSize="14sp" />
 
+        <!-- Checklist steps: tap to tick (filled from code) -->
+        <ScrollView
+            android:id="@+id/check_scroll"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:overScrollMode="ifContentScrolls"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:id="@+id/check_list"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+        </ScrollView>
+
         <!-- Three small dots in the glow colours (decoration, like the preview) -->
         <LinearLayout
             android:id="@+id/dots"

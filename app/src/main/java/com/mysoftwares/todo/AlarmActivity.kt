@@ -186,6 +186,86 @@ class AlarmActivity : BaseActivity() {
         show(intent)
     }
 
+    /** Tickable checklist inside the card. Ticking the last step asks for the next due date. */
+    private fun showChecklist(task: Task) {
+        val scroll = findViewById<android.widget.ScrollView>(R.id.check_scroll)
+        val box = findViewById<android.widget.LinearLayout>(R.id.check_list)
+        box.removeAllViews()
+        if (task.checklist.isEmpty()) { scroll.visibility = View.GONE; return }
+        scroll.visibility = View.VISIBLE
+        val rowH = dp(44f).toInt()
+        scroll.layoutParams = scroll.layoutParams.apply {
+            height = if (task.checklist.size > 4) rowH * 4 else android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+        }
+        task.checklist.forEachIndexed { i, item ->
+            val cb = android.widget.CheckBox(this).apply {
+                text = item.text
+                isChecked = item.done
+                setTextColor(android.graphics.Color.WHITE)
+                textSize = 16f
+                minHeight = rowH
+                buttonTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.WHITE)
+                setOnCheckedChangeListener { v, on -> v.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY); tick(i, on) }
+            }
+            box.addView(cb, android.widget.LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+    }
+
+    private fun tick(index: Int, on: Boolean) {
+        val db = TaskDb.get(this)
+        val now = db.get(taskId) ?: return
+        if (now.done || now.dueAt != shownDue || index !in now.checklist.indices) return
+        val list = now.checklist.mapIndexed { i, c -> if (i == index) c.copy(done = on) else c }
+        val saved = db.save(now.copy(checklist = list))
+        findViewById<TextView>(R.id.due).text =
+            getString(R.string.alarm_due, TaskAdapter.friendlyTime(saved.dueAt)) + "\n" +
+                getString(R.string.alarm_checklist, list.count { it.done }, list.size)
+        if (on && list.all { it.done }) askNextDue(saved)
+    }
+
+    /** Every step is ticked: ask when the task is due next (or just finish it). */
+    private fun askNextDue(task: Task) {
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(getString(R.string.alarm_all_done_title))
+            .setMessage(getString(R.string.alarm_all_done_msg))
+            .setPositiveButton(getString(R.string.alarm_next_date)) { _, _ -> pickNextDate(task) }
+            .setNeutralButton(getString(R.string.alarm_mark_done)) { _, _ ->
+                TaskActions.done(this, taskId, shownDue.takeIf { it > 0 }); finish()
+            }
+            .setNegativeButton(getString(R.string.ui_cancel), null)
+            .show()
+    }
+
+    private fun pickNextDate(task: Task) {
+        val zone = java.time.ZoneId.systemDefault()
+        val suggested = Recurrence.nextAfter(task.startAt, task.repeat, maxOf(System.currentTimeMillis(), task.dueAt), task.workday, task.endOffset)
+            ?.let { java.time.Instant.ofEpochMilli(it).atZone(zone).toLocalDateTime() }
+            ?: java.time.Instant.ofEpochMilli(task.dueAt).atZone(zone).toLocalDateTime().plusDays(1)
+        val dp = com.google.android.material.datepicker.MaterialDatePicker.Builder.datePicker()
+            .setTitleText(getString(R.string.alarm_next_date_title))
+            .setSelection(suggested.toLocalDate().atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli())
+            .build()
+        dp.addOnPositiveButtonClickListener { utcMs ->
+            val date = java.time.Instant.ofEpochMilli(utcMs).atZone(java.time.ZoneOffset.UTC).toLocalDate()
+            val tp = com.google.android.material.timepicker.MaterialTimePicker.Builder()
+                .setTimeFormat(
+                    if (android.text.format.DateFormat.is24HourFormat(this)) com.google.android.material.timepicker.TimeFormat.CLOCK_24H
+                    else com.google.android.material.timepicker.TimeFormat.CLOCK_12H
+                )
+                .setHour(suggested.hour).setMinute(suggested.minute)
+                .setTitleText(getString(R.string.alarm_next_time_title))
+                .build()
+            tp.addOnPositiveButtonClickListener {
+                val at = date.atTime(tp.hour, tp.minute).atZone(zone).toInstant().toEpochMilli()
+                TaskActions.doneWithNext(this, taskId, shownDue.takeIf { it > 0 }, at)
+                finish()
+            }
+            tp.show(supportFragmentManager, "next_time")
+        }
+        dp.show(supportFragmentManager, "next_date")
+    }
+
     private fun show(intent: Intent) {
         taskId = intent.getLongExtra(AlarmScheduler.EXTRA_TASK_ID, -1)
         val task = TaskDb.get(this).get(taskId)
@@ -195,6 +275,7 @@ class AlarmActivity : BaseActivity() {
         val due = getString(R.string.alarm_due, TaskAdapter.friendlyTime(task.dueAt))
         findViewById<TextView>(R.id.due).text = if (task.checklist.isEmpty()) due
         else due + "\n" + getString(R.string.alarm_checklist, task.checklist.count { it.done }, task.checklist.size)
+        showChecklist(task)
         findViewById<TextView>(R.id.notes).apply {
             text = task.notes
             // Phone numbers, emails and links open with a tap; long-press to copy.
