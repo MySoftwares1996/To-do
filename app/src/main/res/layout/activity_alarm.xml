@@ -12,6 +12,22 @@
     android:paddingTop="44dp"
     android:paddingBottom="28dp">
 
+    <!-- Everything above the buttons scrolls, so long checklists never push Done off screen -->
+    <ScrollView
+        android:id="@+id/alarm_scroll"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true"
+        android:overScrollMode="ifContentScrolls"
+        android:scrollbars="none">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_horizontal"
+        android:orientation="vertical">
+
     <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
@@ -152,12 +168,12 @@
             android:textSize="14sp" />
 
         <!-- Checklist steps: tap to tick (filled from code) -->
-        <ScrollView
+        <LinearLayout
             android:id="@+id/check_scroll"
+            android:orientation="vertical"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
-            android:overScrollMode="ifContentScrolls"
             android:visibility="gone">
 
             <LinearLayout
@@ -165,7 +181,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical" />
-        </ScrollView>
+        </LinearLayout>
 
         <!-- Three small dots in the glow colours (decoration, like the preview) -->
         <LinearLayout
@@ -180,6 +196,9 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1" />
+
+    </LinearLayout>
+    </ScrollView>
 
     <TextView
         android:id="@+id/done"

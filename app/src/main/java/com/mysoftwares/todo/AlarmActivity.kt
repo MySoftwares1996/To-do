@@ -188,15 +188,12 @@ class AlarmActivity : BaseActivity() {
 
     /** Tickable checklist inside the card. Ticking the last step asks for the next due date. */
     private fun showChecklist(task: Task) {
-        val scroll = findViewById<android.widget.ScrollView>(R.id.check_scroll)
+        val scroll = findViewById<View>(R.id.check_scroll)
         val box = findViewById<android.widget.LinearLayout>(R.id.check_list)
         box.removeAllViews()
         if (task.checklist.isEmpty()) { scroll.visibility = View.GONE; return }
         scroll.visibility = View.VISIBLE
         val rowH = dp(44f).toInt()
-        scroll.layoutParams = scroll.layoutParams.apply {
-            height = if (task.checklist.size > 4) rowH * 4 else android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-        }
         task.checklist.forEachIndexed { i, item ->
             val cb = android.widget.CheckBox(this).apply {
                 text = item.text
