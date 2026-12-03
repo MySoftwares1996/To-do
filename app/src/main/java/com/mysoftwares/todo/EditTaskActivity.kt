@@ -105,8 +105,7 @@ class EditTaskActivity : BaseActivity() {
             findViewById<TextView>(R.id.bar_title).text = getString(R.string.msg_new_task)
             if (savedInstanceState == null) important.isChecked = true
             if (Templates.all(this).isNotEmpty()) {
-                findViewById<View>(R.id.template_group).visibility = View.VISIBLE
-                findViewById<View>(R.id.template_use).setOnClickListener { chooseTemplate() }
+                buildTemplateChips()
             }
             // Opened from the "Use a template" app shortcut
             if (savedInstanceState == null && (intent.getBooleanExtra("use_template", false) || intent.getStringExtra("use_template") == "true")) {
@@ -140,29 +139,7 @@ class EditTaskActivity : BaseActivity() {
             }
         }
         whenTime.setOnClickListener { pickTime() }
-        rowRepeat.setOnClickListener {
-            choose(getString(R.string.msg_repeat), Repeat.entries.map { it.label }, repeatIndex) {
-                val wasDaily = Repeat.entries[repeatIndex] == Repeat.DAILY
-                val oldRep = Repeat.entries[repeatIndex]
-                repeatIndex = it
-                // Keep the working-day choice valid for the new repeat (daily defaults to working days only).
-                val rep = Repeat.entries[it]
-                if ((rep == Repeat.DAILY && !wasDaily) || WorkdayRule.entries[workdayIndex] !in WorkdayRule.choicesFor(rep))
-                    workdayIndex = (if (rep == Repeat.DAILY) WorkdayRule.SKIP else WorkdayRule.SAME_DAY).ordinal
-                // The number means something different for each repeat: start from a sensible value.
-                if (rep != oldRep) endOffset = when (rep) {
-                    Repeat.MONTH_WORKDAY -> 1
-                    Repeat.EVERY_N_DAYS, Repeat.EVERY_N_WEEKS -> 2
-                    else -> 0
-                }
-                showSelections()
-                when (rep) {
-                    Repeat.EVERY_N_DAYS, Repeat.EVERY_N_WEEKS -> chooseInterval(rep)
-                    Repeat.MONTH_WORKDAY -> chooseNth()
-                    else -> {}
-                }
-            }
-        }
+        rowRepeat.setOnClickListener { chooseRepeat() }
         rowWorkday.setOnClickListener {
             val rep = Repeat.entries[repeatIndex]
             val opts = WorkdayRule.choicesFor(rep)
@@ -294,6 +271,43 @@ class EditTaskActivity : BaseActivity() {
             .show()
     }
 
+    /** Everyday choices first; every N days, Nth working day and the rest sit behind "Custom…". */
+    private fun chooseRepeat() {
+        val simple = listOf(Repeat.NONE, Repeat.DAILY, Repeat.WEEKLY, Repeat.MONTHLY)
+        val custom = getString(R.string.rep_custom)
+        val current = Repeat.entries[repeatIndex]
+        choose(
+            getString(R.string.msg_repeat),
+            simple.map { it.label } + custom,
+            simple.indexOf(current).let { if (it < 0) simple.size else it },
+        ) { i ->
+            if (i < simple.size) applyRepeat(simple[i].ordinal)
+            else choose(getString(R.string.msg_repeat), Repeat.entries.map { it.label }, repeatIndex) { applyRepeat(it) }
+        }
+    }
+
+    private fun applyRepeat(it: Int) {
+        val wasDaily = Repeat.entries[repeatIndex] == Repeat.DAILY
+        val oldRep = Repeat.entries[repeatIndex]
+        repeatIndex = it
+        // Keep the working-day choice valid for the new repeat (daily defaults to working days only).
+        val rep = Repeat.entries[it]
+        if ((rep == Repeat.DAILY && !wasDaily) || WorkdayRule.entries[workdayIndex] !in WorkdayRule.choicesFor(rep))
+            workdayIndex = (if (rep == Repeat.DAILY) WorkdayRule.SKIP else WorkdayRule.SAME_DAY).ordinal
+        // The number means something different for each repeat: start from a sensible value.
+        if (rep != oldRep) endOffset = when (rep) {
+            Repeat.MONTH_WORKDAY -> 1
+            Repeat.EVERY_N_DAYS, Repeat.EVERY_N_WEEKS -> 2
+            else -> 0
+        }
+        showSelections()
+        when (rep) {
+            Repeat.EVERY_N_DAYS, Repeat.EVERY_N_WEEKS -> chooseInterval(rep)
+            Repeat.MONTH_WORKDAY -> chooseNth()
+            else -> {}
+        }
+    }
+
     private fun choose(titleText: String, items: List<String>, selected: Int, onPick: (Int) -> Unit) {
         AlertDialog.Builder(this)
             .setTitle(titleText)
@@ -368,6 +382,23 @@ class EditTaskActivity : BaseActivity() {
         Toast.makeText(this, getString(R.string.tpl_saved, name), Toast.LENGTH_SHORT).show()
     }
 
+    /** One-tap template chips above the title (new tasks); the last chip opens the full list. */
+    private fun buildTemplateChips() {
+        val group = findViewById<View>(R.id.template_group)
+        val box = findViewById<android.widget.LinearLayout>(R.id.template_chips)
+        val list = Templates.all(this)
+        box.removeAllViews()
+        group.visibility = if (list.isEmpty()) View.GONE else View.VISIBLE
+        val gap = (8 * resources.displayMetrics.density).toInt()
+        fun chip(text: String, onTap: () -> Unit) = com.google.android.material.chip.Chip(this).apply {
+            this.text = text
+            setOnClickListener { onTap() }
+        }.also { box.addView(it, android.widget.LinearLayout.LayoutParams(
+            android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = gap }) }
+        list.take(6).forEach { t -> chip(t.title) { applyTemplate(t) } }
+        chip("⋯") { chooseTemplate() }
+    }
+
     private fun chooseTemplate() {
         val list = Templates.all(this)
         if (list.isEmpty()) return
@@ -387,7 +418,7 @@ class EditTaskActivity : BaseActivity() {
             .setTitle(getString(R.string.tpl_delete))
             .setItems(list.map { it.title }.toTypedArray()) { _, i ->
                 Templates.delete(this, list[i].title)
-                if (Templates.all(this).isEmpty()) findViewById<View>(R.id.template_group).visibility = View.GONE
+                buildTemplateChips()
             }
             .setNegativeButton(getString(R.string.ui_cancel), null)
             .show()

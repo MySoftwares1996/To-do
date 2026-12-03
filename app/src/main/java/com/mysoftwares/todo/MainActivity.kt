@@ -200,21 +200,27 @@ class MainActivity : BaseActivity() {
             dot = ContextCompat.getColor(this, if (problems == 0) R.color.ios_green else R.color.ios_red),
         ) { startActivity(Intent(this, SetupActivity::class.java)) }
 
-        list.spacer()
-        val main = list.group()
-        main.row(getString(R.string.set_alarms_snooze), "›", dot = ContextCompat.getColor(this, R.color.ios_red)) {
+        list.label(getString(R.string.set_sec_alarms))
+        val alarms = list.group()
+        alarms.row(getString(R.string.set_alarms_snooze), "›", dot = ContextCompat.getColor(this, R.color.ios_red)) {
             startActivity(Intent(this, AlarmSettingsActivity::class.java))
         }
-        main.row(getString(R.string.set_workdays), "›", dot = ContextCompat.getColor(this, R.color.ios_orange)) {
+        alarms.row(getString(R.string.set_test_alarm_button), titleColor = accent) { testAlarm() }
+
+        list.label(getString(R.string.set_sec_days_off))
+        list.group().row(getString(R.string.set_workdays), "›", dot = ContextCompat.getColor(this, R.color.ios_orange)) {
             startActivity(Intent(this, WorkDaysActivity::class.java))
         }
-        main.row(getString(R.string.appearance_title), "›", dot = accent) {
+
+        list.label(getString(R.string.set_sec_look))
+        val look = list.group()
+        look.row(getString(R.string.appearance_title), "›", dot = accent) {
             startActivity(Intent(this, AppearanceActivity::class.java))
         }
-        main.row(getString(R.string.lock_setting), if (AppLock.enabled(this)) getString(R.string.main_on) else getString(R.string.main_off),
+        look.row(getString(R.string.lock_setting), if (AppLock.enabled(this)) getString(R.string.main_on) else getString(R.string.main_off),
             dot = ContextCompat.getColor(this, R.color.ios_gray)) { toggleLock() }
 
-        list.spacer()
+        list.label(getString(R.string.set_sec_data))
         val data = list.group()
         data.row(getString(R.string.backup_title), if (Backup.isOn(this)) getString(R.string.main_on) else getString(R.string.main_off),
             dot = ContextCompat.getColor(this, R.color.ios_indigo)) { startActivity(Intent(this, BackupActivity::class.java)) }
@@ -224,8 +230,6 @@ class MainActivity : BaseActivity() {
         data.row(getString(R.string.msg_check_for_updates), Updater.currentVersionName + " ›",
             dot = ContextCompat.getColor(this, R.color.ios_gray)) { updates.checkForUpdate(manual = true) }
 
-        list.spacer()
-        list.group().row(getString(R.string.set_test_alarm_button), titleColor = accent, centered = true) { testAlarm() }
         list.spacer()
         list.group().row(getString(R.string.msg_clear_completed), titleColor = ContextCompat.getColor(this, R.color.ios_red), centered = true) {
             clearCompleted()

@@ -18,6 +18,8 @@ class AlarmActivity : BaseActivity() {
 
     private var taskId: Long = -1
     private var shownDue: Long = 0
+    private var current: Task? = null
+    private var expandedSteps = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -35,7 +37,11 @@ class AlarmActivity : BaseActivity() {
 
         findViewById<View>(R.id.done).setOnClickListener {
             it.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
-            TaskActions.done(this, taskId, shownDue.takeIf { it > 0 }); finish() }
+            val t = current
+            // All steps ticked: Done asks for the next due date instead.
+            if (t != null && t.checklist.isNotEmpty() && t.checklist.all { c -> c.done }) pickNextDate(t)
+            else { TaskActions.done(this, taskId, shownDue.takeIf { d -> d > 0 }); finish() }
+        }
         val s1 = AlarmPrefs.snooze1(this)
         val s2 = AlarmPrefs.snooze2(this)
         findViewById<TextView>(R.id.snooze10).apply {
@@ -88,17 +94,6 @@ class AlarmActivity : BaseActivity() {
             setTextColor(glow.tagText)
             background = android.graphics.drawable.GradientDrawable().apply {
                 cornerRadius = dp(12f); setColor(withAlpha(glow.accent, 0.2f))
-            }
-        }
-        // Three small dots in the glow colours; the current one is lit.
-        findViewById<android.widget.LinearLayout>(R.id.dots).apply {
-            removeAllViews()
-            Glow.entries.forEach { g ->
-                addView(View(context).apply {
-                    background = oval(if (g == glow) g.accent else withAlpha(g.accent, 0.28f), 0, 0f)
-                }, android.widget.LinearLayout.LayoutParams(dp(7f).toInt(), dp(7f).toInt()).apply {
-                    marginStart = dp(3f).toInt(); marginEnd = dp(3f).toInt()
-                })
             }
         }
     }
@@ -186,20 +181,23 @@ class AlarmActivity : BaseActivity() {
         show(intent)
     }
 
-    /** Tickable checklist inside the card. Ticking the last step asks for the next due date. */
+    /** Tickable checklist inside the card: shows 4 steps, or 3 and "+N more" for longer lists. */
     private fun showChecklist(task: Task) {
+        current = task
         val scroll = findViewById<View>(R.id.check_scroll)
         val box = findViewById<android.widget.LinearLayout>(R.id.check_list)
         box.removeAllViews()
+        updateDoneButton(task)
         if (task.checklist.isEmpty()) { scroll.visibility = View.GONE; return }
         scroll.visibility = View.VISIBLE
-        val rowH = dp(44f).toInt()
-        task.checklist.forEachIndexed { i, item ->
+        val rowH = dp(40f).toInt()
+        val shown = if (expandedSteps || task.checklist.size <= 4) task.checklist.size else 3
+        task.checklist.take(shown).forEachIndexed { i, item ->
             val cb = android.widget.CheckBox(this).apply {
                 text = item.text
                 isChecked = item.done
                 setTextColor(android.graphics.Color.WHITE)
-                textSize = 16f
+                textSize = 14.5f
                 minHeight = rowH
                 buttonTintList = android.content.res.ColorStateList.valueOf(android.graphics.Color.WHITE)
                 setOnCheckedChangeListener { v, on -> v.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY); tick(i, on) }
@@ -207,6 +205,21 @@ class AlarmActivity : BaseActivity() {
             box.addView(cb, android.widget.LinearLayout.LayoutParams(
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT))
         }
+        if (shown < task.checklist.size) {
+            val left = task.checklist.drop(shown)
+            box.addView(TextView(this).apply {
+                text = getString(R.string.alarm_more_steps, left.size) + if (left.all { it.done }) " ✓" else ""
+                setTextColor(android.graphics.Color.WHITE); alpha = 0.7f; textSize = 13f
+                setPadding(dp(8f).toInt(), dp(8f).toInt(), 0, dp(4f).toInt())
+                setOnClickListener { expandedSteps = true; showChecklist(current ?: task) }
+            })
+        }
+    }
+
+    /** Done turns into "Done · set next date" once every step is ticked. */
+    private fun updateDoneButton(task: Task) {
+        val all = task.checklist.isNotEmpty() && task.checklist.all { it.done }
+        findViewById<TextView>(R.id.done).text = getString(if (all) R.string.alarm_done_next else R.string.alarm_done)
     }
 
     private fun tick(index: Int, on: Boolean) {
@@ -218,20 +231,8 @@ class AlarmActivity : BaseActivity() {
         findViewById<TextView>(R.id.due).text =
             getString(R.string.alarm_due, TaskAdapter.friendlyTime(saved.dueAt)) + "\n" +
                 getString(R.string.alarm_checklist, list.count { it.done }, list.size)
-        if (on && list.all { it.done }) askNextDue(saved)
-    }
-
-    /** Every step is ticked: ask when the task is due next (or just finish it). */
-    private fun askNextDue(task: Task) {
-        androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle(getString(R.string.alarm_all_done_title))
-            .setMessage(getString(R.string.alarm_all_done_msg))
-            .setPositiveButton(getString(R.string.alarm_next_date)) { _, _ -> pickNextDate(task) }
-            .setNeutralButton(getString(R.string.alarm_mark_done)) { _, _ ->
-                TaskActions.done(this, taskId, shownDue.takeIf { it > 0 }); finish()
-            }
-            .setNegativeButton(getString(R.string.ui_cancel), null)
-            .show()
+        current = saved
+        updateDoneButton(saved)
     }
 
     private fun pickNextDate(task: Task) {
