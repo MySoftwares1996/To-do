@@ -134,46 +134,71 @@ class AlarmActivity : BaseActivity() {
         }
     }
 
-    /** More snooze choices: 5 min, 30 min, 2 hours, tomorrow 9 AM, or a picked time. */
+    /**
+     * "Reschedule": when will you really do it? Tonight (if it is not too late), the next
+     * working morning (skips weekly offs, holidays and leave), a picked date and time,
+     * or a short snooze.
+     */
     private fun moreSnooze() {
-        val labels = arrayOf(
-            getString(R.string.snooze_5_min), getString(R.string.snooze_30_min), getString(R.string.snooze_2_hours),
-            AlarmPrefs.tomorrowLabel(this), getString(R.string.snooze_pick_time),
-        )
+        val zone = java.time.ZoneId.systemDefault()
+        val now = java.time.LocalDateTime.now()
+        val timeFmt = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT)
+        val labels = mutableListOf<String>()
+        val actions = mutableListOf<() -> Unit>()
+        // Tonight: 6:00 PM if that is still ahead (by 30 minutes), else 9:30 PM, else not offered.
+        val tonight = listOf(18 * 60, 21 * 60 + 30)
+            .map { now.toLocalDate().atTime(it / 60, it % 60) }
+            .firstOrNull { it.isAfter(now.plusMinutes(30)) }
+        if (tonight != null) {
+            val at = tonight.atZone(zone).toInstant().toEpochMilli()
+            labels += getString(R.string.resched_tonight, timeFmt.format(java.util.Date(at)))
+            actions += { TaskActions.snoozeUntil(this, taskId, at); finish() }
+        }
+        labels += AlarmPrefs.tomorrowLabel(this)
+        actions += { TaskActions.snoozeUntil(this, taskId, AlarmPrefs.tomorrowMorning(this)); finish() }
+        labels += getString(R.string.resched_pick)
+        actions += { pickDateTime() }
+        labels += getString(R.string.snooze_5_min); actions += { TaskActions.snooze(this, taskId, 5); finish() }
+        labels += getString(R.string.snooze_30_min); actions += { TaskActions.snooze(this, taskId, 30); finish() }
+        labels += getString(R.string.snooze_2_hours); actions += { TaskActions.snooze(this, taskId, 120); finish() }
         androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle(getString(R.string.msg_snooze_until))
-            .setItems(labels) { _, i ->
-                when (i) {
-                    0 -> { TaskActions.snooze(this, taskId, 5); finish() }
-                    1 -> { TaskActions.snooze(this, taskId, 30); finish() }
-                    2 -> { TaskActions.snooze(this, taskId, 120); finish() }
-                    3 -> {
-                        // Next working day (Friday evening → Monday morning)
-                        TaskActions.snoozeUntil(this, taskId, AlarmPrefs.tomorrowMorning(this)); finish()
-                    }
-                    4 -> pickTime()
-                }
-            }
+            .setTitle(getString(R.string.resched_title))
+            .setItems(labels.toTypedArray()) { _, i -> actions[i]() }
             .show()
     }
 
-    private fun pickTime() {
-        val now = java.time.LocalDateTime.now().plusHours(1)
-        val picker = com.google.android.material.timepicker.MaterialTimePicker.Builder()
-            .setTimeFormat(
-                if (android.text.format.DateFormat.is24HourFormat(this)) com.google.android.material.timepicker.TimeFormat.CLOCK_24H
-                else com.google.android.material.timepicker.TimeFormat.CLOCK_12H
+    /** Pick a date, then a time, and ring again then. */
+    private fun pickDateTime() {
+        val zone = java.time.ZoneId.systemDefault()
+        val picker = com.google.android.material.datepicker.MaterialDatePicker.Builder.datePicker()
+            .setTitleText(getString(R.string.resched_pick_date))
+            .setCalendarConstraints(
+                com.google.android.material.datepicker.CalendarConstraints.Builder()
+                    .setValidator(com.google.android.material.datepicker.DateValidatorPointForward.now()).build()
             )
-            .setHour(now.hour).setMinute(0)
-            .setTitleText(getString(R.string.msg_snooze_until_2))
             .build()
-        picker.addOnPositiveButtonClickListener {
-            var at = java.time.LocalDate.now().atTime(picker.hour, picker.minute)
-            if (!at.isAfter(java.time.LocalDateTime.now())) at = at.plusDays(1) // time passed → tomorrow
-            TaskActions.snoozeUntil(this, taskId, at.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli())
-            finish()
+        picker.addOnPositiveButtonClickListener { utcMs ->
+            val date = java.time.Instant.ofEpochMilli(utcMs).atZone(java.time.ZoneOffset.UTC).toLocalDate()
+            val m = AlarmPrefs.morningMinutes(this)
+            val tp = com.google.android.material.timepicker.MaterialTimePicker.Builder()
+                .setTimeFormat(
+                    if (android.text.format.DateFormat.is24HourFormat(this)) com.google.android.material.timepicker.TimeFormat.CLOCK_24H
+                    else com.google.android.material.timepicker.TimeFormat.CLOCK_12H
+                )
+                .setHour(m / 60).setMinute(m % 60)
+                .setTitleText(getString(R.string.resched_pick_time))
+                .build()
+            tp.addOnPositiveButtonClickListener {
+                val at = date.atTime(tp.hour, tp.minute).atZone(zone).toInstant().toEpochMilli()
+                if (at <= System.currentTimeMillis()) {
+                    android.widget.Toast.makeText(this, getString(R.string.resched_past), android.widget.Toast.LENGTH_LONG).show()
+                } else {
+                    TaskActions.snoozeUntil(this, taskId, at); finish()
+                }
+            }
+            tp.show(supportFragmentManager, "resched_time")
         }
-        picker.show(supportFragmentManager, "snooze_time")
+        picker.show(supportFragmentManager, "resched_date")
     }
 
     override fun onNewIntent(intent: Intent) {
