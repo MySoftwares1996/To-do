@@ -88,7 +88,7 @@ class TaskLogicTest {
 
     @Test fun csvImportReadsRowsDatesAndSkipsBadOnes() {
         val csv = "Title,Date,Time,Repeat,Priority,Notes\r\n" +
-            "GST \"return\",2027-01-20,11:00,Monthly,High,\"a, b\"\r\n" +
+            "\"GST \"\"return\"\"\",2027-01-20,11:00,Monthly,High,\"a, b\"\r\n" +
             "Bad date,someday,,,,\r\n" +
             "Insurance,15/02/2027,5:30 PM,Yearly,,\r\n"
         val r = CsvImport.parse(csv, now = 0L, zone = java.time.ZoneId.of("Asia/Kolkata"))
