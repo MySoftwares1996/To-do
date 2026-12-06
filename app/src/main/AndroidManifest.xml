@@ -54,6 +54,7 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
+        <activity android:name=".SetupWizardActivity" android:exported="false" />
         <activity android:name=".HolidaysActivity" android:exported="false" />
         <activity android:name=".AlarmSettingsActivity" android:exported="false" />
         <activity android:name=".WorkDaysActivity" android:exported="false" />

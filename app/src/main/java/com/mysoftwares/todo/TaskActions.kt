@@ -10,10 +10,11 @@ object TaskActions {
      * (a double tap, or Done pressed on two places) the call is ignored, so a
      * repeating task never skips a date.
      */
-    fun done(context: Context, id: Long, expectedDue: Long? = null, note: String = "") {
+    fun done(context: Context, id: Long, expectedDue: Long? = null, note: String = "", offerUndo: Boolean = false) {
         val db = TaskDb.get(context)
         val t = db.get(id)
         if (t != null && !t.done && (expectedDue == null || expectedDue == t.dueAt)) {
+            if (offerUndo) rememberForUndo(context, t)
             db.logDone(t, System.currentTimeMillis(), note.trim()) // for the monthly report and the Done tab
             val next = Recurrence.nextAfter(t.startAt, t.repeat, maxOf(System.currentTimeMillis(), t.dueAt), t.workday, t.endOffset)
             val saved = if (next == null) {
@@ -38,6 +39,7 @@ object TaskActions {
         val db = TaskDb.get(context)
         val t = db.get(id)
         if (t != null && !t.done && (expectedDue == null || expectedDue == t.dueAt)) {
+            rememberForUndo(context, t)
             db.logDone(t, System.currentTimeMillis(), "")
             val saved = db.save(t.copy(
                 dueAt = nextDue, snoozeUntil = 0, rangFor = 0, advanceShownFor = 0, autoRepeat = false,
@@ -46,6 +48,32 @@ object TaskActions {
             AlarmScheduler.schedule(context, saved)
         }
         finishAlarm(context, id)
+    }
+
+    // ---- Undo after Done (alarm screen / notification buttons) ----
+
+    private fun undoPrefs(c: Context) = c.applicationContext.createDeviceProtectedStorageContext()
+        .getSharedPreferences("undo", Context.MODE_PRIVATE)
+
+    /** Keeps the task as it was and shows "✓ Marked done · Undo" for a minute. */
+    private fun rememberForUndo(context: Context, before: Task) {
+        undoPrefs(context).edit().putString("task", Backup.toJson(listOf(before))).apply()
+        // The notice appears after the normal clean-up of the alarm notifications (see finishAlarm).
+        pendingUndoId = before.id
+    }
+
+    @Volatile private var pendingUndoId = -1L
+
+    /** The Undo button: puts the task back exactly as it was and removes the completion from history. */
+    fun undoLastDone(context: Context, id: Long) {
+        val json = undoPrefs(context).getString("task", null) ?: return
+        val before = runCatching { Backup.fromJson(json).firstOrNull() }.getOrNull() ?: return
+        if (before.id != id) return
+        val db = TaskDb.get(context)
+        db.unlogLast(id)
+        AlarmScheduler.schedule(context, db.restore(before))
+        undoPrefs(context).edit().remove("task").apply()
+        Notifications.cancelUndo(context)
     }
 
     fun snooze(context: Context, id: Long, minutes: Int) {
@@ -130,6 +158,13 @@ object TaskActions {
         EarlyChime.stop(id)
         Notifications.cancel(context, id)
         AlarmService.stopIfRinging(context, id)
+        if (pendingUndoId == id) {
+            pendingUndoId = -1
+            val title = runCatching {
+                Backup.fromJson(undoPrefs(context).getString("task", "") ?: "").firstOrNull()?.title
+            }.getOrNull()
+            if (title != null) Notifications.showUndo(context, id, title)
+        }
     }
 
     /** After the weekly off days change, move upcoming repeating tasks to their new dates. */

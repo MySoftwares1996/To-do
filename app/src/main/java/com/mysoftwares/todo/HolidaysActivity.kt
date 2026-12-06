@@ -114,13 +114,7 @@ class HolidaysActivity : BaseActivity() {
      * Festival holidays (Holi, Diwali, Eid…) change every year and differ by state, so add those with "Add".
      */
     private fun addNational() {
-        val today = LocalDate.now()
-        val fixed = listOf(
-            Triple(1, 26, R.string.hol_republic), Triple(4, 14, R.string.hol_ambedkar),
-            Triple(8, 15, R.string.hol_independence), Triple(10, 2, R.string.hol_gandhi), Triple(12, 25, R.string.hol_christmas),
-        )
-        val items = (today.year..today.year + 1).flatMap { y -> fixed.map { (m, d, r) -> LocalDate.of(y, m, d) to getString(r) } }
-            .filter { !it.first.isBefore(today) && it.first !in WorkDays.holidays }
+        val items = WorkDays.nationalHolidays()
         if (items.isEmpty()) { android.widget.Toast.makeText(this, getString(R.string.hol_national_none), android.widget.Toast.LENGTH_SHORT).show(); return }
         val fmt = DateTimeFormatter.ofPattern("d MMM yyyy")
         val checked = BooleanArray(items.size) { true }

@@ -22,11 +22,15 @@ object Notifications {
     /** Early reminders: silent channel, the app plays the sound 5 times itself (EarlyChime). */
     const val CH_EARLY = "early_v1"
     /** Silent "3 overdue tasks" notification that puts the count on the app icon. */
-    const val CH_BADGE = "badge_v1"
+    const val CH_BADGE = "badge_v2"
+    /** Short "Marked done · Undo" notice. */
+    const val CH_UNDO = "undo_v1"
+    private const val UNDO_ID = Int.MAX_VALUE - 7
     private const val BADGE_ID = Int.MAX_VALUE - 5
 
     fun createChannels(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
+        runCatching { nm.deleteNotificationChannel("badge_v1") } // replaced by badge_v2
         val alarmAudio = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_ALARM)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
@@ -60,7 +64,14 @@ object Notifications {
             }
         )
         nm.createNotificationChannel(
-            NotificationChannel(CH_BADGE, context.getString(R.string.ch_badge), NotificationManager.IMPORTANCE_MIN).apply {
+            NotificationChannel(CH_UNDO, context.getString(R.string.ch_undo), NotificationManager.IMPORTANCE_LOW).apply {
+                description = context.getString(R.string.ch_undo_desc)
+                setSound(null, null)
+                enableVibration(false)
+            }
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(CH_BADGE, context.getString(R.string.ch_badge), NotificationManager.IMPORTANCE_LOW).apply {
                 description = context.getString(R.string.ch_badge_desc)
                 setSound(null, null)
                 enableVibration(false)
@@ -242,13 +253,34 @@ object Notifications {
                 .setContentTitle(context.resources.getQuantityString(R.plurals.badge_overdue, overdue, overdue))
                 .setNumber(overdue)
                 .setBadgeIconType(NotificationCompat.BADGE_ICON_SMALL)
-                .setPriority(NotificationCompat.PRIORITY_MIN)
+                .setPriority(NotificationCompat.PRIORITY_LOW)
                 .setOnlyAlertOnce(true)
                 .setSilent(true)
                 .setContentIntent(open)
                 .build()
             notify(context, BADGE_ID, n)
         } catch (_: Exception) { }
+    }
+
+    /** "✓ Marked done · UNDO" for one minute after Done on the alarm or a notification. */
+    fun showUndo(context: Context, taskId: Long, title: String) {
+        val n = NotificationCompat.Builder(context, CH_UNDO)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(context.getString(R.string.undo_title))
+            .setContentText(title)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setAutoCancel(true)
+            .setTimeoutAfter(60_000)
+            .addAction(0, context.getString(R.string.main_undo), ActionReceiver.intent(context, taskId, ActionReceiver.ACTION_UNDO))
+            .build()
+        notify(context, UNDO_ID, n)
+    }
+
+    fun cancelUndo(context: Context) {
+        context.getSystemService(NotificationManager::class.java).cancel(UNDO_ID)
     }
 
     const val ADVANCE_ID_OFFSET = 1_000_000

@@ -220,8 +220,67 @@
                             android:textSize="16sp" />
                     </LinearLayout>
 
-                    <include layout="@layout/divider_inset" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
 
+            <!-- Repeat, working day, early reminders, priority -->
+            <com.google.android.material.card.MaterialCardView
+                style="@style/IosGroup"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <include android:id="@+id/row_repeat" layout="@layout/item_form_row" />
+
+                    <!-- Shown only for repeating tasks other than Daily -->
+                    <LinearLayout
+                        android:id="@+id/workday_wrap"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:visibility="gone">
+
+                        <include layout="@layout/divider_inset" />
+                        <include android:id="@+id/row_workday" layout="@layout/item_form_row" />
+                    </LinearLayout>
+
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- More options: reminders, priority, important (collapsed by default) -->
+            <com.google.android.material.card.MaterialCardView
+                style="@style/IosGroup"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/more_toggle"
+                        android:layout_width="match_parent"
+                        android:layout_height="44dp"
+                        android:background="?attr/selectableItemBackground"
+                        android:gravity="center"
+                        android:textColor="?attr/colorPrimary"
+                        android:textSize="16sp" />
+
+                    <LinearLayout
+                        android:id="@+id/more_box"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:visibility="gone">
+
+                        <include layout="@layout/divider_inset" />
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
@@ -268,84 +327,60 @@
                                 android:text="@string/ui_notification_short" />
                         </com.google.android.material.button.MaterialButtonToggleGroup>
                     </LinearLayout>
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
-
-            <!-- Repeat, working day, early reminders, priority -->
-            <com.google.android.material.card.MaterialCardView
-                style="@style/IosGroup"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical">
-
-                    <include android:id="@+id/row_repeat" layout="@layout/item_form_row" />
-
-                    <!-- Shown only for repeating tasks other than Daily -->
-                    <LinearLayout
-                        android:id="@+id/workday_wrap"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:visibility="gone">
 
                         <include layout="@layout/divider_inset" />
-                        <include android:id="@+id/row_workday" layout="@layout/item_form_row" />
-                    </LinearLayout>
+                        <include android:id="@+id/row_early" layout="@layout/item_form_row" />
+                        <include layout="@layout/divider_inset" />
+                        <include android:id="@+id/row_priority" layout="@layout/item_form_row" />
+                        <include layout="@layout/divider_inset" />
 
-                    <include layout="@layout/divider_inset" />
-                    <include android:id="@+id/row_early" layout="@layout/item_form_row" />
-                    <include layout="@layout/divider_inset" />
-                    <include android:id="@+id/row_priority" layout="@layout/item_form_row" />
+                        <LinearLayout
+                            android:id="@+id/row_important"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:background="?attr/selectableItemBackground"
+                            android:gravity="center_vertical"
+                            android:minHeight="44dp"
+                            android:orientation="horizontal"
+                            android:paddingHorizontal="12dp">
+
+                            <ImageView
+                                android:id="@+id/important_icon"
+                                android:layout_width="24dp"
+                                android:layout_height="24dp"
+                                android:background="@drawable/bg_icon_square"
+                                android:importantForAccessibility="no"
+                                android:padding="4dp"
+                                android:src="@drawable/ic_flag" />
+
+                            <TextView
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="12dp"
+                                android:layout_weight="1"
+                                android:text="@string/ui_important"
+                                android:textColor="@color/ios_label"
+                                android:textSize="16sp" />
+
+                            <androidx.appcompat.widget.SwitchCompat
+                                android:id="@+id/important"
+                                style="@style/IosSwitch"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content" />
+                        </LinearLayout>
+                    </LinearLayout>
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Important -->
-            <com.google.android.material.card.MaterialCardView
-                style="@style/IosGroup"
+            <!-- One-line summary while More options is closed -->
+            <TextView
+                android:id="@+id/more_summary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp">
-
-                <LinearLayout
-                    android:id="@+id/row_important"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:background="?attr/selectableItemBackground"
-                    android:gravity="center_vertical"
-                    android:minHeight="44dp"
-                    android:orientation="horizontal"
-                    android:paddingHorizontal="12dp">
-
-                    <ImageView
-                        android:id="@+id/important_icon"
-                        android:layout_width="24dp"
-                        android:layout_height="24dp"
-                        android:background="@drawable/bg_icon_square"
-                        android:importantForAccessibility="no"
-                        android:padding="4dp"
-                        android:src="@drawable/ic_flag" />
-
-                    <TextView
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="12dp"
-                        android:layout_weight="1"
-                        android:text="@string/ui_important"
-                        android:textColor="@color/ios_label"
-                        android:textSize="16sp" />
-
-                    <androidx.appcompat.widget.SwitchCompat
-                        android:id="@+id/important"
-                        style="@style/IosSwitch"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content" />
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
+                android:paddingHorizontal="12dp"
+                android:paddingTop="5dp"
+                android:textColor="@color/ios_secondary"
+                android:textSize="12sp" />
 
             <!-- One short help line for the whole form -->
             <TextView

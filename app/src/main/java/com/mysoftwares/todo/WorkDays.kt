@@ -60,6 +60,17 @@ object WorkDays {
         if (leaves.keys.any { it.isBefore(cutoff) }) setLeaves(c, leaves.filterKeys { !it.isBefore(cutoff) })
     }
 
+    /** India's fixed-date national holidays for this year and next (dates still ahead, not yet added). */
+    fun nationalHolidays(): List<Pair<LocalDate, String>> {
+        val today = LocalDate.now()
+        val fixed = listOf(
+            Triple(1, 26, R.string.hol_republic), Triple(4, 14, R.string.hol_ambedkar),
+            Triple(8, 15, R.string.hol_independence), Triple(10, 2, R.string.hol_gandhi), Triple(12, 25, R.string.hol_christmas),
+        )
+        return (today.year..today.year + 1).flatMap { y -> fixed.map { (m, d, r) -> LocalDate.of(y, m, d) to Res.s(r) } }
+            .filter { !it.first.isBefore(today) && it.first !in holidays }
+    }
+
     /** For unit tests only. */
     fun setForTest(off: OffDays, hol: Set<LocalDate>) { offDays = off; holidays = hol.associateWith { "" } }
 

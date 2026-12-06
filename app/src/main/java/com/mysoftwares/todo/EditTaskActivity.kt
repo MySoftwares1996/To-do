@@ -39,6 +39,8 @@ class EditTaskActivity : BaseActivity() {
     private var remindType = RemindType.ALARM
     private var priority = Priority.NONE
     private var workdayIndex = 0
+    /** "More options" (reminders, priority, important) open or closed. */
+    private var moreOpen = false
     /** Month-end / quarter-end: days before the last day (0 = last day). */
     private var endOffset = 0
     /** Checklist being edited. */
@@ -121,6 +123,7 @@ class EditTaskActivity : BaseActivity() {
             remindType = RemindType.valueOf(it.getString("remind") ?: "ALARM")
             priority = runCatching { Priority.valueOf(it.getString("priority") ?: "") }.getOrDefault(Priority.NONE)
             workdayIndex = it.getInt("workday")
+            moreOpen = it.getBoolean("moreOpen")
             endOffset = it.getInt("endOffset")
             items.clear(); items.addAll(Checklist.fromJson(it.getString("checklist")))
         }
@@ -149,6 +152,10 @@ class EditTaskActivity : BaseActivity() {
                 opts.indexOf(WorkdayRule.entries[workdayIndex]).coerceAtLeast(0),
             ) { workdayIndex = opts[it].ordinal; showSelections() }
         }
+        findViewById<View>(R.id.more_toggle).setOnClickListener {
+            moreOpen = !moreOpen
+            showSelections()
+        }
         rowEarly.setOnClickListener { chooseAdvances() }
         rowPriority.setOnClickListener {
             choose(getString(R.string.msg_priority), Priority.entries.map { p -> if (p.marks.isEmpty()) p.label else "${p.label}   ${p.marks}" }, priority.ordinal) {
@@ -161,6 +168,7 @@ class EditTaskActivity : BaseActivity() {
             if (checked) { remindType = if (btn == R.id.remind_notification) RemindType.NOTIFICATION else RemindType.ALARM; showSelections() }
         }
         findViewById<View>(R.id.row_important).setOnClickListener { important.toggle() }
+        important.setOnCheckedChangeListener { _, _ -> showSelections() }
         // Re-attach picker listeners after screen rotation.
         @Suppress("UNCHECKED_CAST")
         val oldDate = supportFragmentManager.findFragmentByTag("date") as? MaterialDatePicker<Long>
@@ -177,6 +185,7 @@ class EditTaskActivity : BaseActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString("when", whenAt.toString())
+        outState.putBoolean("moreOpen", moreOpen)
         outState.putInt("repeat", repeatIndex)
         outState.putIntArray("advances", advances.toIntArray())
         outState.putString("remind", remindType.name)
@@ -350,6 +359,18 @@ class EditTaskActivity : BaseActivity() {
             getString(if (remindType == RemindType.ALARM) R.string.edit_note_alarm else R.string.edit_note_notification) + " " +
                 getString(R.string.edit_note_important, AlarmPrefs.nagMinutes(this)) +
                 if (advances.isNotEmpty()) " " + getString(R.string.edit_note_early, EarlyChime.TIMES) else ""
+        // More options: closed by default, with a one-line summary of what is set inside.
+        findViewById<View>(R.id.more_box).visibility = if (moreOpen) View.VISIBLE else View.GONE
+        findViewById<TextView>(R.id.more_toggle).text =
+            getString(if (moreOpen) R.string.more_options_hide else R.string.more_options_show)
+        findViewById<TextView>(R.id.more_summary).apply {
+            visibility = if (moreOpen) View.GONE else View.VISIBLE
+            text = listOf(
+                getString(if (remindType == RemindType.ALARM) R.string.ui_alarm_2 else R.string.ui_notification_short),
+                getString(R.string.more_sum_early, if (advances.isEmpty()) getString(R.string.edit_none) else advances.size.toString()),
+                getString(R.string.more_sum_priority, if (priority == Priority.NONE) getString(R.string.edit_none) else priority.label),
+            ).plus(if (important.isChecked) listOf(getString(R.string.ui_important)) else emptyList()).joinToString(" · ")
+        }
         val rep = Repeat.entries[repeatIndex]
         val showWorkday = rep.usesWorkdayRule()
         findViewById<View>(R.id.workday_wrap).visibility = if (showWorkday) View.VISIBLE else View.GONE

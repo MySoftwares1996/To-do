@@ -537,4 +537,31 @@
     <string name="bk_time">At</string>
     <string name="bk_next">Next backup</string>
     <string name="bk_footer_timed">A new backup file is made on this schedule, even when nothing changed. Only the newest %1$d are kept; older ones are deleted automatically.</string>
+    <!-- More options -->
+    <string name="more_options_show">More options ›</string>
+    <string name="more_options_hide">Fewer options ‹</string>
+    <string name="more_sum_early">Early reminders: %1$s</string>
+    <string name="more_sum_priority">Priority: %1$s</string>
+    <string name="ch_undo">Undo after Done</string>
+    <string name="ch_undo_desc">Short notice after marking a task done, with an Undo button</string>
+    <string name="undo_title">✓ Marked done</string>
+    <string name="week_nothing">Nothing planned for %1$s</string>
+    <string name="week_has_tasks">has tasks</string>
+    <string name="cd_mark_done">Mark done: %1$s</string>
+    <string name="cd_mark_not_done">Mark not done: %1$s</string>
+    <string name="cd_select">Select %1$s</string>
+    <string name="cd_deselect">Unselect %1$s</string>
+    <!-- First-run setup -->
+    <string name="wiz_alarm_title">Alarms and notifications</string>
+    <string name="wiz_alarm_msg">My To do rings an alarm when a task is due. Android asks once to allow notifications; please tap Allow.</string>
+    <string name="wiz_allow">Allow notifications</string>
+    <string name="wiz_off_title">Your weekly off</string>
+    <string name="wiz_off_msg">Repeating tasks move to a working day, and daily tasks skip off days. You can change this later in Settings.</string>
+    <string name="wiz_next">Next</string>
+    <string name="wiz_hol_title">National holidays</string>
+    <string name="wiz_hol_msg">Add the fixed national holidays so tasks skip them. Festival holidays you can add yourself in Settings.</string>
+    <string name="wiz_added">✓ Added</string>
+    <string name="wiz_finish">Start using My To do</string>
+    <string name="wiz_skip">Skip this step</string>
+    <string name="wiz_skip_all">Skip setup</string>
 </resources>

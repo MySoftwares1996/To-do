@@ -45,6 +45,8 @@ class MainActivity : BaseActivity() {
     /** Each refresh gets a number; an older background load never overwrites a newer one. */
     private var refreshGen = 0
     private var filter = TaskFilter.ALL
+    /** Upcoming: single day chosen in the week strip (null = all). */
+    private var onlyDay: java.time.LocalDate? = null
     private val grouped by lazy { Appearance.listStyle(this) == Appearance.ListStyle.COMPACT }
 
     /** Refresh once a minute so "in 5 minutes" / overdue colours stay current. */
@@ -125,6 +127,9 @@ class MainActivity : BaseActivity() {
         list.itemAnimator?.changeDuration = 150
 
         buildFilterChips()
+        findViewById<View>(R.id.fab_add).setOnClickListener {
+            startActivity(Intent(this, EditTaskActivity::class.java))
+        }
         bottomNav.onSelect = { id ->
             when (id) {
                 R.id.tab_today -> showTab(Tab.TODAY)
@@ -155,11 +160,13 @@ class MainActivity : BaseActivity() {
 
     private fun showTab(t: Tab) {
         if (selecting) stopSelect()
+        if (t != Tab.UPCOMING) onlyDay = null
         tab = t
         onSettings = false
         setHeader(t.title, null)
         listBox.visibility = View.VISIBLE
         findViewById<View>(R.id.filter_bar).visibility = View.VISIBLE
+        findViewById<View>(R.id.fab_add).visibility = View.VISIBLE
         settingsPage.visibility = View.GONE
         search.visibility = if (searchOpen) View.VISIBLE else View.GONE
         backToToday.isEnabled = t != Tab.TODAY
@@ -177,6 +184,8 @@ class MainActivity : BaseActivity() {
         setHeader(getString(R.string.ui_settings), getString(R.string.main_settings_sub, Updater.currentVersionName))
         listBox.visibility = View.GONE
         findViewById<View>(R.id.filter_bar).visibility = View.GONE
+        findViewById<View>(R.id.week_strip).visibility = View.GONE
+        findViewById<View>(R.id.fab_add).visibility = View.GONE
         settingsPage.visibility = View.VISIBLE
         search.visibility = View.GONE
         backToToday.isEnabled = true
@@ -298,8 +307,19 @@ class MainActivity : BaseActivity() {
         lockCover = null
     }
 
+    /** Fresh install only: open the 3-step setup once. Existing users are marked as done silently. */
+    private fun maybeStartSetupWizard(): Boolean {
+        val main = getSharedPreferences("main", MODE_PRIVATE)
+        if (main.getBoolean("setup_done", false)) return false
+        val existing = main.getBoolean("asked_notifications", false) || TaskDb.get(this).all().isNotEmpty()
+        if (existing) { main.edit().putBoolean("setup_done", true).apply(); return false }
+        startActivity(Intent(this, SetupWizardActivity::class.java))
+        return true
+    }
+
     override fun onResume() {
         super.onResume()
+        if (maybeStartSetupWizard()) return
         showLockIfNeeded()
         // Self-healing: every time the app is opened, all alarms are re-armed (in the background).
         io.execute {
@@ -335,25 +355,80 @@ class MainActivity : BaseActivity() {
     /** Reloads the list. The database is read in the background so scrolling and taps never stutter. */
     private fun refresh() {
         val gen = ++refreshGen
-        val t = tab; val q = query; val problems = problemCount; val f = filter
+        val t = tab; val q = query; val problems = problemCount; val f = filter; val day = onlyDay
         io.execute {
             val db = TaskDb.get(this)
             val tasks = db.all()
             // Completed dates of repeating tasks (last 60 days, since the last "Clear completed").
             val history = db.recentHistory(maxOf(AlarmPrefs.doneClearedAt(this), System.currentTimeMillis() - 60L * 24 * 3600_000))
-            val rows = TaskAdapter.buildRows(tasks, t, problems, q, history, f)
+            val rows = TaskAdapter.buildRows(tasks, t, problems, q, history, f, day)
+            // Days with tasks for the week strip (tomorrow .. +7 days)
+            val zone = java.time.ZoneId.systemDefault()
+            val busy = tasks.filter { !it.done }.map { java.time.Instant.ofEpochMilli(it.dueAt).atZone(zone).toLocalDate() }.toSet()
             val summary = TaskAdapter.summary(tasks, t, q, history)
             val now = System.currentTimeMillis()
             val overdue = tasks.count { !it.done && it.dueAt < now }
             runOnUiThread {
                 if (gen != refreshGen || isFinishing || isDestroyed) return@runOnUiThread
+                adapter.setHighlight(q)
                 adapter.submitList(rows)
                 if (!onSettings && !selecting) setHeader(null, summary)
+                buildWeekStrip(busy)
                 // Red badge on the Today tab = number of overdue tasks.
                 bottomNav.setBadge(R.id.tab_today, overdue)
             }
         }
         if (onSettings) refreshSettings()
+    }
+
+    /** Upcoming: the next 7 days as a strip. Dot = tasks that day, grey = off day. Tap = show only that day. */
+    private fun buildWeekStrip(busy: Set<java.time.LocalDate>) {
+        val strip = findViewById<android.widget.LinearLayout>(R.id.week_strip)
+        if (onSettings || tab != Tab.UPCOMING) { strip.visibility = View.GONE; return }
+        strip.visibility = View.VISIBLE
+        strip.removeAllViews()
+        val d = resources.displayMetrics.density
+        val accent = com.google.android.material.color.MaterialColors.getColor(strip, androidx.appcompat.R.attr.colorPrimary)
+        val today = java.time.LocalDate.now()
+        for (i in 1..7) {
+            val date = today.plusDays(i.toLong())
+            val on = date == onlyDay
+            val off = !WorkDays.isWorkingDay(date)
+            val label = java.time.format.DateTimeFormatter.ofPattern("EEE").format(date)
+            val cell = android.widget.LinearLayout(this).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                gravity = android.view.Gravity.CENTER_HORIZONTAL
+                setPadding(0, (6 * d).toInt(), 0, (6 * d).toInt())
+                minimumHeight = (56 * d).toInt()
+                if (on) background = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = 12 * d; setColor(accent)
+                }
+                contentDescription = java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMMM").format(date) +
+                    (if (date in busy) ", " + getString(R.string.week_has_tasks) else "")
+                setOnClickListener {
+                    onlyDay = if (onlyDay == date) null else date
+                    refresh()
+                }
+            }
+            val sec = ContextCompat.getColor(this, R.color.ios_secondary)
+            val txt = ContextCompat.getColor(this, R.color.ios_label)
+            cell.addView(android.widget.TextView(this).apply {
+                text = label; textSize = 11f; gravity = android.view.Gravity.CENTER
+                setTextColor(if (on) android.graphics.Color.WHITE else sec)
+            })
+            cell.addView(android.widget.TextView(this).apply {
+                text = date.dayOfMonth.toString(); textSize = 16f; typeface = android.graphics.Typeface.DEFAULT_BOLD
+                gravity = android.view.Gravity.CENTER
+                setTextColor(if (on) android.graphics.Color.WHITE else if (off) 0xFFC7C7CC.toInt() else txt)
+            })
+            cell.addView(View(this).apply {
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.OVAL
+                    setColor(if (date in busy) (if (on) android.graphics.Color.WHITE else accent) else 0)
+                }
+            }, android.widget.LinearLayout.LayoutParams((5 * d).toInt(), (5 * d).toInt()).apply { topMargin = (3 * d).toInt() })
+            strip.addView(cell, android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        }
     }
 
     /** Filter pills: All · Important · High · Checklist · Repeating. */
@@ -367,7 +442,7 @@ class MainActivity : BaseActivity() {
             box.addView(android.widget.TextView(this).apply {
                 text = f.label
                 textSize = 13f
-                setPadding((12 * d).toInt(), (5 * d).toInt(), (12 * d).toInt(), (5 * d).toInt())
+                setPadding((14 * d).toInt(), (9 * d).toInt(), (14 * d).toInt(), (9 * d).toInt()) // 40 dp touch height
                 setTextColor(if (on) android.graphics.Color.WHITE else ContextCompat.getColor(context, R.color.ios_label))
                 background = android.graphics.drawable.GradientDrawable().apply {
                     cornerRadius = 16 * d
@@ -693,6 +768,7 @@ class MainActivity : BaseActivity() {
 
     private fun startSelect(first: Task) {
         selecting = true
+        findViewById<View>(R.id.fab_add).visibility = View.GONE
         selection.clear(); selection += first.id
         exitSelect.isEnabled = true
         updateSelect()
@@ -700,6 +776,7 @@ class MainActivity : BaseActivity() {
 
     private fun stopSelect() {
         selecting = false
+        if (!onSettings) findViewById<View>(R.id.fab_add).visibility = View.VISIBLE
         selection.clear()
         exitSelect.isEnabled = false
         adapter.setSelection(false, emptySet())

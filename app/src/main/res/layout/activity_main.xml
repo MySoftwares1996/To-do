@@ -81,6 +81,17 @@
             android:textSize="16sp"
             android:visibility="gone" />
 
+        <!-- Week strip (Upcoming): next 7 days, dot = tasks that day; tap a day to show only that day -->
+        <LinearLayout
+            android:id="@+id/week_strip"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:baselineAligned="false"
+            android:orientation="horizontal"
+            android:paddingHorizontal="10dp"
+            android:paddingBottom="4dp"
+            android:visibility="gone" />
+
         <!-- Filter pills: All · Important · High · Checklist · Repeating -->
         <HorizontalScrollView
             android:id="@+id/filter_bar"
@@ -138,6 +149,20 @@
             android:orientation="vertical"
             android:paddingHorizontal="10dp" />
     </androidx.core.widget.NestedScrollView>
+
+    <!-- Floating "+" within thumb reach -->
+    <com.google.android.material.floatingactionbutton.FloatingActionButton
+        android:id="@+id/fab_add"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|end"
+        android:layout_marginEnd="16dp"
+        android:layout_marginBottom="88dp"
+        android:contentDescription="@string/new_task"
+        android:src="@drawable/ic_plus_white"
+        app:backgroundTint="?attr/colorPrimary"
+        app:fabSize="normal"
+        app:tint="@null" />
 
     <!-- Bottom tabs -->
     <!-- Bottom tabs: selected tab is a coloured pill with icon + label (animated) -->

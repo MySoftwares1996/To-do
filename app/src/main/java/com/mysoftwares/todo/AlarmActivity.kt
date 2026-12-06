@@ -20,6 +20,8 @@ class AlarmActivity : BaseActivity() {
     private var shownDue: Long = 0
     private var current: Task? = null
     private var expandedSteps = false
+    /** Running animations, stopped when the screen goes away (no battery use after the alarm). */
+    private val animators = mutableListOf<android.animation.Animator>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -38,9 +40,10 @@ class AlarmActivity : BaseActivity() {
         findViewById<View>(R.id.done).setOnClickListener {
             it.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
             val t = current
-            // All steps ticked: Done asks for the next due date instead.
-            if (t != null && t.checklist.isNotEmpty() && t.checklist.all { c -> c.done }) pickNextDate(t)
-            else { TaskActions.done(this, taskId, shownDue.takeIf { d -> d > 0 }); finish() }
+            // Repeating task with all steps ticked: Done asks for the next due date.
+            // A one-time task has no "next": it just completes.
+            if (t != null && t.repeat != Repeat.NONE && t.checklist.isNotEmpty() && t.checklist.all { c -> c.done }) pickNextDate(t)
+            else { TaskActions.done(this, taskId, shownDue.takeIf { d -> d > 0 }, offerUndo = true); finish() }
         }
         val s1 = AlarmPrefs.snooze1(this)
         val s2 = AlarmPrefs.snooze2(this)
@@ -111,6 +114,7 @@ class AlarmActivity : BaseActivity() {
                 startDelay = delay
                 interpolator = android.view.animation.DecelerateInterpolator()
                 repeatCount = ValueAnimator.INFINITE
+                animators += this
                 start()
             }
         }
@@ -124,6 +128,7 @@ class AlarmActivity : BaseActivity() {
             interpolator = android.view.animation.AccelerateDecelerateInterpolator()
             repeatCount = ValueAnimator.INFINITE
             repeatMode = ValueAnimator.REVERSE
+            animators += this
             start()
         }
         // The card floats in gently.
@@ -201,6 +206,12 @@ class AlarmActivity : BaseActivity() {
         picker.show(supportFragmentManager, "resched_date")
     }
 
+    override fun onDestroy() {
+        animators.forEach { it.cancel() }
+        animators.clear()
+        super.onDestroy()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         show(intent)
@@ -243,7 +254,7 @@ class AlarmActivity : BaseActivity() {
 
     /** Done turns into "Done · set next date" once every step is ticked. */
     private fun updateDoneButton(task: Task) {
-        val all = task.checklist.isNotEmpty() && task.checklist.all { it.done }
+        val all = task.repeat != Repeat.NONE && task.checklist.isNotEmpty() && task.checklist.all { it.done }
         findViewById<TextView>(R.id.done).text = getString(if (all) R.string.alarm_done_next else R.string.alarm_done)
     }
 
@@ -302,7 +313,15 @@ class AlarmActivity : BaseActivity() {
         findViewById<TextView>(R.id.notes).apply {
             text = task.notes
             // Phone numbers, emails and links open with a tap; long-press to copy.
-            android.text.util.Linkify.addLinks(this, android.text.util.Linkify.ALL)
+            // Web links and emails, and phone numbers only when they look like one (not account numbers / UTR).
+            android.text.util.Linkify.addLinks(this, android.text.util.Linkify.WEB_URLS or android.text.util.Linkify.EMAIL_ADDRESSES)
+            android.text.util.Linkify.addLinks(
+                this,
+                java.util.regex.Pattern.compile("""(?<![\dA-Za-z])(?:(?:\+?91[ -]?|0)?[6-9]\d{4}[ -]?\d{5}|0\d{2,4}[ -]\d{6,8})(?![\dA-Za-z])"""),
+                "tel:",
+                null,
+                { _, url -> url.filter { c -> c.isDigit() || c == '+' } },
+            )
             setLinkTextColor(android.graphics.Color.WHITE)
             setTextIsSelectable(true)
             visibility = if (task.notes.isBlank()) View.GONE else View.VISIBLE
