@@ -85,4 +85,20 @@ class TaskLogicTest {
         assertEquals(true, rows[0].task.done)
         assertEquals(5_000L, rows[0].nextDue)
     }
+
+    @Test fun csvImportReadsRowsDatesAndSkipsBadOnes() {
+        val csv = "Title,Date,Time,Repeat,Priority,Notes\r\n" +
+            "GST \"return\",2027-01-20,11:00,Monthly,High,\"a, b\"\r\n" +
+            "Bad date,someday,,,,\r\n" +
+            "Insurance,15/02/2027,5:30 PM,Yearly,,\r\n"
+        val r = CsvImport.parse(csv, now = 0L, zone = java.time.ZoneId.of("Asia/Kolkata"))
+        assertEquals(2, r.tasks.size)
+        assertEquals(1, r.skipped.size)
+        assertEquals("GST \"return\"", r.tasks[0].title)
+        assertEquals("a, b", r.tasks[0].notes)
+        assertEquals(Repeat.MONTHLY, r.tasks[0].repeat)
+        assertEquals(Priority.HIGH, r.tasks[0].priority)
+        assertEquals(Repeat.YEARLY, r.tasks[1].repeat)
+        assertEquals(java.time.LocalTime.of(17, 30), CsvImport.parseTime("5:30 PM"))
+    }
 }

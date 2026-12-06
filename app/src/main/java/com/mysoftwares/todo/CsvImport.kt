@@ -1,0 +1,131 @@
+package com.mysoftwares.todo
+
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+/**
+ * Bulk import of tasks from a CSV file (Excel / Sheets → Save as CSV).
+ * Columns (first row = headers, any order, only Title and Date are required):
+ *   Title, Date, Time, Repeat, Priority, Notes
+ * Date: 2026-12-31, 31-12-2026, 31/12/2026 or 31 Dec 2026. Time: 17:30 or 5:30 PM (default 10:00).
+ * Repeat: Daily, Weekly, Monthly, Month-end, Quarterly, Quarter-end, Yearly (empty = one time).
+ * Priority: High, Medium, Low (empty = none).
+ */
+object CsvImport {
+    const val SAMPLE = "Title,Date,Time,Repeat,Priority,Notes\r\n" +
+        "GST return filing,2027-01-20,11:00,Monthly,High,GSTR-3B\r\n" +
+        "Salary sheet to accounts,2027-01-31,17:00,Month-end,Medium,\r\n" +
+        "Insurance premium,15/02/2027,10:00 AM,Yearly,,Policy no. in notes\r\n"
+
+    class Result(val tasks: List<Task>, val skipped: List<String>)
+
+    /** Splits CSV text into rows of cells ("" quotes, commas and line breaks inside quotes; ; also accepted). */
+    fun rows(text: String): List<List<String>> {
+        val t = text.removePrefix("﻿")
+        val delimiter = if (t.lineSequence().firstOrNull().orEmpty().let { it.count { c -> c == ';' } > it.count { c -> c == ',' } }) ';' else ','
+        val out = mutableListOf<List<String>>()
+        var row = mutableListOf<String>()
+        val cell = StringBuilder()
+        var inQuotes = false
+        var i = 0
+        fun endCell() { row += cell.toString().trim(); cell.clear() }
+        fun endRow() { endCell(); if (row.any { it.isNotEmpty() }) out += row; row = mutableListOf() }
+        while (i < t.length) {
+            val c = t[i]
+            when {
+                inQuotes && c == '"' && i + 1 < t.length && t[i + 1] == '"' -> { cell.append('"'); i++ }
+                c == '"' -> inQuotes = !inQuotes
+                !inQuotes && c == delimiter -> endCell()
+                !inQuotes && (c == '\n' || c == '\r') -> { if (c == '\r' && i + 1 < t.length && t[i + 1] == '\n') i++; endRow() }
+                else -> cell.append(c)
+            }
+            i++
+        }
+        if (cell.isNotEmpty() || row.isNotEmpty()) endRow()
+        return out
+    }
+
+    private val DATE_FORMATS = listOf("yyyy-MM-dd", "dd-MM-yyyy", "d-M-yyyy", "dd/MM/yyyy", "d/M/yyyy", "d MMM yyyy", "dd MMM yyyy", "d-MMM-yyyy", "dd.MM.yyyy")
+        .map { DateTimeFormatter.ofPattern(it, Locale.ENGLISH) }
+    private val TIME_FORMATS = listOf("H:mm", "HH:mm", "h:mm a", "hh:mm a", "h a", "h:mma", "H.mm")
+        .map { DateTimeFormatter.ofPattern(it, Locale.ENGLISH) }
+
+    fun parseDate(s: String): LocalDate? {
+        val v = s.trim()
+        return DATE_FORMATS.firstNotNullOfOrNull { runCatching { LocalDate.parse(v, it) }.getOrNull() }
+    }
+
+    fun parseTime(s: String): LocalTime? {
+        val v = s.trim().uppercase().replace("AM", " AM").replace("PM", " PM").replace(Regex("\\s+"), " ").trim()
+        return TIME_FORMATS.firstNotNullOfOrNull { runCatching { LocalTime.parse(v, it) }.getOrNull() }
+    }
+
+    fun parseRepeat(s: String): Repeat? = when (s.trim().lowercase().replace(Regex("[ _]"), "-")) {
+        "", "none", "never", "once", "one-time" -> Repeat.NONE
+        "daily", "every-day" -> Repeat.DAILY
+        "weekly" -> Repeat.WEEKLY
+        "monthly" -> Repeat.MONTHLY
+        "month-end", "monthend" -> Repeat.MONTH_END
+        "quarterly" -> Repeat.QUARTERLY
+        "quarter-end", "quarterend" -> Repeat.QUARTER_END
+        "yearly", "annual", "annually" -> Repeat.YEARLY
+        else -> null
+    }
+
+    fun parsePriority(s: String): Priority? = when (s.trim().lowercase()) {
+        "", "none" -> Priority.NONE
+        "high", "!!!" -> Priority.HIGH
+        "medium", "med", "!!" -> Priority.MEDIUM
+        "low", "!" -> Priority.LOW
+        else -> null
+    }
+
+    /** Parses the file. Rows that cannot be read are listed in [Result.skipped] ("row 4: date not understood"). */
+    fun parse(text: String, now: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault()): Result {
+        val data = rows(text)
+        if (data.isEmpty()) return Result(emptyList(), emptyList())
+        val header = data.first().map { it.lowercase().trim() }
+        fun col(vararg names: String) = header.indexOfFirst { it in names }
+        val cTitle = col("title", "task", "name", "task name")
+        val cDate = col("date", "due", "due date")
+        val cTime = col("time", "due time")
+        val cRepeat = col("repeat", "frequency", "recurrence")
+        val cPri = col("priority")
+        val cNotes = col("notes", "note", "remarks", "description")
+        if (cTitle < 0 || cDate < 0) return Result(emptyList(), listOf("The first row needs the headers Title and Date"))
+
+        val tasks = mutableListOf<Task>()
+        val skipped = mutableListOf<String>()
+        data.drop(1).forEachIndexed { idx, r ->
+            val n = idx + 2 // line number in the sheet
+            fun cell(c: Int) = r.getOrNull(c).orEmpty()
+            val title = cell(cTitle)
+            if (title.isBlank()) return@forEachIndexed
+            val date = parseDate(cell(cDate)) ?: run { skipped += "Row $n ($title): date not understood"; return@forEachIndexed }
+            val timeText = if (cTime >= 0) cell(cTime) else ""
+            val time = if (timeText.isBlank()) LocalTime.of(10, 0) else parseTime(timeText)
+                ?: run { skipped += "Row $n ($title): time not understood"; return@forEachIndexed }
+            val repeat = if (cRepeat >= 0) parseRepeat(cell(cRepeat)) else Repeat.NONE
+            repeat ?: run { skipped += "Row $n ($title): repeat not understood"; return@forEachIndexed }
+            val priority = if (cPri >= 0) parsePriority(cell(cPri)) else Priority.NONE
+            priority ?: run { skipped += "Row $n ($title): priority not understood"; return@forEachIndexed }
+
+            val start = LocalDateTime.of(date, time).atZone(zone).toInstant().toEpochMilli()
+            val workday = if (repeat == Repeat.DAILY) WorkdayRule.SKIP else WorkdayRule.SAME_DAY
+            val due = if (repeat == Repeat.NONE || start > now) start
+            else Recurrence.nextAfter(start, repeat, now, workday, 0, keepThisPeriod = true) ?: start
+            tasks += Task(
+                title = title, notes = if (cNotes >= 0) cell(cNotes) else "",
+                startAt = start, dueAt = due, repeat = repeat, workday = workday,
+                priority = priority, important = priority == Priority.HIGH,
+                // a date already in the past is shown as overdue without ringing at once
+                rangFor = if (due <= now) due else 0,
+            )
+        }
+        return Result(tasks, skipped)
+    }
+}

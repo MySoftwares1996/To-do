@@ -30,6 +30,7 @@ class TaskWidget : AppWidgetProvider() {
                 val manager = AppWidgetManager.getInstance(context) ?: return
                 val ids = manager.getAppWidgetIds(ComponentName(context, TaskWidget::class.java))
                 ids.forEach { update(context, manager, it) }
+                TodayWidget.refresh(context)
             } catch (e: Exception) {
                 Log.w("TaskWidget", "refresh failed", e)
             }

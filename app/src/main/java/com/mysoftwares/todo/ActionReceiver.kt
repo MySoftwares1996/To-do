@@ -16,6 +16,11 @@ class ActionReceiver : BroadcastReceiver() {
                 context, id, intent.getLongExtra(EXTRA_DUE, 0).takeIf { it > 0 }, offerUndo = true
             )
             ACTION_UNDO -> TaskActions.undoLastDone(context, id)
+            // "Done + note": the text typed in the notification becomes the completion note.
+            ACTION_DONE_NOTE -> {
+                val note = androidx.core.app.RemoteInput.getResultsFromIntent(intent)?.getCharSequence(KEY_NOTE)?.toString().orEmpty()
+                TaskActions.done(context, id, intent.getLongExtra(EXTRA_DUE, 0).takeIf { it > 0 }, note, offerUndo = true)
+            }
             ACTION_SNOOZE -> TaskActions.snooze(context, id, AlarmPrefs.snooze1(context))
             ACTION_SNOOZE_HOUR -> TaskActions.snooze(context, id, 60)
             ACTION_SNOOZE_TOMORROW -> TaskActions.snoozeUntil(context, id, AlarmPrefs.tomorrowMorning(context))
@@ -28,6 +33,28 @@ class ActionReceiver : BroadcastReceiver() {
         const val ACTION_SNOOZE_HOUR = "com.mysoftwares.todo.SNOOZE_HOUR"
         const val ACTION_SNOOZE_TOMORROW = "com.mysoftwares.todo.SNOOZE_TOMORROW"
         const val ACTION_UNDO = "com.mysoftwares.todo.UNDO_DONE"
+        const val ACTION_DONE_NOTE = "com.mysoftwares.todo.DONE_NOTE"
+        const val KEY_NOTE = "note"
+
+        /** "✎ Done + note": a notification button with a text field for the completion note. */
+        fun noteAction(context: Context, id: Long, due: Long): androidx.core.app.NotificationCompat.Action {
+            val remote = androidx.core.app.RemoteInput.Builder(KEY_NOTE)
+                .setLabel(context.getString(R.string.note_hint))
+                .build()
+            val pi = PendingIntent.getBroadcast(
+                context, id.toInt() + 7_000_000,
+                Intent(context, ActionReceiver::class.java)
+                    .setAction(ACTION_DONE_NOTE)
+                    .setData(Uri.parse("todo://action/$id/$ACTION_DONE_NOTE"))
+                    .putExtra(AlarmScheduler.EXTRA_TASK_ID, id)
+                    .putExtra(EXTRA_DUE, due),
+                // a text field needs a mutable PendingIntent
+                PendingIntent.FLAG_UPDATE_CURRENT or (if (android.os.Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
+            )
+            return androidx.core.app.NotificationCompat.Action.Builder(0, context.getString(R.string.note_action), pi)
+                .addRemoteInput(remote)
+                .build()
+        }
         /** The due time shown when the button was created (protects against double taps). */
         const val EXTRA_DUE = "due"
 

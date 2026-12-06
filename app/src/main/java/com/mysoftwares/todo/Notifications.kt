@@ -152,8 +152,8 @@ object Notifications {
             .setOngoing(task.important)
             .setContentIntent(open)
             .addAction(0, context.getString(R.string.msg_done), ActionReceiver.intent(context, task.id, ActionReceiver.ACTION_DONE, task.dueAt))
-            .addAction(0, context.getString(R.string.msg_snooze_1_hour), ActionReceiver.intent(context, task.id, ActionReceiver.ACTION_SNOOZE_HOUR))
             .addAction(0, AlarmPrefs.tomorrowLabel(context), ActionReceiver.intent(context, task.id, ActionReceiver.ACTION_SNOOZE_TOMORROW))
+            .addAction(ActionReceiver.noteAction(context, task.id, task.dueAt))
             .build()
         notify(context, task.id.toInt(), n)
     }
@@ -179,7 +179,7 @@ object Notifications {
             .setContentIntent(open)
             .addAction(0, context.getString(R.string.msg_done), ActionReceiver.intent(context, task.id, ActionReceiver.ACTION_DONE, task.dueAt))
             .addAction(0, context.getString(R.string.n_snooze, AlarmPrefs.label(AlarmPrefs.snooze1(context))), ActionReceiver.intent(context, task.id, ActionReceiver.ACTION_SNOOZE))
-            .addAction(0, AlarmPrefs.tomorrowLabel(context), ActionReceiver.intent(context, task.id, ActionReceiver.ACTION_SNOOZE_TOMORROW))
+            .addAction(ActionReceiver.noteAction(context, task.id, task.dueAt))
             .build()
         notify(context, task.id.toInt(), n)
     }

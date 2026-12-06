@@ -25,6 +25,11 @@ class BackupActivity : BaseActivity() {
         } else render()
     }
 
+    /** "Import tasks from CSV…" */
+    private val openCsv = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) importCsv(uri)
+    }
+
     private val openFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) restoreFrom(uri)
     }
@@ -112,12 +117,83 @@ class BackupActivity : BaseActivity() {
         backup.row(getString(R.string.backup_save_copy), titleColor = accent) { copyFile.launch(Backup.fileNameNow()) }
         backup.row(getString(R.string.backup_share), titleColor = accent) { share() }
 
+        // Import from Excel / Sheets
+        list.label(getString(R.string.csv_section))
+        val imp = list.group()
+        imp.row(getString(R.string.csv_import), titleColor = accent) {
+            openCsv.launch(arrayOf("text/csv", "text/comma-separated-values", "text/plain", "application/vnd.ms-excel", "*/*"))
+        }
+        imp.row(getString(R.string.csv_sample), titleColor = accent) { shareSampleCsv() }
+        list.footer(getString(R.string.csv_footer))
+
         // Restore
         list.label(getString(R.string.ui_restore))
         list.group().row(getString(R.string.backup_restore_from), titleColor = accent) {
             openFile.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*"))
         }
         list.footer(getString(R.string.backup_footer))
+    }
+
+    private fun importCsv(uri: Uri) {
+        io.execute {
+            val r = runCatching {
+                val text = contentResolver.openInputStream(uri)?.use { it.bufferedReader().readText() } ?: error("Cannot open the file")
+                CsvImport.parse(text)
+            }
+            runOnUiThread {
+                r.onFailure { Toast.makeText(this, getString(R.string.backup_failed, it.message), Toast.LENGTH_LONG).show() }
+                r.onSuccess { res ->
+                    if (res.tasks.isEmpty()) {
+                        AlertDialog.Builder(this).setTitle(getString(R.string.csv_none))
+                            .setMessage(res.skipped.take(8).joinToString("\n").ifEmpty { getString(R.string.csv_none_msg) })
+                            .setPositiveButton(getString(R.string.msg_ok), null).show()
+                        return@onSuccess
+                    }
+                    val skipped = if (res.skipped.isEmpty()) "" else "\n\n" + getString(R.string.csv_skipped, res.skipped.size) +
+                        "\n" + res.skipped.take(5).joinToString("\n")
+                    AlertDialog.Builder(this)
+                        .setTitle(getString(R.string.csv_found, res.tasks.size))
+                        .setMessage(res.tasks.take(6).joinToString("\n") { "• " + it.title } +
+                            (if (res.tasks.size > 6) "\n…" else "") + skipped)
+                        .setPositiveButton(getString(R.string.ui_add)) { _, _ -> saveCsvTasks(res.tasks) }
+                        .setNegativeButton(getString(R.string.ui_cancel), null)
+                        .show()
+                }
+            }
+        }
+    }
+
+    private fun saveCsvTasks(tasks: List<Task>) {
+        io.execute {
+            // Skip tasks that already exist (same title and date), so importing twice does not double them.
+            val existing = TaskDb.get(this).all().map { it.title.trim().lowercase() to it.startAt }.toSet()
+            val fresh = tasks.filter { (it.title.trim().lowercase() to it.startAt) !in existing }
+            fresh.forEach { AlarmScheduler.schedule(this, TaskDb.get(this).save(it)) }
+            runOnUiThread {
+                Toast.makeText(this, getString(R.string.csv_added, fresh.size, tasks.size - fresh.size), Toast.LENGTH_LONG).show()
+                render()
+            }
+        }
+    }
+
+    private fun shareSampleCsv() {
+        io.execute {
+            val r = runCatching {
+                val dir = java.io.File(cacheDir, "reports").apply { mkdirs() }
+                val file = java.io.File(dir, "MyToDo-import-sample.csv")
+                file.writeText("\uFEFF" + CsvImport.SAMPLE)
+                androidx.core.content.FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+            }
+            runOnUiThread {
+                r.onSuccess { uri ->
+                    startActivity(Intent.createChooser(
+                        Intent(Intent.ACTION_SEND).setType("text/csv").putExtra(Intent.EXTRA_STREAM, uri)
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+                        getString(R.string.csv_sample)
+                    ))
+                }.onFailure { Toast.makeText(this, getString(R.string.backup_failed, it.message), Toast.LENGTH_LONG).show() }
+            }
+        }
     }
 
     /** "Share backup…": send the backup file with WhatsApp, Gmail, Drive… */

@@ -564,4 +564,21 @@
     <string name="wiz_finish">Start using My To do</string>
     <string name="wiz_skip">Skip this step</string>
     <string name="wiz_skip_all">Skip setup</string>
+    <!-- Today widget -->
+    <string name="today_widget_label">My To do – Today</string>
+    <string name="today_widget_description">Tasks left today and the next one</string>
+    <string name="today_w_all_done">All done today</string>
+    <string name="today_w_left">left today</string>
+    <string name="today_w_left_overdue">left today · %1$d overdue</string>
+    <string name="note_action">✎ Done + note</string>
+    <!-- CSV import -->
+    <string name="csv_section">Import</string>
+    <string name="csv_import">Import tasks from CSV…</string>
+    <string name="csv_sample">Sample CSV file…</string>
+    <string name="csv_footer">Many tasks at once from Excel or Sheets (Save as CSV). Columns: Title, Date, Time, Repeat, Priority, Notes. Share the sample file to see the format.</string>
+    <string name="csv_none">No tasks found</string>
+    <string name="csv_none_msg">The first row must have the headers Title and Date.</string>
+    <string name="csv_found">Add %1$d task(s)?</string>
+    <string name="csv_skipped">%1$d row(s) skipped:</string>
+    <string name="csv_added">%1$d task(s) added, %2$d already existed</string>
 </resources>
