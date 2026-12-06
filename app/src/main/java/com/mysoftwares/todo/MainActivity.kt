@@ -58,13 +58,31 @@ class MainActivity : BaseActivity() {
     /** Select several tasks: ids of the selected ones. */
     private val selection = linkedSetOf<Long>()
     private var selecting = false
-    private val exitSelect = object : OnBackPressedCallback(false) {
-        override fun handleOnBackPressed() { stopSelect() }
+
+    /**
+     * One Back handler, like WhatsApp: close selection → close search → clear filters →
+     * go to the first tab (Today) → only then leave the app.
+     */
+    private val backHandler = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            when {
+                selecting -> stopSelect()
+                searchOpen -> toggleSearch()
+                filter != TaskFilter.ALL || onlyDay != null -> {
+                    filter = TaskFilter.ALL; onlyDay = null
+                    buildFilterChips(); refresh()
+                }
+                onSettings || tab != Tab.TODAY -> bottomNav.select(R.id.tab_today)
+                else -> { isEnabled = false; onBackPressedDispatcher.onBackPressed() }
+            }
+            updateBackState()
+        }
     }
 
-    /** Back from another tab returns to Today first. */
-    private val backToToday = object : OnBackPressedCallback(false) {
-        override fun handleOnBackPressed() { bottomNav.select(R.id.tab_today) }
+    /** Back is handled here only while there is something to go back from; on Today it exits normally. */
+    private fun updateBackState() {
+        backHandler.isEnabled = selecting || searchOpen || filter != TaskFilter.ALL || onlyDay != null ||
+            onSettings || tab != Tab.TODAY
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -103,8 +121,7 @@ class MainActivity : BaseActivity() {
             PillTabBar.Item(R.id.tab_done, R.drawable.ic_check_circle, getString(R.string.ui_done_2)),
             PillTabBar.Item(R.id.tab_settings, R.drawable.ic_settings, getString(R.string.ui_settings)),
         ))
-        onBackPressedDispatcher.addCallback(this, backToToday)
-        onBackPressedDispatcher.addCallback(this, exitSelect) // added last = checked first
+        onBackPressedDispatcher.addCallback(this, backHandler)
 
         adapter = TaskAdapter(
             onClick = { startActivity(Intent(this, EditTaskActivity::class.java).putExtra(AlarmScheduler.EXTRA_TASK_ID, it.id)) },
@@ -169,7 +186,7 @@ class MainActivity : BaseActivity() {
         findViewById<View>(R.id.fab_add).visibility = View.VISIBLE
         settingsPage.visibility = View.GONE
         search.visibility = if (searchOpen) View.VISIBLE else View.GONE
-        backToToday.isEnabled = t != Tab.TODAY
+        updateBackState()
         invalidateOptionsMenu()
         refresh()
         list.scrollToPosition(0)
@@ -188,7 +205,7 @@ class MainActivity : BaseActivity() {
         findViewById<View>(R.id.fab_add).visibility = View.GONE
         settingsPage.visibility = View.VISIBLE
         search.visibility = View.GONE
-        backToToday.isEnabled = true
+        updateBackState()
         invalidateOptionsMenu()
         refreshSettings()
         animateIn(settingsPage)
@@ -407,7 +424,7 @@ class MainActivity : BaseActivity() {
                     (if (date in busy) ", " + getString(R.string.week_has_tasks) else "")
                 setOnClickListener {
                     onlyDay = if (onlyDay == date) null else date
-                    refresh()
+                    updateBackState(); refresh()
                 }
             }
             val sec = ContextCompat.getColor(this, R.color.ios_secondary)
@@ -450,7 +467,7 @@ class MainActivity : BaseActivity() {
                 }
                 setOnClickListener {
                     filter = if (filter == f) TaskFilter.ALL else f
-                    buildFilterChips(); refresh()
+                    buildFilterChips(); updateBackState(); refresh()
                 }
             }, android.widget.LinearLayout.LayoutParams(-2, -2).apply { marginEnd = (6 * d).toInt() })
         }
@@ -770,7 +787,7 @@ class MainActivity : BaseActivity() {
         selecting = true
         findViewById<View>(R.id.fab_add).visibility = View.GONE
         selection.clear(); selection += first.id
-        exitSelect.isEnabled = true
+        updateBackState()
         updateSelect()
     }
 
@@ -778,7 +795,7 @@ class MainActivity : BaseActivity() {
         selecting = false
         if (!onSettings) findViewById<View>(R.id.fab_add).visibility = View.VISIBLE
         selection.clear()
-        exitSelect.isEnabled = false
+        updateBackState()
         adapter.setSelection(false, emptySet())
         setHeader(if (onSettings) getString(R.string.ui_settings) else tab.title, null)
         invalidateOptionsMenu()
@@ -865,6 +882,7 @@ class MainActivity : BaseActivity() {
     /** 🔍 shows a search bar under the title; tapping it again closes and clears it. */
     private fun toggleSearch() {
         searchOpen = !searchOpen
+        updateBackState()
         search.visibility = if (searchOpen) View.VISIBLE else View.GONE
         val imm = getSystemService(android.view.inputmethod.InputMethodManager::class.java)
         if (searchOpen) {
