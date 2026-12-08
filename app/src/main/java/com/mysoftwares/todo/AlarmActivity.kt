@@ -43,17 +43,17 @@ class AlarmActivity : BaseActivity() {
             // Repeating task with all steps ticked: Done asks for the next due date.
             // A one-time task has no "next": it just completes.
             if (t != null && t.repeat != Repeat.NONE && t.checklist.isNotEmpty() && t.checklist.all { c -> c.done }) pickNextDate(t)
-            else { TaskActions.done(this, taskId, shownDue.takeIf { d -> d > 0 }, offerUndo = true); finish() }
+            else { TaskActions.done(this, taskId, shownDue.takeIf { d -> d > 0 }, offerUndo = true); next() }
         }
         val s1 = AlarmPrefs.snooze1(this)
         val s2 = AlarmPrefs.snooze2(this)
         findViewById<TextView>(R.id.snooze10).apply {
             text = AlarmPrefs.label(s1)
-            setOnClickListener { TaskActions.snooze(this@AlarmActivity, taskId, s1); finish() }
+            setOnClickListener { TaskActions.snooze(this@AlarmActivity, taskId, s1); next() }
         }
         findViewById<TextView>(R.id.snooze60).apply {
             text = AlarmPrefs.label(s2)
-            setOnClickListener { TaskActions.snooze(this@AlarmActivity, taskId, s2); finish() }
+            setOnClickListener { TaskActions.snooze(this@AlarmActivity, taskId, s2); next() }
         }
         findViewById<View>(R.id.snooze_more).setOnClickListener { moreSnooze() }
         show(intent)
@@ -157,15 +157,15 @@ class AlarmActivity : BaseActivity() {
         if (tonight != null) {
             val at = tonight.atZone(zone).toInstant().toEpochMilli()
             labels += getString(R.string.resched_tonight, timeFmt.format(java.util.Date(at)))
-            actions += { TaskActions.snoozeUntil(this, taskId, at); finish() }
+            actions += { TaskActions.snoozeUntil(this, taskId, at); next() }
         }
         labels += AlarmPrefs.tomorrowLabel(this)
-        actions += { TaskActions.snoozeUntil(this, taskId, AlarmPrefs.tomorrowMorning(this)); finish() }
+        actions += { TaskActions.snoozeUntil(this, taskId, AlarmPrefs.tomorrowMorning(this)); next() }
         labels += getString(R.string.resched_pick)
         actions += { pickDateTime() }
-        labels += getString(R.string.snooze_5_min); actions += { TaskActions.snooze(this, taskId, 5); finish() }
-        labels += getString(R.string.snooze_30_min); actions += { TaskActions.snooze(this, taskId, 30); finish() }
-        labels += getString(R.string.snooze_2_hours); actions += { TaskActions.snooze(this, taskId, 120); finish() }
+        labels += getString(R.string.snooze_5_min); actions += { TaskActions.snooze(this, taskId, 5); next() }
+        labels += getString(R.string.snooze_30_min); actions += { TaskActions.snooze(this, taskId, 30); next() }
+        labels += getString(R.string.snooze_2_hours); actions += { TaskActions.snooze(this, taskId, 120); next() }
         androidx.appcompat.app.AlertDialog.Builder(this)
             .setTitle(getString(R.string.resched_title))
             .setItems(labels.toTypedArray()) { _, i -> actions[i]() }
@@ -198,12 +198,56 @@ class AlarmActivity : BaseActivity() {
                 if (at <= System.currentTimeMillis()) {
                     android.widget.Toast.makeText(this, getString(R.string.resched_past), android.widget.Toast.LENGTH_LONG).show()
                 } else {
-                    TaskActions.snoozeUntil(this, taskId, at); finish()
+                    TaskActions.snoozeUntil(this, taskId, at); next()
                 }
             }
             tp.show(supportFragmentManager, "resched_time")
         }
         picker.show(supportFragmentManager, "resched_date")
+    }
+
+    /** The handled task is gone: show the next one that came due together with it, or close. */
+    private fun next() {
+        val nextId = AlarmService.ringingTaskId
+        if (nextId >= 0 && nextId != taskId) {
+            expandedSteps = false
+            show(Intent().putExtra(AlarmScheduler.EXTRA_TASK_ID, nextId))
+            findViewById<View>(R.id.alarm_scroll).scrollTo(0, 0)
+        } else finish()
+    }
+
+    /** "+2 more due now": tap to see them and snooze them all at once. */
+    private fun updateQueueChip() {
+        val chip = findViewById<TextView>(R.id.queue_chip)
+        val n = AlarmService.queuedCount()
+        if (n == 0) { chip.visibility = View.GONE; return }
+        chip.visibility = View.VISIBLE
+        chip.text = getString(R.string.q_more_due, n) + " ›"
+        chip.setOnClickListener {
+            val db = TaskDb.get(this)
+            val tasks = AlarmService.queuedIds().mapNotNull { db.get(it) }
+            if (tasks.isEmpty()) return@setOnClickListener
+            androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle(getString(R.string.q_title, tasks.size))
+                .setMessage(tasks.joinToString("\n") { "• " + it.title })
+                .setPositiveButton(getString(R.string.q_snooze_all, AlarmPrefs.label(AlarmPrefs.snooze2(this)))) { _, _ ->
+                    tasks.forEach { TaskActions.snooze(this, it.id, AlarmPrefs.snooze2(this)) }
+                    updateQueueChip()
+                }
+                .setNegativeButton(getString(R.string.msg_later), null)
+                .show()
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        AlarmService.onQueueChanged = { updateQueueChip() }
+        updateQueueChip()
+    }
+
+    override fun onStop() {
+        if (AlarmService.onQueueChanged != null) AlarmService.onQueueChanged = null
+        super.onStop()
     }
 
     override fun onDestroy() {
@@ -293,7 +337,7 @@ class AlarmActivity : BaseActivity() {
             tp.addOnPositiveButtonClickListener {
                 val at = date.atTime(tp.hour, tp.minute).atZone(zone).toInstant().toEpochMilli()
                 TaskActions.doneWithNext(this, taskId, shownDue.takeIf { it > 0 }, at)
-                finish()
+                next()
             }
             tp.show(supportFragmentManager, "next_time")
         }
@@ -301,6 +345,7 @@ class AlarmActivity : BaseActivity() {
     }
 
     private fun show(intent: Intent) {
+        updateQueueChip()
         taskId = intent.getLongExtra(AlarmScheduler.EXTRA_TASK_ID, -1)
         val task = TaskDb.get(this).get(taskId)
         if (task == null || task.done) { finish(); return }

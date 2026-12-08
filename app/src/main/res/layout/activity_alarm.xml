@@ -72,6 +72,21 @@
         android:textColor="@color/white"
         android:textSize="15sp" />
 
+    <!-- Other tasks that came due while this one rings: tap to see them or snooze them all -->
+    <TextView
+        android:id="@+id/queue_chip"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:background="@drawable/bg_queue_chip"
+        android:minHeight="40dp"
+        android:gravity="center"
+        android:paddingHorizontal="16dp"
+        android:textColor="@color/white"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
     <View
         android:layout_width="match_parent"
         android:layout_height="0dp"

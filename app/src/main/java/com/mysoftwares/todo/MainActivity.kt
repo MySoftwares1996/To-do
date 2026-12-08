@@ -484,11 +484,14 @@ class MainActivity : BaseActivity() {
                     val zone = java.time.ZoneId.systemDefault()
                     val endOfDay = java.time.LocalDate.now().plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
                     val list = TaskDb.get(this).all().filter { !it.done && it.dueAt < now }
+                        .sortedWith(compareByDescending<Task> { it.priority.ordinal }.thenBy { it.dueAt })
+                    var late = 0 // tasks that no longer fit at their usual time: spread 5 minutes apart
                     list.forEach { t ->
-                        // Same time of day today if still ahead, otherwise one hour from now (but today).
+                        // Same time of day today if still ahead, otherwise an hour from now, 5 minutes apart (but today).
                         val sameTime = java.time.Instant.ofEpochMilli(t.dueAt).atZone(zone).toLocalTime()
                             .atDate(java.time.LocalDate.now()).atZone(zone).toInstant().toEpochMilli()
-                        val at = if (sameTime > now) sameTime else minOf(now + 3_600_000L, endOfDay - 60_000L)
+                        val at = if (sameTime > now) sameTime
+                        else minOf(now + 3_600_000L + (late++) * 300_000L, endOfDay - 60_000L)
                         AlarmScheduler.schedule(this, TaskDb.get(this).save(
                             t.copy(dueAt = at, snoozeUntil = 0, rangFor = 0, advanceShownFor = at, autoRepeat = false)
                         ))

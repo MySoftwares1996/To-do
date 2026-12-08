@@ -581,4 +581,8 @@
     <string name="csv_found">Add %1$d task(s)?</string>
     <string name="csv_skipped">%1$d row(s) skipped:</string>
     <string name="csv_added">%1$d task(s) added, %2$d already existed</string>
+    <!-- Several reminders at the same time -->
+    <string name="q_more_due">+%1$d more due now</string>
+    <string name="q_title">Also due now (%1$d)</string>
+    <string name="q_snooze_all">Snooze all %1$s</string>
 </resources>

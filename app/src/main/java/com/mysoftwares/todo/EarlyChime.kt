@@ -28,7 +28,9 @@ object EarlyChime {
     }
 
     fun play(context: Context, taskId: Long, pending: BroadcastReceiver.PendingResult?) {
-        current?.second?.invoke() // only one chime at a time
+        // Several early reminders at the same time: the chime is already playing, so the others
+        // only show their (silent) notification instead of starting the sound again.
+        if (current != null) { runCatching { pending?.finish() }; return }
         val app = context.applicationContext
         val wl = app.getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "OfficeToDo:early")

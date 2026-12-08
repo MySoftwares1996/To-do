@@ -100,7 +100,7 @@ object Notifications {
         else Res.f(R.string.n_due, formatTime(task.dueAt))
 
     /** The ringing notification: full-screen alarm over the lock screen + Done/Snooze buttons. */
-    fun buildAlarm(context: Context, task: Task, fallback: Boolean): Notification {
+    fun buildAlarm(context: Context, task: Task, fallback: Boolean, more: Int = 0): Notification {
         val fullScreen = PendingIntent.getActivity(
             context, task.id.toInt(),
             Intent(context, AlarmActivity::class.java)
@@ -111,9 +111,10 @@ object Notifications {
         val b = NotificationCompat.Builder(context, if (fallback) CH_ALARM_FALLBACK else CH_ALARM)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle((if (task.important) "⚠ " else "⏰ ") + task.title)
-            .setContentText(alarmText(task))
+            .setContentText(alarmText(task) + if (more > 0) "  ·  " + context.getString(R.string.q_more_due, more) else "")
             .setStyle(NotificationCompat.BigTextStyle().bigText(
-                alarmText(task) + if (task.notes.isNotBlank()) "\n${task.notes}" else ""))
+                alarmText(task) + (if (more > 0) "\n" + context.getString(R.string.q_more_due, more) else "") +
+                    if (task.notes.isNotBlank()) "\n${task.notes}" else ""))
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
@@ -159,7 +160,13 @@ object Notifications {
     }
 
     /** Due-time reminder for tasks set to "Notification" (no ringing screen). */
+    @Volatile private var lastDueSound = 0L
+
     fun showDue(context: Context, task: Task) {
+        // Several notification reminders at the same time: only the first one makes a sound.
+        val nowMs = System.currentTimeMillis()
+        val quiet = nowMs - lastDueSound < 20_000
+        if (!quiet) lastDueSound = nowMs
         val open = PendingIntent.getActivity(
             context, task.id.toInt(),
             Intent(context, AlarmActivity::class.java).putExtra(AlarmScheduler.EXTRA_TASK_ID, task.id)
@@ -175,6 +182,7 @@ object Notifications {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setSilent(quiet)
             .setOngoing(task.important)
             .setContentIntent(open)
             .addAction(0, context.getString(R.string.msg_done), ActionReceiver.intent(context, task.id, ActionReceiver.ACTION_DONE, task.dueAt))
