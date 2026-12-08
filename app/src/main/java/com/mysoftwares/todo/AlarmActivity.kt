@@ -20,6 +20,8 @@ class AlarmActivity : BaseActivity() {
     private var shownDue: Long = 0
     private var current: Task? = null
     private var expandedSteps = false
+    /** The "move it to another day?" question was already asked for this ring. */
+    private var askedSnoozeFor = ""
     /** Running animations, stopped when the screen goes away (no battery use after the alarm). */
     private val animators = mutableListOf<android.animation.Animator>()
 
@@ -173,7 +175,7 @@ class AlarmActivity : BaseActivity() {
     }
 
     /** Pick a date, then a time, and ring again then. */
-    private fun pickDateTime() {
+    private fun pickDateTime(resetCount: Boolean = false) {
         val zone = java.time.ZoneId.systemDefault()
         val picker = com.google.android.material.datepicker.MaterialDatePicker.Builder.datePicker()
             .setTitleText(getString(R.string.resched_pick_date))
@@ -198,7 +200,7 @@ class AlarmActivity : BaseActivity() {
                 if (at <= System.currentTimeMillis()) {
                     android.widget.Toast.makeText(this, getString(R.string.resched_past), android.widget.Toast.LENGTH_LONG).show()
                 } else {
-                    TaskActions.snoozeUntil(this, taskId, at); next()
+                    TaskActions.snoozeUntil(this, taskId, at, resetCount); next()
                 }
             }
             tp.show(supportFragmentManager, "resched_time")
@@ -256,6 +258,20 @@ class AlarmActivity : BaseActivity() {
         super.onDestroy()
     }
 
+    /** After 3 snoozes: "Move it to another day?" */
+    private fun askMoveDay(task: Task) {
+        if (isFinishing || isDestroyed) return
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(getString(R.string.snz_title, task.snoozeCount))
+            .setMessage(getString(R.string.snz_msg, task.title))
+            .setPositiveButton(getString(R.string.snz_next_day)) { _, _ ->
+                TaskActions.snoozeUntil(this, taskId, AlarmPrefs.tomorrowMorning(this), resetCount = true); next()
+            }
+            .setNeutralButton(getString(R.string.snz_pick_day)) { _, _ -> pickDateTime(resetCount = true) }
+            .setNegativeButton(getString(R.string.snz_keep), null)
+            .show()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         show(intent)
@@ -274,7 +290,7 @@ class AlarmActivity : BaseActivity() {
         val shown = if (expandedSteps || task.checklist.size <= 4) task.checklist.size else 3
         task.checklist.take(shown).forEachIndexed { i, item ->
             val cb = android.widget.CheckBox(this).apply {
-                text = item.text
+                text = item.text + (if (item.minutes >= 0) "  ·  " + item.timeText() else "")
                 isChecked = item.done
                 setTextColor(android.graphics.Color.WHITE)
                 textSize = 14.5f
@@ -355,6 +371,12 @@ class AlarmActivity : BaseActivity() {
         findViewById<TextView>(R.id.due).text = if (task.checklist.isEmpty()) due
         else due + "\n" + getString(R.string.alarm_checklist, task.checklist.count { it.done }, task.checklist.size)
         showChecklist(task)
+        // Snoozed again and again: offer to move the task to another day (once per ring).
+        val key = "${task.id}:${task.dueAt}:${task.snoozeCount}"
+        if (task.snoozeCount >= 3 && askedSnoozeFor != key) {
+            askedSnoozeFor = key
+            window.decorView.post { askMoveDay(task) }
+        }
         findViewById<TextView>(R.id.notes).apply {
             text = task.notes
             // Phone numbers, emails and links open with a tap; long-press to copy.

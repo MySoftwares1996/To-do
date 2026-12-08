@@ -104,19 +104,33 @@ val ADVANCE_OPTIONS: List<Pair<Int, String>>
     )
 
 /** One step of a task's checklist. */
-data class CheckItem(val text: String, val done: Boolean = false)
+data class CheckItem(val text: String, val done: Boolean = false, val minutes: Int = -1) {
+    /** "5:30 PM" for a step with a time, or "". */
+    fun timeText(): String = if (minutes < 0) "" else
+        java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(
+            java.time.LocalDate.now().atTime(minutes / 60, minutes % 60).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()))
+}
+
+/** List of texts ⇄ JSON text (labels, attachment file names). */
+object StrList {
+    fun toJson(items: List<String>): String = if (items.isEmpty()) "" else org.json.JSONArray(items).toString()
+    fun fromJson(text: String?): List<String> {
+        if (text.isNullOrBlank()) return emptyList()
+        return runCatching { org.json.JSONArray(text).let { a -> (0 until a.length()).map { a.getString(it) } } }.getOrDefault(emptyList())
+    }
+}
 
 /** Checklist ⇄ JSON text (stored in the database and in backups). */
 object Checklist {
     fun toJson(items: List<CheckItem>): String = org.json.JSONArray().apply {
-        items.forEach { put(org.json.JSONObject().put("t", it.text).put("d", it.done)) }
+        items.forEach { put(org.json.JSONObject().put("t", it.text).put("d", it.done).apply { if (it.minutes >= 0) put("m", it.minutes) }) }
     }.toString()
 
     fun fromJson(text: String?): List<CheckItem> {
         if (text.isNullOrBlank()) return emptyList()
         return runCatching {
             val a = org.json.JSONArray(text)
-            (0 until a.length()).map { a.getJSONObject(it).let { o -> CheckItem(o.optString("t"), o.optBoolean("d")) } }
+            (0 until a.length()).map { a.getJSONObject(it).let { o -> CheckItem(o.optString("t"), o.optBoolean("d"), o.optInt("m", -1)) } }
         }.getOrDefault(emptyList())
     }
 }
@@ -153,6 +167,12 @@ data class Task(
     val checklist: List<CheckItem> = emptyList(),
     /** Repeating task paused until this time (0 = not paused); the next date is after it. */
     val pausedUntil: Long = 0,
+    /** How many times the user snoozed this occurrence (after 3 the alarm offers to move it to another day). */
+    val snoozeCount: Int = 0,
+    /** Colour labels, e.g. "HDFC", "GST". */
+    val labels: List<String> = emptyList(),
+    /** Attached files (names inside the app's attachments folder). */
+    val attachments: List<String> = emptyList(),
 ) {
     val repeatText: String get() = repeatText(repeat, endOffset)
     fun isPaused(now: Long = System.currentTimeMillis()) = pausedUntil > now

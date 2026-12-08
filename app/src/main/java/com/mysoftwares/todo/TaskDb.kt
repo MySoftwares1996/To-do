@@ -11,7 +11,7 @@ import android.database.sqlite.SQLiteOpenHelper
  * ring even right after a reboot, before the phone is unlocked.
  */
 class TaskDb private constructor(private val appContext: Context) :
-    SQLiteOpenHelper(appContext.createDeviceProtectedStorageContext(), "tasks.db", null, 8) {
+    SQLiteOpenHelper(appContext.createDeviceProtectedStorageContext(), "tasks.db", null, 9) {
 
     /**
      * Keep the widget, app-icon count and backup in sync. Several quick changes
@@ -65,7 +65,10 @@ class TaskDb private constructor(private val appContext: Context) :
                 end_offset INTEGER NOT NULL DEFAULT 0,
                 snooze_auto INTEGER NOT NULL DEFAULT 0,
                 checklist TEXT NOT NULL DEFAULT '',
-                paused_until INTEGER NOT NULL DEFAULT 0
+                paused_until INTEGER NOT NULL DEFAULT 0,
+                snooze_count INTEGER NOT NULL DEFAULT 0,
+                labels TEXT NOT NULL DEFAULT '',
+                attachments TEXT NOT NULL DEFAULT ''
             )"""
         )
         createHistory(db)
@@ -88,6 +91,11 @@ class TaskDb private constructor(private val appContext: Context) :
             db.execSQL("ALTER TABLE tasks ADD COLUMN paused_until INTEGER NOT NULL DEFAULT 0")
             // the history table from v3-v7 has no note column (a v1/v2 upgrade just created it with one)
             if (oldVersion >= 3) db.execSQL("ALTER TABLE history ADD COLUMN note TEXT NOT NULL DEFAULT ''")
+        }
+        if (oldVersion < 9) {
+            db.execSQL("ALTER TABLE tasks ADD COLUMN snooze_count INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE tasks ADD COLUMN labels TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE tasks ADD COLUMN attachments TEXT NOT NULL DEFAULT ''")
         }
     }
 
@@ -231,6 +239,9 @@ class TaskDb private constructor(private val appContext: Context) :
             put("advance_shown_for", t.advanceShownFor)
             put("workday", t.workday.name)
             put("paused_until", t.pausedUntil)
+            put("snooze_count", t.snoozeCount)
+            put("labels", StrList.toJson(t.labels))
+            put("attachments", StrList.toJson(t.attachments))
         }
 
     @Synchronized
@@ -259,6 +270,9 @@ class TaskDb private constructor(private val appContext: Context) :
         advanceShownFor = getLong(getColumnIndexOrThrow("advance_shown_for")),
         workday = runCatching { WorkdayRule.valueOf(getString(getColumnIndexOrThrow("workday"))) }.getOrDefault(WorkdayRule.SAME_DAY),
         pausedUntil = getLong(getColumnIndexOrThrow("paused_until")),
+        snoozeCount = getInt(getColumnIndexOrThrow("snooze_count")),
+        labels = StrList.fromJson(getString(getColumnIndexOrThrow("labels"))),
+        attachments = StrList.fromJson(getString(getColumnIndexOrThrow("attachments"))),
     )
 
     private fun parseAdvances(list: String, single: Int): List<Int> {

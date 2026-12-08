@@ -156,6 +156,21 @@
                     android:orientation="vertical" />
             </com.google.android.material.card.MaterialCardView>
 
+            <!-- Attachments: photo / PDF (rows are added from code) -->
+            <com.google.android.material.card.MaterialCardView
+                style="@style/IosGroup"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp">
+
+                <LinearLayout
+                    android:id="@+id/attach_box"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:animateLayoutChanges="true"
+                    android:orientation="vertical" />
+            </com.google.android.material.card.MaterialCardView>
+
             <!-- When (date + time) and Remind with -->
             <com.google.android.material.card.MaterialCardView
                 style="@style/IosGroup"
@@ -332,6 +347,8 @@
                         <include android:id="@+id/row_early" layout="@layout/item_form_row" />
                         <include layout="@layout/divider_inset" />
                         <include android:id="@+id/row_priority" layout="@layout/item_form_row" />
+                        <include layout="@layout/divider_inset" />
+                        <include android:id="@+id/row_labels" layout="@layout/item_form_row" />
                         <include layout="@layout/divider_inset" />
 
                         <LinearLayout

@@ -588,4 +588,17 @@
     <string name="caught_up_title">%1$d reminders were missed</string>
     <string name="caught_up_text">They were due while your phone was off. They are still in your list as overdue.</string>
     <string name="clash_hint">⚠ Other tasks are also due at this time, so they will ring together. Pick a different minute to avoid this.</string>
+    <!-- Labels, attachments, step times, snooze prompt -->
+    <string name="lbl_title">Labels</string>
+    <string name="lbl_new">New label…</string>
+    <string name="lbl_hint">e.g. HDFC, GST, Audit</string>
+    <string name="att_add">＋  Attach photo or file</string>
+    <string name="att_failed">Could not attach this file (it may be larger than 25 MB)</string>
+    <string name="att_cannot_open">No app can open this file</string>
+    <string name="chk_step_time">Time of this step</string>
+    <string name="snz_title">Snoozed %1$d times</string>
+    <string name="snz_msg">You keep snoozing “%1$s”. Move it to another day?</string>
+    <string name="snz_next_day">Next working day</string>
+    <string name="snz_pick_day">Pick a day…</string>
+    <string name="snz_keep">Keep ringing</string>
 </resources>

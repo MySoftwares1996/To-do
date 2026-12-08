@@ -156,8 +156,11 @@ class TaskAdapter(
             filter: TaskFilter = TaskFilter.ALL,
             /** Upcoming only: show a single day picked in the week strip. */
             onlyDay: LocalDate? = null,
+            /** Only tasks carrying this label. */
+            label: String? = null,
         ): List<Row> {
-            val tasks = if (filter == TaskFilter.ALL) allTasks else allTasks.filter(filter::matches)
+            val byFilter = if (filter == TaskFilter.ALL) allTasks else allTasks.filter(filter::matches)
+            val tasks = if (label == null) byFilter else byFilter.filter { t -> t.labels.any { it.equals(label, true) } }
             val now = System.currentTimeMillis()
             val today = LocalDate.now()
             val rows = mutableListOf<Row>()
@@ -434,6 +437,8 @@ class TaskAdapter(
             val next = java.time.format.DateTimeFormatter.ofPattern("d MMM").format(day(row.nextDue))
             tag(ctx.getString(R.string.done_next_tag, next), accent)
         }
+        t.labels.forEach { tag("● $it", Labels.color(it)) }
+        if (t.attachments.isNotEmpty()) tag("📎 ${t.attachments.size}", gray)
         if (t.checklist.isNotEmpty()) {
             val n = t.checklist.count { it.done }
             tag("☑ $n/${t.checklist.size}", if (n == t.checklist.size) ContextCompat.getColor(ctx, R.color.ios_green) else gray)
@@ -579,6 +584,8 @@ class TaskAdapter(
         if (t.isPaused(now) && !t.done) parts += ctx.getString(R.string.pause_tag,
             java.time.format.DateTimeFormatter.ofPattern("d MMM").format(day(t.pausedUntil)))
         if (t.checklist.isNotEmpty()) parts += "☑ ${t.checklist.count { it.done }}/${t.checklist.size}"
+        t.labels.forEach { parts += "● $it" }
+        if (t.attachments.isNotEmpty()) parts += "📎 ${t.attachments.size}"
         if (row.history != null && row.nextDue > 0)
             parts += ctx.getString(R.string.done_next_tag, java.time.format.DateTimeFormatter.ofPattern("d MMM").format(day(row.nextDue)))
         if (t.remindType == RemindType.NOTIFICATION) parts += "🔔"

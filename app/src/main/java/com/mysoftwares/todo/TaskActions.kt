@@ -22,7 +22,7 @@ object TaskActions {
             } else {
                 // Repeating task: move on to the next occurrence.
                 db.save(t.copy(
-                    dueAt = next, snoozeUntil = 0, rangFor = 0, advanceShownFor = 0, autoRepeat = false,
+                    dueAt = next, snoozeUntil = 0, rangFor = 0, advanceShownFor = 0, autoRepeat = false, snoozeCount = 0,
                     checklist = t.checklist.map { it.copy(done = false) }, // fresh checklist for the next date
                 ))
             }
@@ -42,7 +42,7 @@ object TaskActions {
             rememberForUndo(context, t)
             db.logDone(t, System.currentTimeMillis(), "")
             val saved = db.save(t.copy(
-                dueAt = nextDue, snoozeUntil = 0, rangFor = 0, advanceShownFor = 0, autoRepeat = false,
+                dueAt = nextDue, snoozeUntil = 0, rangFor = 0, advanceShownFor = 0, autoRepeat = false, snoozeCount = 0,
                 checklist = t.checklist.map { it.copy(done = false) },
             ))
             AlarmScheduler.schedule(context, saved)
@@ -82,7 +82,7 @@ object TaskActions {
             if (!t.done) {
                 AlarmScheduler.schedule(
                     context,
-                    db.save(t.copy(snoozeUntil = System.currentTimeMillis() + minutes * 60_000L, autoRepeat = false))
+                    db.save(t.copy(snoozeUntil = System.currentTimeMillis() + minutes * 60_000L, autoRepeat = false, snoozeCount = t.snoozeCount + 1))
                 )
             }
         }
@@ -90,10 +90,11 @@ object TaskActions {
     }
 
     /** Snooze until an exact time (e.g. "Tomorrow 9:00 AM" or a picked time). */
-    fun snoozeUntil(context: Context, id: Long, at: Long) {
+    fun snoozeUntil(context: Context, id: Long, at: Long, resetCount: Boolean = false) {
         val db = TaskDb.get(context)
         db.get(id)?.let { t ->
-            if (!t.done) AlarmScheduler.schedule(context, db.save(t.copy(snoozeUntil = at, autoRepeat = false)))
+            if (!t.done) AlarmScheduler.schedule(context, db.save(t.copy(
+                snoozeUntil = at, autoRepeat = false, snoozeCount = if (resetCount) 0 else t.snoozeCount + 1)))
         }
         finishAlarm(context, id)
     }
@@ -149,6 +150,7 @@ object TaskActions {
     }
 
     fun delete(context: Context, id: Long) {
+        TaskDb.get(context).get(id)?.attachments?.forEach { Attachments.delete(context, it) }
         AlarmScheduler.cancel(context, id)
         TaskDb.get(context).delete(id)
         finishAlarm(context, id)

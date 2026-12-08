@@ -67,6 +67,7 @@ object Backup {
                 put("advanceShownFor", t.advanceShownFor)
                 put("workday", t.workday.name)
                 put("pausedUntil", t.pausedUntil)
+                put("labels", JSONArray(t.labels))
             })
         }
         return JSONObject().apply {
@@ -107,6 +108,7 @@ object Backup {
                 advanceShownFor = o.optLong("advanceShownFor"),
                 workday = runCatching { WorkdayRule.valueOf(o.optString("workday")) }.getOrDefault(WorkdayRule.SAME_DAY),
                 pausedUntil = o.optLong("pausedUntil", 0),
+                labels = o.optJSONArray("labels")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty(),
             )
         }
     }

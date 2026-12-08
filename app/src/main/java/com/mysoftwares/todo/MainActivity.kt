@@ -45,6 +45,9 @@ class MainActivity : BaseActivity() {
     /** Each refresh gets a number; an older background load never overwrites a newer one. */
     private var refreshGen = 0
     private var filter = TaskFilter.ALL
+    /** Filter by colour label (null = all). */
+    private var labelFilter: String? = null
+    private var knownLabels: List<String> = emptyList()
     /** Upcoming: single day chosen in the week strip (null = all). */
     private var onlyDay: java.time.LocalDate? = null
     private val grouped by lazy { Appearance.listStyle(this) == Appearance.ListStyle.COMPACT }
@@ -68,8 +71,8 @@ class MainActivity : BaseActivity() {
             when {
                 selecting -> stopSelect()
                 searchOpen -> toggleSearch()
-                filter != TaskFilter.ALL || onlyDay != null -> {
-                    filter = TaskFilter.ALL; onlyDay = null
+                filter != TaskFilter.ALL || onlyDay != null || labelFilter != null -> {
+                    filter = TaskFilter.ALL; onlyDay = null; labelFilter = null
                     buildFilterChips(); refresh()
                 }
                 onSettings || tab != Tab.TODAY -> bottomNav.select(R.id.tab_today)
@@ -81,7 +84,7 @@ class MainActivity : BaseActivity() {
 
     /** Back is handled here only while there is something to go back from; on Today it exits normally. */
     private fun updateBackState() {
-        backHandler.isEnabled = selecting || searchOpen || filter != TaskFilter.ALL || onlyDay != null ||
+        backHandler.isEnabled = selecting || searchOpen || filter != TaskFilter.ALL || onlyDay != null || labelFilter != null ||
             onSettings || tab != Tab.TODAY
     }
 
@@ -372,13 +375,14 @@ class MainActivity : BaseActivity() {
     /** Reloads the list. The database is read in the background so scrolling and taps never stutter. */
     private fun refresh() {
         val gen = ++refreshGen
-        val t = tab; val q = query; val problems = problemCount; val f = filter; val day = onlyDay
+        val t = tab; val q = query; val problems = problemCount; val f = filter; val day = onlyDay; val lbl = labelFilter
         io.execute {
             val db = TaskDb.get(this)
             val tasks = db.all()
             // Completed dates of repeating tasks (last 60 days, since the last "Clear completed").
             val history = db.recentHistory(maxOf(AlarmPrefs.doneClearedAt(this), System.currentTimeMillis() - 60L * 24 * 3600_000))
-            val rows = TaskAdapter.buildRows(tasks, t, problems, q, history, f, day)
+            val rows = TaskAdapter.buildRows(tasks, t, problems, q, history, f, day, lbl)
+            val labelNames = Labels.all(this, tasks).filter { n -> tasks.any { it.labels.any { l -> l.equals(n, true) } } }
             // Days with tasks for the week strip (tomorrow .. +7 days)
             val zone = java.time.ZoneId.systemDefault()
             val busy = tasks.filter { !it.done }.map { java.time.Instant.ofEpochMilli(it.dueAt).atZone(zone).toLocalDate() }.toSet()
@@ -387,6 +391,8 @@ class MainActivity : BaseActivity() {
             val overdue = tasks.count { !it.done && it.dueAt < now }
             runOnUiThread {
                 if (gen != refreshGen || isFinishing || isDestroyed) return@runOnUiThread
+                if (lbl != null && labelNames.none { it.equals(lbl, true) } && labelFilter == lbl) { labelFilter = null; refresh() }
+                if (labelNames != knownLabels) { knownLabels = labelNames; buildFilterChips() }
                 adapter.setHighlight(q)
                 adapter.submitList(rows)
                 if (!onSettings && !selecting) setHeader(null, summary)
@@ -467,6 +473,25 @@ class MainActivity : BaseActivity() {
                 }
                 setOnClickListener {
                     filter = if (filter == f) TaskFilter.ALL else f
+                    buildFilterChips(); updateBackState(); refresh()
+                }
+            }, android.widget.LinearLayout.LayoutParams(-2, -2).apply { marginEnd = (6 * d).toInt() })
+        }
+        // One pill per colour label in use
+        knownLabels.forEach { name ->
+            val on = labelFilter.equals(name, true)
+            val color = Labels.color(name)
+            box.addView(android.widget.TextView(this).apply {
+                text = "● $name"
+                textSize = 13f
+                setPadding((14 * d).toInt(), (9 * d).toInt(), (14 * d).toInt(), (9 * d).toInt())
+                setTextColor(if (on) android.graphics.Color.WHITE else color)
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = 16 * d
+                    setColor(if (on) color else androidx.core.graphics.ColorUtils.setAlphaComponent(color, 0x26))
+                }
+                setOnClickListener {
+                    labelFilter = if (on) null else name
                     buildFilterChips(); updateBackState(); refresh()
                 }
             }, android.widget.LinearLayout.LayoutParams(-2, -2).apply { marginEnd = (6 * d).toInt() })
