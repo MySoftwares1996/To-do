@@ -126,7 +126,16 @@ class EditTaskActivity : BaseActivity() {
             findViewById<View>(R.id.template_save).setOnClickListener { saveAsTemplate() }
         } else {
             findViewById<TextView>(R.id.bar_title).text = getString(R.string.msg_new_task)
-            if (savedInstanceState == null) important.isChecked = true
+            if (savedInstanceState == null) {
+                // A new task starts with the reminder choices of the last new task…
+                val mem = FormMemory.load(this)
+                important.isChecked = mem.important
+                priority = mem.priority
+                advances.addAll(mem.advances)
+                remindType = mem.remind
+                // …unless it comes from Quick add, a shared task or shared text.
+                applyIncoming()
+            }
             if (Templates.all(this).isNotEmpty()) {
                 buildTemplateChips()
             }
@@ -498,6 +507,38 @@ class EditTaskActivity : BaseActivity() {
         updateSaveEnabled()
     }
 
+    /** Quick add, a task shared from another phone, or text shared from another app. */
+    private fun applyIncoming() {
+        val json = intent.getStringExtra("import_task_json")
+        if (json != null) {
+            val t = runCatching { Backup.fromJson(json).firstOrNull() }.getOrNull() ?: return
+            title.setText(t.title); notes.setText(t.notes)
+            important.isChecked = t.important
+            repeatIndex = t.repeat.ordinal; priority = t.priority
+            advances.clear(); advances.addAll(t.advances)
+            remindType = t.remindType; workdayIndex = t.workday.ordinal; endOffset = t.endOffset
+            items.clear(); items.addAll(t.checklist.map { it.copy(done = false) })
+            labels.clear(); labels.addAll(t.labels)
+            val due = LocalDateTime.ofInstant(Instant.ofEpochMilli(t.dueAt), ZoneId.systemDefault())
+            whenAt = if (due.isAfter(LocalDateTime.now())) due else LocalDateTime.now().plusHours(1).truncatedTo(ChronoUnit.HOURS)
+            return
+        }
+        val qt = intent.getStringExtra("qa_title") ?: return
+        title.setText(qt)
+        intent.getStringExtra("qa_notes")?.let { notes.setText(it) }
+        intent.getStringExtra("qa_when")?.let { runCatching { whenAt = LocalDateTime.parse(it) } }
+        intent.getStringExtra("qa_repeat")?.let { r ->
+            runCatching { Repeat.valueOf(r) }.getOrNull()?.let { rep ->
+                repeatIndex = rep.ordinal
+                endOffset = intent.getIntExtra("qa_param", 0)
+                workdayIndex = (if (rep == Repeat.DAILY) WorkdayRule.SKIP else WorkdayRule.SAME_DAY).ordinal
+            }
+        }
+        intent.getStringExtra("qa_priority")?.let { p ->
+            runCatching { Priority.valueOf(p) }.getOrNull()?.let { priority = it; if (it == Priority.HIGH) important.isChecked = true }
+        }
+    }
+
     // ---- Labels, attachments, step times ----
 
     private fun pickStepTime(i: Int) {
@@ -765,7 +806,6 @@ class EditTaskActivity : BaseActivity() {
         val offset = if (rep.usesParam()) endOffset else 0
         val checklist = items.map { it.copy(text = it.text.trim()) }.filter { it.text.isNotEmpty() }
         val old = existing
-        removedFiles.forEach { Attachments.delete(this, it) } // files taken off this task are deleted for good
 
         // Every step ticked: ask once whether the task itself is finished.
         if (markDone == null && old != null && !old.done && checklist.isNotEmpty() && checklist.all { it.done } &&
@@ -801,6 +841,7 @@ class EditTaskActivity : BaseActivity() {
                 )
             )
             AlarmScheduler.schedule(this, task)
+            commitEdit(isNew = false)
             if (markDone == true) TaskActions.done(this, task.id, task.dueAt)
             else Toast.makeText(this, getString(R.string.msg_saved), Toast.LENGTH_SHORT).show()
             finish()
@@ -846,9 +887,17 @@ class EditTaskActivity : BaseActivity() {
         )
         Notifications.cancel(this, task.id)
         AlarmScheduler.schedule(this, task)
+        commitEdit(isNew = old == null)
         if (markDone == true) TaskActions.done(this, task.id, task.dueAt)
         else Toast.makeText(this, getString(R.string.msg_alarm_set, TaskAdapter.friendlyTime(task.dueAt)), Toast.LENGTH_SHORT).show()
         finish()
+    }
+
+    /** After a successful save: files taken off the task are deleted for good; a new task's choices are remembered. */
+    private fun commitEdit(isNew: Boolean) {
+        removedFiles.forEach { Attachments.delete(this, it) }
+        removedFiles.clear(); addedFiles.clear()
+        if (isNew) FormMemory.save(this, important.isChecked, priority, advances, remindType)
     }
 
     private fun confirmDelete() {

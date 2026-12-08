@@ -158,8 +158,11 @@ class TaskAdapter(
             onlyDay: LocalDate? = null,
             /** Only tasks carrying this label. */
             label: String? = null,
+            /** Only tasks due within these dates (inclusive). */
+            range: Pair<LocalDate, LocalDate>? = null,
         ): List<Row> {
-            val byFilter = if (filter == TaskFilter.ALL) allTasks else allTasks.filter(filter::matches)
+            val inRange = if (range == null) allTasks else allTasks.filter { day(it.dueAt) >= range.first && day(it.dueAt) <= range.second }
+            val byFilter = if (filter == TaskFilter.ALL) inRange else inRange.filter(filter::matches)
             val tasks = if (label == null) byFilter else byFilter.filter { t -> t.labels.any { it.equals(label, true) } }
             val now = System.currentTimeMillis()
             val today = LocalDate.now()

@@ -49,6 +49,31 @@ class ReportActivity : BaseActivity() {
         val done = TaskDb.get(this).history(from, to)
         val late = done.count { !AlarmPrefs.isOnTime(this, it.dueAt, it.doneAt) }
         list.footer(getString(R.string.rep_footer, done.size, fmt.format(month)) + if (late > 0) getString(R.string.rep_footer_late, late) else ".")
+        // On-time percentage of the last 6 months, and the tasks that are most often late
+        val months = (5L downTo 0L).map { month.minusMonths(it) }
+        val db = TaskDb.get(this)
+        val perMonth = months.map { m ->
+            val (f, t) = range(m)
+            db.history(f, t)
+        }
+        list.label(getString(R.string.chart_title))
+        val chart = BarChartView(this).apply {
+            labels = months.map { DateTimeFormatter.ofPattern("MMM").format(it) }
+            values = perMonth.map { h ->
+                if (h.isEmpty()) null else 100f * h.count { AlarmPrefs.isOnTime(this@ReportActivity, it.dueAt, it.doneAt) } / h.size
+            }
+        }
+        list.group().custom(chart)
+        val lateTitles = perMonth.takeLast(3).flatten()
+            .filter { !AlarmPrefs.isOnTime(this, it.dueAt, it.doneAt) }
+            .groupingBy { it.title.trim() }.eachCount()
+            .entries.sortedByDescending { it.value }.take(5)
+        if (lateTitles.isNotEmpty()) {
+            list.label(getString(R.string.chart_late_title))
+            val lg = list.group()
+            lateTitles.forEach { (title, n) -> lg.row(title, getString(R.string.chart_times, n)) }
+        }
+
         list.label(getString(R.string.report_on_time_means))
         val onTime = list.group()
         AlarmPrefs.ON_TIME_CHOICES.forEach { (m, label) ->

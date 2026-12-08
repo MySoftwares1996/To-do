@@ -50,6 +50,14 @@ object TaskActions {
         finishAlarm(context, id)
     }
 
+    /** Widget: ticks one checklist step (ignored if the task has changed since the widget was drawn). */
+    fun tickStep(context: Context, id: Long, index: Int, expectedDue: Long) {
+        val db = TaskDb.get(context)
+        val t = db.get(id) ?: return
+        if (t.done || (expectedDue != 0L && t.dueAt != expectedDue) || index !in t.checklist.indices) return
+        db.save(t.copy(checklist = t.checklist.mapIndexed { i, c -> if (i == index) c.copy(done = true) else c }))
+    }
+
     // ---- Undo after Done (alarm screen / notification buttons) ----
 
     private fun undoPrefs(c: Context) = c.applicationContext.createDeviceProtectedStorageContext()

@@ -115,8 +115,9 @@ object Backup {
 
     // ---- Files ----
 
-    fun writeTo(context: Context, uri: Uri) {
-        val json = toFullJson(context)
+    fun writeTo(context: Context, uri: Uri, password: String? = null) {
+        val plain = toFullJson(context)
+        val json = if (password.isNullOrBlank()) plain else BackupCrypto.encrypt(plain, password)
         val out = try { context.contentResolver.openOutputStream(uri, "wt") } catch (_: Exception) { null }
             ?: context.contentResolver.openOutputStream(uri, "w")
             ?: throw IllegalStateException("Cannot open the backup file")
@@ -131,12 +132,16 @@ object Backup {
     /** A backup file: its tasks, when it was made, and the raw text (for holidays, leave, templates, settings). */
     class Parsed(val tasks: List<Task>, val at: Long, val text: String)
 
-    fun readFull(context: Context, uri: Uri): Parsed {
-        val text = context.contentResolver.openInputStream(uri)?.use { it.bufferedReader().readText() }
+    fun readText(context: Context, uri: Uri): String =
+        context.contentResolver.openInputStream(uri)?.use { it.bufferedReader().readText() }
             ?: throw IllegalStateException("Cannot open the file")
+
+    fun parseText(text: String): Parsed {
         val at = runCatching { JSONObject(text).optLong("exportedAt", 0) }.getOrDefault(0)
         return Parsed(fromJson(text), at, text)
     }
+
+    fun readFull(context: Context, uri: Uri): Parsed = parseText(readText(context, uri))
 
     // ---- Holidays, leave, templates and settings in the backup ----
 

@@ -47,6 +47,8 @@ class MainActivity : BaseActivity() {
     private var filter = TaskFilter.ALL
     /** Filter by colour label (null = all). */
     private var labelFilter: String? = null
+    /** Show only tasks due in this date range (picked with the 📅 pill). */
+    private var dateRange: Pair<java.time.LocalDate, java.time.LocalDate>? = null
     private var knownLabels: List<String> = emptyList()
     /** Upcoming: single day chosen in the week strip (null = all). */
     private var onlyDay: java.time.LocalDate? = null
@@ -71,8 +73,8 @@ class MainActivity : BaseActivity() {
             when {
                 selecting -> stopSelect()
                 searchOpen -> toggleSearch()
-                filter != TaskFilter.ALL || onlyDay != null || labelFilter != null -> {
-                    filter = TaskFilter.ALL; onlyDay = null; labelFilter = null
+                filter != TaskFilter.ALL || onlyDay != null || labelFilter != null || dateRange != null || dateRange != null -> {
+                    filter = TaskFilter.ALL; onlyDay = null; labelFilter = null; dateRange = null
                     buildFilterChips(); refresh()
                 }
                 onSettings || tab != Tab.TODAY -> bottomNav.select(R.id.tab_today)
@@ -115,8 +117,9 @@ class MainActivity : BaseActivity() {
         search.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-            override fun afterTextChanged(s: android.text.Editable?) { query = s?.toString().orEmpty(); refresh() }
+            override fun afterTextChanged(s: android.text.Editable?) { query = s?.toString().orEmpty(); refresh(); updateRecent() }
         })
+        search.setOnEditorActionListener { _, _, _ -> saveRecent(search.text.toString()); true }
         bottomNav = findViewById(R.id.bottom_nav)
         bottomNav.setItems(listOf(
             PillTabBar.Item(R.id.tab_today, R.drawable.ic_calendar, getString(R.string.ui_today)),
@@ -150,6 +153,7 @@ class MainActivity : BaseActivity() {
         findViewById<View>(R.id.fab_add).setOnClickListener {
             startActivity(Intent(this, EditTaskActivity::class.java))
         }
+        findViewById<View>(R.id.fab_add).setOnLongClickListener { quickAdd(); true }
         bottomNav.onSelect = { id ->
             when (id) {
                 R.id.tab_today -> showTab(Tab.TODAY)
@@ -420,13 +424,13 @@ class MainActivity : BaseActivity() {
     /** Reloads the list. The database is read in the background so scrolling and taps never stutter. */
     private fun refresh() {
         val gen = ++refreshGen
-        val t = tab; val q = query; val problems = problemCount; val f = filter; val day = onlyDay; val lbl = labelFilter
+        val t = tab; val q = query; val problems = problemCount; val f = filter; val day = onlyDay; val lbl = labelFilter; val rng = dateRange
         io.execute {
             val db = TaskDb.get(this)
             val tasks = db.all()
             // Completed dates of repeating tasks (last 60 days, since the last "Clear completed").
             val history = db.recentHistory(maxOf(AlarmPrefs.doneClearedAt(this), System.currentTimeMillis() - 60L * 24 * 3600_000))
-            val rows = TaskAdapter.buildRows(tasks, t, problems, q, history, f, day, lbl)
+            val rows = TaskAdapter.buildRows(tasks, t, problems, q, history, f, day, lbl, rng)
             val labelNames = Labels.all(this, tasks).filter { n -> tasks.any { it.labels.any { l -> l.equals(n, true) } } }
             // Days with tasks for the week strip (tomorrow .. +7 days)
             val zone = java.time.ZoneId.systemDefault()
@@ -522,6 +526,32 @@ class MainActivity : BaseActivity() {
                 }
             }, android.widget.LinearLayout.LayoutParams(-2, -2).apply { marginEnd = (6 * d).toInt() })
         }
+        // 📅 date range
+        val range = dateRange
+        box.addView(android.widget.TextView(this).apply {
+            val f = java.time.format.DateTimeFormatter.ofPattern("d MMM")
+            text = if (range == null) "📅 " + getString(R.string.rng_dates) else "📅 ${f.format(range.first)} – ${f.format(range.second)}  ✕"
+            textSize = 13f
+            setPadding((14 * d).toInt(), (9 * d).toInt(), (14 * d).toInt(), (9 * d).toInt())
+            setTextColor(if (range != null) android.graphics.Color.WHITE else ContextCompat.getColor(context, R.color.ios_label))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = 16 * d
+                setColor(if (range != null) accent else ContextCompat.getColor(context, R.color.ios_cell))
+            }
+            setOnClickListener {
+                if (dateRange != null) { dateRange = null; buildFilterChips(); updateBackState(); refresh(); return@setOnClickListener }
+                val picker = com.google.android.material.datepicker.MaterialDatePicker.Builder.dateRangePicker()
+                    .setTitleText(getString(R.string.rng_dates)).build()
+                picker.addOnPositiveButtonClickListener { sel ->
+                    val a = java.time.Instant.ofEpochMilli(sel.first).atZone(java.time.ZoneOffset.UTC).toLocalDate()
+                    val b = java.time.Instant.ofEpochMilli(sel.second).atZone(java.time.ZoneOffset.UTC).toLocalDate()
+                    dateRange = a to b
+                    buildFilterChips(); updateBackState(); refresh()
+                }
+                picker.show(supportFragmentManager, "date_range")
+            }
+        }, android.widget.LinearLayout.LayoutParams(-2, -2).apply { marginEnd = (6 * d).toInt() })
+
         // One pill per colour label in use
         knownLabels.forEach { name ->
             val on = labelFilter.equals(name, true)
@@ -707,6 +737,8 @@ class MainActivity : BaseActivity() {
                 }
             } else actions += getString(R.string.pause_menu) to { choosePause(task) }
         }
+        if (!task.done) actions += getString(R.string.chg_menu) to { changeTime(task) }
+        actions += getString(R.string.share_menu) to { shareTask(task) }
         actions += getString(R.string.sel_select) to { startSelect(task) }
         // Notes: copy, and open phone numbers / emails / links found in them.
         if (task.notes.isNotBlank()) {
@@ -770,6 +802,145 @@ class MainActivity : BaseActivity() {
                 }) { refresh() }
             }
             .show()
+    }
+
+    // ---- Recent searches ----
+
+    private fun recents(): List<String> =
+        (getSharedPreferences("main", MODE_PRIVATE).getString("recent_searches", "") ?: "").split("\n").filter { it.isNotBlank() }
+
+    private fun saveRecent(q: String) {
+        val t = q.trim()
+        if (t.length < 2) return
+        val list = (listOf(t) + recents().filter { !it.equals(t, true) }).take(6)
+        getSharedPreferences("main", MODE_PRIVATE).edit().putString("recent_searches", list.joinToString("\n")).apply()
+        updateRecent()
+    }
+
+    /** Pills with the last searches while the search box is open and empty. */
+    private fun updateRecent() {
+        val bar = findViewById<View>(R.id.recent_bar)
+        val list = recents()
+        if (!searchOpen || query.isNotEmpty() || list.isEmpty()) { bar.visibility = View.GONE; return }
+        bar.visibility = View.VISIBLE
+        val box = findViewById<android.widget.LinearLayout>(R.id.recent_chips)
+        box.removeAllViews()
+        val d = resources.displayMetrics.density
+        list.forEach { word ->
+            box.addView(android.widget.TextView(this).apply {
+                text = "🕘 $word"
+                textSize = 13f
+                setTextColor(ContextCompat.getColor(context, R.color.ios_label))
+                setPadding((14 * d).toInt(), (9 * d).toInt(), (14 * d).toInt(), (9 * d).toInt())
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = 16 * d; setColor(ContextCompat.getColor(context, R.color.ios_cell))
+                }
+                setOnClickListener { search.setText(word); search.setSelection(word.length) }
+            }, android.widget.LinearLayout.LayoutParams(-2, -2).apply { marginEnd = (6 * d).toInt() })
+        }
+    }
+
+    // ---- Quick add, change time, share ----
+
+    /** "GST 20th 11am monthly": type a sentence; date, time, repeat and priority are found automatically. */
+    private fun quickAdd() {
+        val pad = (20 * resources.displayMetrics.density).toInt()
+        val input = android.widget.EditText(this).apply {
+            hint = getString(R.string.qa_hint)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            setTextColor(ContextCompat.getColor(context, R.color.ios_label))
+        }
+        val preview = android.widget.TextView(this).apply {
+            setTextColor(ContextCompat.getColor(context, R.color.ios_secondary)); textSize = 13f
+            setPadding(0, pad / 3, 0, 0)
+            text = getString(R.string.qa_examples)
+        }
+        val box = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(pad, pad / 2, pad, 0)
+            addView(input); addView(preview)
+        }
+        input.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) {
+                val t = s?.toString().orEmpty()
+                preview.text = if (t.isBlank()) getString(R.string.qa_examples) else describe(QuickAdd.parse(t))
+            }
+        })
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.qa_title))
+            .setView(box)
+            .setPositiveButton(getString(R.string.wiz_next)) { _, _ ->
+                val t = input.text.toString().trim()
+                if (t.isEmpty()) return@setPositiveButton
+                val d = QuickAdd.parse(t)
+                val i = Intent(this, EditTaskActivity::class.java).putExtra("qa_title", d.title)
+                d.whenAt?.let { i.putExtra("qa_when", it.toString()) }
+                if (d.repeat != Repeat.NONE) i.putExtra("qa_repeat", d.repeat.name).putExtra("qa_param", d.param)
+                if (d.priority != Priority.NONE) i.putExtra("qa_priority", d.priority.name)
+                startActivity(i)
+            }
+            .setNegativeButton(getString(R.string.ui_cancel), null)
+            .show()
+        input.requestFocus()
+    }
+
+    /** "GST filing · Sun, 20 Dec, 11:00 AM · Monthly · High" */
+    private fun describe(d: QuickAdd.Draft): String = buildList {
+        add(d.title)
+        d.whenAt?.let { add(java.time.format.DateTimeFormatter.ofPattern("EEE, d MMM, h:mm a").format(it)) }
+        if (d.repeat != Repeat.NONE) add(repeatText(d.repeat, d.param))
+        if (d.priority != Priority.NONE) add(d.priority.label)
+    }.joinToString("  ·  ")
+
+    /** Long-press → Change time: move this task to another date and time without opening the form. */
+    private fun changeTime(task: Task) {
+        val zone = java.time.ZoneId.systemDefault()
+        val cur = java.time.Instant.ofEpochMilli(task.dueAt).atZone(zone).toLocalDateTime()
+        val dp = com.google.android.material.datepicker.MaterialDatePicker.Builder.datePicker()
+            .setTitleText(getString(R.string.chg_menu))
+            .setSelection(cur.toLocalDate().atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli())
+            .build()
+        dp.addOnPositiveButtonClickListener { utc ->
+            val date = java.time.Instant.ofEpochMilli(utc).atZone(java.time.ZoneOffset.UTC).toLocalDate()
+            val tp = com.google.android.material.timepicker.MaterialTimePicker.Builder()
+                .setTimeFormat(
+                    if (android.text.format.DateFormat.is24HourFormat(this)) com.google.android.material.timepicker.TimeFormat.CLOCK_24H
+                    else com.google.android.material.timepicker.TimeFormat.CLOCK_12H
+                )
+                .setHour(cur.hour).setMinute(cur.minute)
+                .setTitleText(getString(R.string.resched_pick_time))
+                .build()
+            tp.addOnPositiveButtonClickListener {
+                val at = date.atTime(tp.hour, tp.minute).atZone(zone).toInstant().toEpochMilli()
+                if (at <= System.currentTimeMillis()) { toast(getString(R.string.resched_past)); return@addOnPositiveButtonClickListener }
+                bg({
+                    TaskDb.get(this).get(task.id)?.let { t ->
+                        AlarmScheduler.schedule(this, TaskDb.get(this).save(t.copy(
+                            dueAt = at, snoozeUntil = 0, rangFor = 0, advanceShownFor = 0, autoRepeat = false, snoozeCount = 0)))
+                    }
+                }) { refresh(); toast(getString(R.string.chg_done, TaskAdapter.friendlyTime(at))) }
+            }
+            tp.show(supportFragmentManager, "chg_time")
+        }
+        dp.show(supportFragmentManager, "chg_date")
+    }
+
+    /** Share a task by WhatsApp / email: a summary plus a line My To do on the other phone turns into a task. */
+    private fun shareTask(task: Task) {
+        val text = buildString {
+            appendLine("📌 ${task.title}")
+            appendLine(getString(R.string.alarm_due, TaskAdapter.friendlyTime(task.dueAt)))
+            if (task.repeat != Repeat.NONE) appendLine("↻ ${task.repeatText}")
+            if (task.notes.isNotBlank()) appendLine(task.notes)
+            task.checklist.forEach { appendLine("☐ ${it.text}") }
+            appendLine()
+            appendLine(getString(R.string.share_open_line))
+            appendLine(TaskShare.encode(task))
+        }
+        startActivity(Intent.createChooser(
+            Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), getString(R.string.share_menu)))
     }
 
     /** Phone numbers, emails and links in the notes → "Call 98450…", "Open hdfcbank.com". */
@@ -905,6 +1076,7 @@ class MainActivity : BaseActivity() {
     override fun onPrepareOptionsMenu(menu: Menu): Boolean {
         menu.findItem(R.id.menu_add)?.isVisible = !onSettings && !selecting // "+" and search on task tabs only
         menu.findItem(R.id.menu_search)?.isVisible = !onSettings && !selecting
+        menu.findItem(R.id.menu_quick)?.isVisible = !onSettings && !selecting
         listOf(SEL_DONE, SEL_DELETE, SEL_SNOOZE, SEL_ALL, SEL_CANCEL).forEach { menu.findItem(it)?.isVisible = selecting }
         return super.onPrepareOptionsMenu(menu)
     }
@@ -930,6 +1102,7 @@ class MainActivity : BaseActivity() {
             SEL_CANCEL -> { stopSelect(); return true }
         }
         if (item.itemId == R.id.menu_search) { toggleSearch(); return true }
+        if (item.itemId == R.id.menu_quick) { quickAdd(); return true }
         if (item.itemId == R.id.menu_add) {
             startActivity(Intent(this, EditTaskActivity::class.java)); return true
         }
@@ -956,6 +1129,7 @@ class MainActivity : BaseActivity() {
     private fun toggleSearch() {
         searchOpen = !searchOpen
         updateBackState()
+        updateRecent()
         search.visibility = if (searchOpen) View.VISIBLE else View.GONE
         val imm = getSystemService(android.view.inputmethod.InputMethodManager::class.java)
         if (searchOpen) {

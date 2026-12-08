@@ -37,7 +37,8 @@ class BackupActivity : BaseActivity() {
     /** "Save a copy…": writes an extra backup file without changing the automatic one. */
     private val copyFile = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) io.execute {
-            val r = runCatching { Backup.writeTo(this, uri) }
+            val r = runCatching { Backup.writeTo(this, uri, pendingPassword) }
+            pendingPassword = null
             runOnUiThread {
                 Toast.makeText(this, if (r.isSuccess) getString(R.string.backup_copy_saved) else getString(R.string.backup_failed, r.exceptionOrNull()?.message), Toast.LENGTH_SHORT).show()
             }
@@ -45,6 +46,27 @@ class BackupActivity : BaseActivity() {
     }
 
     private lateinit var list: IosList
+    /** Password chosen for the file being saved (null = no password). */
+    private var pendingPassword: String? = null
+
+    /** "Protect with a password?" Calls [then] with the password, or null for none. Cancel does nothing. */
+    private fun askPassword(then: (String?) -> Unit) {
+        val pad = (20 * resources.displayMetrics.density).toInt()
+        val input = android.widget.EditText(this).apply {
+            hint = getString(R.string.pw_hint)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.ios_label))
+        }
+        val box = android.widget.FrameLayout(this).apply { setPadding(pad, pad / 2, pad, 0); addView(input) }
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.pw_title))
+            .setMessage(getString(R.string.pw_msg))
+            .setView(box)
+            .setPositiveButton(getString(R.string.pw_protect)) { _, _ -> then(input.text.toString().takeIf { it.isNotBlank() }) }
+            .setNeutralButton(getString(R.string.pw_none)) { _, _ -> then(null) }
+            .setNegativeButton(getString(R.string.ui_cancel), null)
+            .show()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -114,8 +136,10 @@ class BackupActivity : BaseActivity() {
         backup.row(getString(R.string.ui_back_up_now), getString(R.string.backup_tasks_count, count), titleColor = accent) {
             if (tree != null && error == null) backupNow(tree) else pickFolder.launch(tree)
         }
-        backup.row(getString(R.string.backup_save_copy), titleColor = accent) { copyFile.launch(Backup.fileNameNow()) }
-        backup.row(getString(R.string.backup_share), titleColor = accent) { share() }
+        backup.row(getString(R.string.backup_save_copy), titleColor = accent) {
+            askPassword { pw -> pendingPassword = pw; copyFile.launch(Backup.fileNameNow()) }
+        }
+        backup.row(getString(R.string.backup_share), titleColor = accent) { askPassword { pw -> share(pw) } }
 
         // Import from Excel / Sheets
         list.label(getString(R.string.csv_section))
@@ -197,12 +221,13 @@ class BackupActivity : BaseActivity() {
     }
 
     /** "Share backup…": send the backup file with WhatsApp, Gmail, Drive… */
-    private fun share() {
+    private fun share(password: String? = null) {
         io.execute {
             val r = runCatching {
                 val dir = java.io.File(cacheDir, "reports").apply { mkdirs() }
                 val file = java.io.File(dir, Backup.fileNameNow())
-                file.writeText(Backup.toFullJson(this))
+                val plain = Backup.toFullJson(this)
+                file.writeText(if (password.isNullOrBlank()) plain else BackupCrypto.encrypt(plain, password))
                 androidx.core.content.FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
             }
             runOnUiThread {
@@ -280,19 +305,63 @@ class BackupActivity : BaseActivity() {
 
     private fun restoreFrom(uri: Uri) {
         io.execute {
-            val result = runCatching { Backup.readFull(this, uri) }
+            val result = runCatching { Backup.readText(this, uri) }
             runOnUiThread {
-                result.onSuccess { p -> confirmRestore(p.tasks, p.at, p.text) }
+                result.onFailure { Toast.makeText(this, it.message ?: getString(R.string.msg_could_not_read_the_file), Toast.LENGTH_LONG).show() }
+                result.onSuccess { text ->
+                    if (BackupCrypto.isEncrypted(text)) askRestorePassword(text) else openParsed(text)
+                }
+            }
+        }
+    }
+
+    private fun openParsed(text: String) {
+        io.execute {
+            val r = runCatching { Backup.parseText(text) }
+            runOnUiThread {
+                r.onSuccess { p -> confirmRestore(p.tasks, p.at, p.text) }
                     .onFailure { Toast.makeText(this, it.message ?: getString(R.string.msg_could_not_read_the_file), Toast.LENGTH_LONG).show() }
             }
         }
+    }
+
+    /** The file is password protected: ask for the password and decrypt it. */
+    private fun askRestorePassword(text: String) {
+        val pad = (20 * resources.displayMetrics.density).toInt()
+        val input = android.widget.EditText(this).apply {
+            hint = getString(R.string.pw_hint)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.ios_label))
+        }
+        val box = android.widget.FrameLayout(this).apply { setPadding(pad, pad / 2, pad, 0); addView(input) }
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.pw_restore_title))
+            .setView(box)
+            .setPositiveButton(getString(R.string.ui_restore)) { _, _ ->
+                val pw = input.text.toString()
+                io.execute {
+                    val plain = BackupCrypto.decrypt(text, pw)
+                    runOnUiThread {
+                        if (plain == null) {
+                            Toast.makeText(this, getString(R.string.pw_wrong), Toast.LENGTH_LONG).show()
+                            askRestorePassword(text)
+                        } else openParsed(plain)
+                    }
+                }
+            }
+            .setNegativeButton(getString(R.string.ui_cancel), null)
+            .show()
     }
 
     private fun confirmRestore(tasks: List<Task>, backupAt: Long = 0, text: String = "") {
         if (tasks.isEmpty()) {
             Toast.makeText(this, getString(R.string.msg_this_backup_has_no_tasks), Toast.LENGTH_LONG).show(); return
         }
-        val current = TaskDb.get(this).all().size
+        val have = TaskDb.get(this).all()
+        val haveKeys = have.map { it.title.trim().lowercase() to it.startAt }.toSet()
+        val fresh = tasks.count { (it.title.trim().lowercase() to it.startAt) !in haveKeys }
+        val preview = getString(R.string.restore_preview, tasks.size, fresh, tasks.size - fresh) + "\n\n"
+        val current = have.size
         // "Backup from 28 Nov 2026, 11:28 pm" so an old file is not restored by mistake.
         val from = if (backupAt > 0) getString(
             R.string.backup_made_at,
@@ -302,11 +371,11 @@ class BackupActivity : BaseActivity() {
             .setTitle(getString(R.string.restore_title, tasks.size))
             .setNegativeButton(getString(R.string.ui_cancel), null)
         if (current == 0) {
-            dialog.setMessage(from + getString(R.string.msg_all_alarms_will_be_set_again))
+            dialog.setMessage(from + preview + getString(R.string.msg_all_alarms_will_be_set_again))
                 .setPositiveButton(getString(R.string.ui_restore)) { _, _ -> doRestore(tasks, replace = true, text) }
         } else {
             dialog.setMessage(
-                from + getString(R.string.restore_have, current)
+                from + preview + getString(R.string.restore_have, current)
             )
                 .setPositiveButton(getString(R.string.ui_add)) { _, _ -> doRestore(tasks, replace = false, text) }
                 .setNeutralButton(getString(R.string.msg_replace)) { _, _ -> doRestore(tasks, replace = true, text) }

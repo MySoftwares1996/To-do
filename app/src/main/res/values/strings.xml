@@ -633,4 +633,25 @@
     <string name="dbbad_msg">The daily check found a problem in the task database. Use Settings → Backup &amp; restore → Restore from file if tasks are missing.</string>
     <string name="dbbad_restore">Restore %1$s</string>
     <string name="dbbad_done">Restored from the latest backup</string>
+    <!-- Password protected backup, restore preview -->
+    <string name="pw_title">Protect with a password?</string>
+    <string name="pw_msg">The file cannot be opened without it. Keep the password safe: it cannot be recovered.</string>
+    <string name="pw_hint">Password</string>
+    <string name="pw_protect">Protect</string>
+    <string name="pw_none">No password</string>
+    <string name="pw_restore_title">This backup has a password</string>
+    <string name="pw_wrong">Wrong password</string>
+    <string name="restore_preview">This file has %1$d task(s): %2$d new, %3$d already in the app.</string>
+    <!-- Quick add, change time, share, search -->
+    <string name="qa_title">Quick add</string>
+    <string name="qa_hint">e.g. GST filing 20th 11am monthly</string>
+    <string name="qa_examples">Date, time, repeat and priority are found in your sentence: “call bank tomorrow 5pm !!!”, “pay rent every 15 days”.</string>
+    <string name="chg_menu">Change time…</string>
+    <string name="chg_done">Moved to %1$s</string>
+    <string name="share_menu">Share…</string>
+    <string name="share_open_line">Open in My To do (copy the whole message):</string>
+    <string name="rng_dates">Dates</string>
+    <string name="chart_title">On time, last 6 months</string>
+    <string name="chart_late_title">Most often late (last 3 months)</string>
+    <string name="chart_times">%1$d times</string>
 </resources>

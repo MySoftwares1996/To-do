@@ -66,8 +66,22 @@ class TaskWidget : AppWidgetProvider() {
             views.setViewVisibility(R.id.widget_list, if (pending.isEmpty()) View.GONE else View.VISIBLE)
 
             val colorCards = Appearance.listStyle(context) == Appearance.ListStyle.COLOR
-            for (t in pending.take(maxRows)) {
-                if (colorCards) { views.addView(R.id.widget_list, colorRow(context, t, now)); continue }
+            var budget = maxRows // a task and each of its shown steps count as one row
+            for (t in pending) {
+                if (budget <= 0) break
+                budget--
+                // up to 2 unticked checklist steps under the task: tap one to tick it
+                fun steps() {
+                    t.checklist.withIndex().filter { !it.value.done }.take(2).forEach { (i, step) ->
+                        if (budget <= 0) return
+                        budget--
+                        val sv = RemoteViews(context.packageName, R.layout.widget_step)
+                        sv.setTextViewText(R.id.step_text, step.text + if (step.minutes >= 0) "  ·  " + step.timeText() else "")
+                        sv.setOnClickPendingIntent(R.id.step_root, ActionReceiver.tickIntent(context, t.id, i, t.dueAt))
+                        views.addView(R.id.widget_list, sv)
+                    }
+                }
+                if (colorCards) { views.addView(R.id.widget_list, colorRow(context, t, now)); steps(); continue }
                 val row = RemoteViews(context.packageName, R.layout.widget_row)
                 row.setTextViewText(R.id.row_title, if (t.priority.marks.isEmpty()) t.title else "${t.priority.marks} ${t.title}")
                 row.setTextViewText(R.id.row_time, (if (t.dueAt < now) context.getString(R.string.w_overdue_prefix) else "") + TaskAdapter.friendlyTime(t.dueAt))
@@ -87,6 +101,7 @@ class TaskWidget : AppWidgetProvider() {
                 )
                 row.setOnClickPendingIntent(R.id.row_done, ActionReceiver.intent(context, t.id, ActionReceiver.ACTION_DONE, t.dueAt))
                 views.addView(R.id.widget_list, row)
+                steps()
             }
             return views
         }

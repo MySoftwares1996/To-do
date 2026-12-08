@@ -16,6 +16,7 @@ class ActionReceiver : BroadcastReceiver() {
                 context, id, intent.getLongExtra(EXTRA_DUE, 0).takeIf { it > 0 }, offerUndo = true
             )
             ACTION_UNDO -> TaskActions.undoLastDone(context, id)
+            ACTION_TICK -> TaskActions.tickStep(context, id, intent.getIntExtra(EXTRA_STEP, -1), intent.getLongExtra(EXTRA_DUE, 0))
             // "Done + note": the text typed in the notification becomes the completion note.
             ACTION_DONE_NOTE -> {
                 val note = androidx.core.app.RemoteInput.getResultsFromIntent(intent)?.getCharSequence(KEY_NOTE)?.toString().orEmpty()
@@ -34,6 +35,21 @@ class ActionReceiver : BroadcastReceiver() {
         const val ACTION_SNOOZE_TOMORROW = "com.mysoftwares.todo.SNOOZE_TOMORROW"
         const val ACTION_UNDO = "com.mysoftwares.todo.UNDO_DONE"
         const val ACTION_DONE_NOTE = "com.mysoftwares.todo.DONE_NOTE"
+        const val ACTION_TICK = "com.mysoftwares.todo.TICK_STEP"
+        const val EXTRA_STEP = "step"
+
+        /** Widget: tick one checklist step. */
+        fun tickIntent(context: Context, id: Long, step: Int, due: Long): PendingIntent =
+            PendingIntent.getBroadcast(
+                context, (id * 100 + step).toInt() + 5_000_000,
+                Intent(context, ActionReceiver::class.java)
+                    .setAction(ACTION_TICK)
+                    .setData(Uri.parse("todo://tick/$id/$step"))
+                    .putExtra(AlarmScheduler.EXTRA_TASK_ID, id)
+                    .putExtra(EXTRA_STEP, step)
+                    .putExtra(EXTRA_DUE, due),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
         const val KEY_NOTE = "note"
 
         /** "✎ Done + note": a notification button with a text field for the completion note. */

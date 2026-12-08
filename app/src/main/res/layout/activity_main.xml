@@ -81,6 +81,24 @@
             android:textSize="16sp"
             android:visibility="gone" />
 
+        <!-- Recent searches (shown while the search box is empty) -->
+        <HorizontalScrollView
+            android:id="@+id/recent_bar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:overScrollMode="never"
+            android:paddingHorizontal="14dp"
+            android:paddingBottom="4dp"
+            android:scrollbars="none"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:id="@+id/recent_chips"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal" />
+        </HorizontalScrollView>
+
         <!-- Week strip (Upcoming): next 7 days, dot = tasks that day; tap a day to show only that day -->
         <LinearLayout
             android:id="@+id/week_strip"
