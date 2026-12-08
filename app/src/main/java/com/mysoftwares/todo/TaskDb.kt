@@ -182,6 +182,11 @@ class TaskDb private constructor(private val appContext: Context) :
             buildList { while (c.moveToNext()) add(c.toTask()) }
         }.also { cache = it }
 
+    /** SQLite's quick integrity check ("ok" when the database file is healthy). */
+    @Synchronized
+    fun integrityOk(): Boolean =
+        readableDatabase.rawQuery("PRAGMA quick_check", null).use { it.moveToFirst() && it.getString(0).equals("ok", true) }
+
     /** Deletes completion history older than 2 years (the report shows the last 12 months). */
     @Synchronized
     fun pruneHistory() {

@@ -601,4 +601,36 @@
     <string name="snz_next_day">Next working day</string>
     <string name="snz_pick_day">Pick a day…</string>
     <string name="snz_keep">Keep ringing</string>
+    <!-- Sound, quiet hours -->
+    <string name="snd_high">Sound for High priority</string>
+    <string name="snd_same">Same as normal</string>
+    <string name="snd_rise">Rising volume</string>
+    <string name="snd_rise_hint">Starts quietly and gets louder over 30 seconds</string>
+    <string name="quiet_section">Quiet hours</string>
+    <string name="quiet_switch">Quiet hours</string>
+    <string name="quiet_hint">Only Important tasks ring; others wait as a silent notification</string>
+    <string name="quiet_from">From</string>
+    <string name="quiet_to">Until</string>
+    <!-- Alarm log -->
+    <string name="diag_title">Alarm log</string>
+    <string name="diag_alarms">Last alarms</string>
+    <string name="diag_alarm">Alarm</string>
+    <string name="diag_late">%1$d min late</string>
+    <string name="diag_on_time">On time</string>
+    <string name="diag_phone">Phone</string>
+    <string name="diag_device">Phone</string>
+    <string name="diag_android">Android</string>
+    <string name="diag_app">App version</string>
+    <string name="diag_exact">Exact alarms allowed</string>
+    <string name="diag_errors">Saved errors</string>
+    <string name="diag_clear">Clear</string>
+    <string name="diag_share">Share log</string>
+    <string name="diag_footer">Share this log with the developer if an alarm rang late. It contains task titles but nothing else from your phone.</string>
+    <string name="test_nudge">Alarms not tested for a month. Test now?</string>
+    <string name="test_nudge_action">Test</string>
+    <string name="dbbad_title">Task data may be damaged</string>
+    <string name="dbbad_msg_backup">The daily check found a problem in the task database. You can restore your latest backup.</string>
+    <string name="dbbad_msg">The daily check found a problem in the task database. Use Settings → Backup &amp; restore → Restore from file if tasks are missing.</string>
+    <string name="dbbad_restore">Restore %1$s</string>
+    <string name="dbbad_done">Restored from the latest backup</string>
 </resources>

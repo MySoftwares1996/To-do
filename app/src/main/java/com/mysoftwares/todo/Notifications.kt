@@ -162,10 +162,10 @@ object Notifications {
     /** Due-time reminder for tasks set to "Notification" (no ringing screen). */
     @Volatile private var lastDueSound = 0L
 
-    fun showDue(context: Context, task: Task) {
+    fun showDue(context: Context, task: Task, silent: Boolean = false) {
         // Several notification reminders at the same time: only the first one makes a sound.
         val nowMs = System.currentTimeMillis()
-        val quiet = nowMs - lastDueSound < 20_000
+        val quiet = silent || nowMs - lastDueSound < 20_000
         if (!quiet) lastDueSound = nowMs
         val open = PendingIntent.getActivity(
             context, task.id.toInt(),

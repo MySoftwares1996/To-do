@@ -228,6 +228,10 @@ class MainActivity : BaseActivity() {
             getString(R.string.set_alarm_check), if (problems == 0) getString(R.string.set_all_set) else getString(R.string.set_to_fix, problems),
             dot = ContextCompat.getColor(this, if (problems == 0) R.color.ios_green else R.color.ios_red),
         ) { startActivity(Intent(this, SetupActivity::class.java)) }
+        list.spacer()
+        list.group().row(getString(R.string.diag_title), "›", dot = ContextCompat.getColor(this, R.color.ios_gray)) {
+            startActivity(Intent(this, DiagnosticsActivity::class.java))
+        }
 
         list.label(getString(R.string.set_sec_alarms))
         val alarms = list.group()
@@ -282,6 +286,7 @@ class MainActivity : BaseActivity() {
             Task(title = getString(R.string.msg_test_alarm), notes = getString(R.string.main_test_notes), startAt = at, dueAt = at)
         )
         AlarmScheduler.schedule(this, t)
+        AlarmPrefs.markTested(this)
         toast(getString(R.string.msg_test_alarm_in_1_minute_lock_the_phone_))
     }
 
@@ -337,10 +342,50 @@ class MainActivity : BaseActivity() {
         return true
     }
 
+    /** A damaged database, and the monthly "test your alarms" reminder. */
+    private fun gentleChecks() {
+        val main = getSharedPreferences("main", MODE_PRIVATE)
+        if (main.getBoolean("db_bad", false)) { askRestoreFromBackup(); return }
+        val now = System.currentTimeMillis()
+        if (AlarmPrefs.lastTestAt(this) == 0L) { AlarmPrefs.markTested(this); return } // counts from the first start
+        val month = 30L * 24 * 3600_000
+        if (now - AlarmPrefs.lastTestAt(this) > month && now - AlarmPrefs.nudgeAt(this) > 7L * 24 * 3600_000 && !onSettings) {
+            AlarmPrefs.markNudged(this)
+            Snackbar.make(findViewById(R.id.root), getString(R.string.test_nudge), Snackbar.LENGTH_INDEFINITE)
+                .setAnchorView(R.id.bottom_nav)
+                .setAction(getString(R.string.test_nudge_action)) { testAlarm() }
+                .show()
+        }
+    }
+
+    /** The daily check found a damaged database: offer the newest backup from the backup folder. */
+    private fun askRestoreFromBackup() {
+        val main = getSharedPreferences("main", MODE_PRIVATE)
+        val tree = Backup.autoTree(this)
+        val latest = tree?.let { runCatching { Backup.listBackups(this, it).firstOrNull() }.getOrNull() }
+        val b = AlertDialog.Builder(this)
+            .setTitle(getString(R.string.dbbad_title))
+            .setMessage(getString(if (latest != null) R.string.dbbad_msg_backup else R.string.dbbad_msg))
+            .setNegativeButton(getString(R.string.msg_later)) { _, _ -> main.edit().putBoolean("db_bad", false).putLong("dbcheck_at", System.currentTimeMillis()).apply() }
+        if (latest != null && tree != null) b.setPositiveButton(getString(R.string.dbbad_restore, latest.second)) { _, _ ->
+            bg({
+                val uri = android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, latest.first)
+                val parsed = Backup.readFull(this, uri)
+                Backup.restore(this, parsed.tasks, replace = true)
+                Backup.restoreExtras(this, parsed.text, true)
+            }) {
+                main.edit().putBoolean("db_bad", false).apply()
+                refresh(); toast(getString(R.string.dbbad_done))
+            }
+        }
+        b.show()
+    }
+
     override fun onResume() {
         super.onResume()
         if (maybeStartSetupWizard()) return
         showLockIfNeeded()
+        window.decorView.postDelayed({ if (!isFinishing && !isDestroyed) gentleChecks() }, 1500)
         // Self-healing: every time the app is opened, all alarms are re-armed (in the background).
         io.execute {
             AlarmScheduler.rescheduleAll(this)

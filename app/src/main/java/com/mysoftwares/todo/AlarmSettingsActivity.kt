@@ -10,6 +10,15 @@ import androidx.appcompat.app.AlertDialog
 class AlarmSettingsActivity : BaseActivity() {
     private lateinit var list: IosList
 
+    private val soundPickerHigh = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        if (r.resultCode == RESULT_OK) {
+            @Suppress("DEPRECATION")
+            val uri = r.data?.getParcelableExtra<android.net.Uri>(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+            AlarmPrefs.setSoundHigh(this, uri)
+            render()
+        }
+    }
+
     private val soundPicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         if (r.resultCode == RESULT_OK) {
             @Suppress("DEPRECATION")
@@ -38,8 +47,12 @@ class AlarmSettingsActivity : BaseActivity() {
         list.label(getString(R.string.set_sound))
         val sound = list.group()
         sound.row(getString(R.string.msg_alarm_sound), (if (AlarmPrefs.vibrateOnly(this)) getString(R.string.set_off) else soundName()) + " ›") { pickSound() }
+        sound.row(getString(R.string.snd_high), soundNameHigh() + " ›") { pickSoundHigh() }
         sound.switchRow(getString(R.string.msg_vibrate_only), null, AlarmPrefs.vibrateOnly(this)) { on ->
             AlarmPrefs.setVibrateOnly(this, on); render()
+        }
+        sound.switchRow(getString(R.string.snd_rise), getString(R.string.snd_rise_hint), AlarmPrefs.riseVolume(this)) { on ->
+            AlarmPrefs.setRiseVolume(this, on)
         }
         sound.row(getString(R.string.msg_ring_for), "${AlarmPrefs.ringMinutes(this)} min ›") {
             pickMinutes(getString(R.string.msg_ring_for), AlarmPrefs.RING_CHOICES, AlarmPrefs.ringMinutes(this)) {
@@ -52,6 +65,17 @@ class AlarmSettingsActivity : BaseActivity() {
         snooze.row(getString(R.string.set_snooze_buttons_long),
             "${AlarmPrefs.label(AlarmPrefs.snooze1(this))} · ${AlarmPrefs.label(AlarmPrefs.snooze2(this))} ›") { chooseSnooze() }
         snooze.row(getString(R.string.set_morning), timeText(AlarmPrefs.morningMinutes(this)) + " ›") { pickMorning() }
+
+        // Quiet hours
+        list.label(getString(R.string.quiet_section))
+        val quiet = list.group()
+        quiet.switchRow(getString(R.string.quiet_switch), getString(R.string.quiet_hint), AlarmPrefs.quietOn(this)) { on ->
+            AlarmPrefs.setQuietOn(this, on); render()
+        }
+        if (AlarmPrefs.quietOn(this)) {
+            quiet.row(getString(R.string.quiet_from), timeText(AlarmPrefs.quietFrom(this)) + " ›") { pickQuiet(true) }
+            quiet.row(getString(R.string.quiet_to), timeText(AlarmPrefs.quietTo(this)) + " ›") { pickQuiet(false) }
+        }
 
         list.label(getString(R.string.set_important_tasks))
         list.group().row(getString(R.string.set_remind_again_every), "${AlarmPrefs.nagMinutes(this)} min ›") {
@@ -98,6 +122,40 @@ class AlarmSettingsActivity : BaseActivity() {
                 .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
                 .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
                 .putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, AlarmPrefs.sound(this) ?: Notifications.alarmSound())
+        )
+    }
+
+    private fun pickQuiet(from: Boolean) {
+        val m = if (from) AlarmPrefs.quietFrom(this) else AlarmPrefs.quietTo(this)
+        val picker = com.google.android.material.timepicker.MaterialTimePicker.Builder()
+            .setTimeFormat(
+                if (android.text.format.DateFormat.is24HourFormat(this)) com.google.android.material.timepicker.TimeFormat.CLOCK_24H
+                else com.google.android.material.timepicker.TimeFormat.CLOCK_12H
+            )
+            .setHour(m / 60).setMinute(m % 60)
+            .setTitleText(getString(if (from) R.string.quiet_from else R.string.quiet_to))
+            .build()
+        picker.addOnPositiveButtonClickListener {
+            val v = picker.hour * 60 + picker.minute
+            if (from) AlarmPrefs.setQuiet(this, v, AlarmPrefs.quietTo(this)) else AlarmPrefs.setQuiet(this, AlarmPrefs.quietFrom(this), v)
+            render()
+        }
+        picker.show(supportFragmentManager, "quiet")
+    }
+
+    private fun soundNameHigh(): String {
+        val uri = AlarmPrefs.soundHigh(this) ?: return getString(R.string.snd_same)
+        return runCatching { RingtoneManager.getRingtone(this, uri)?.getTitle(this) }.getOrNull() ?: getString(R.string.set_custom)
+    }
+
+    private fun pickSoundHigh() {
+        soundPickerHigh.launch(
+            Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
+                .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
+                .putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, getString(R.string.snd_high))
+                .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, true) // "silent" = use the normal sound
+                .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+                .putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, AlarmPrefs.soundHigh(this))
         )
     }
 

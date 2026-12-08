@@ -40,7 +40,8 @@ class AlarmReceiver : BroadcastReceiver() {
                 // Stale (task edited) – just re-arm the next one.
                 val at = task.dueAdvance(now) ?: run { AlarmScheduler.schedule(context, task); return }
                 Notifications.showAdvance(context, task) // silent notification…
-                EarlyChime.play(context, task.id, goAsync())       // …plus the sound 5 times
+                if (AlarmPrefs.isQuietNow(context)) { /* quiet hours: no chime */ }
+                else EarlyChime.play(context, task.id, goAsync())       // …plus the sound 5 times
                 // Remember which early reminder was shown; the next one (if any) is armed.
                 AlarmScheduler.schedule(context, db.save(task.copy(advanceShownFor = at)))
             }
@@ -50,9 +51,11 @@ class AlarmReceiver : BroadcastReceiver() {
                     AlarmScheduler.schedule(context, task)
                     return
                 }
-                AlarmLog.record(context, task.alarmAt, now) // for Alarm health → Last 7 days
+                AlarmLog.record(context, task.alarmAt, now, task.title) // for Alarm health → Last 7 days
                 val rang = db.save(task.copy(rangFor = task.alarmAt))
-                if (task.remindType == RemindType.NOTIFICATION) notifyOnly(context, rang) else ring(context, task)
+                // Quiet hours: only Important tasks ring; the others wait as a silent notification.
+                if (AlarmPrefs.isQuietNow(context) && !task.important) Notifications.showDue(context, rang, silent = true)
+                else if (task.remindType == RemindType.NOTIFICATION) notifyOnly(context, rang) else ring(context, task)
             }
         }
     }

@@ -20,6 +20,32 @@ object AlarmPrefs {
     fun sound(c: Context): Uri? = prefs(c).getString("sound", null)?.let(Uri::parse)
     fun setSound(c: Context, uri: Uri?) = prefs(c).edit().putString("sound", uri?.toString()).apply()
 
+    /** Another sound for High-priority tasks (null = same as the normal sound). */
+    fun soundHigh(c: Context): Uri? = prefs(c).getString("sound_high", null)?.let(Uri::parse)
+    fun setSoundHigh(c: Context, uri: Uri?) = prefs(c).edit().putString("sound_high", uri?.toString()).apply()
+
+    /** Start quietly and get louder over 30 seconds. */
+    fun riseVolume(c: Context) = prefs(c).getBoolean("rise_volume", false)
+    fun setRiseVolume(c: Context, on: Boolean) = prefs(c).edit().putBoolean("rise_volume", on).apply()
+
+    /** Quiet hours: only Important tasks ring, the rest wait as silent notifications. */
+    fun quietOn(c: Context) = prefs(c).getBoolean("quiet_on", false)
+    fun setQuietOn(c: Context, on: Boolean) = prefs(c).edit().putBoolean("quiet_on", on).apply()
+    fun quietFrom(c: Context) = prefs(c).getInt("quiet_from", 22 * 60)
+    fun quietTo(c: Context) = prefs(c).getInt("quiet_to", 7 * 60)
+    fun setQuiet(c: Context, from: Int, to: Int) = prefs(c).edit().putInt("quiet_from", from).putInt("quiet_to", to).apply()
+    fun isQuietNow(c: Context): Boolean {
+        if (!quietOn(c)) return false
+        val t = java.time.LocalTime.now()
+        return QuietHours.contains(quietFrom(c), quietTo(c), t.hour * 60 + t.minute)
+    }
+
+    /** Last time a test alarm was set (a monthly reminder to test is shown when it was long ago). */
+    fun lastTestAt(c: Context): Long = prefs(c).getLong("last_test", 0)
+    fun markTested(c: Context) = prefs(c).edit().putLong("last_test", System.currentTimeMillis()).apply()
+    fun nudgeAt(c: Context): Long = prefs(c).getLong("test_nudge", 0)
+    fun markNudged(c: Context) = prefs(c).edit().putLong("test_nudge", System.currentTimeMillis()).apply()
+
     fun vibrateOnly(c: Context) = prefs(c).getBoolean("vibrate_only", false)
     fun setVibrateOnly(c: Context, on: Boolean) = prefs(c).edit().putBoolean("vibrate_only", on).apply()
 
