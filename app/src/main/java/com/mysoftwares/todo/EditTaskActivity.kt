@@ -410,18 +410,10 @@ class EditTaskActivity : BaseActivity() {
             getString(if (remindType == RemindType.ALARM) R.string.edit_note_alarm else R.string.edit_note_notification) + " " +
                 getString(R.string.edit_note_important, AlarmPrefs.nagMinutes(this)) +
                 if (advances.isNotEmpty()) " " + getString(R.string.edit_note_early, EarlyChime.TIMES) else ""
-        // More options: closed by default, with a one-line summary of what is set inside.
-        findViewById<View>(R.id.more_box).visibility = if (moreOpen) View.VISIBLE else View.GONE
-        findViewById<TextView>(R.id.more_toggle).text =
-            getString(if (moreOpen) R.string.more_options_hide else R.string.more_options_show)
-        findViewById<TextView>(R.id.more_summary).apply {
-            visibility = if (moreOpen) View.GONE else View.VISIBLE
-            text = listOf(
-                getString(if (remindType == RemindType.ALARM) R.string.ui_alarm_2 else R.string.ui_notification_short),
-                getString(R.string.more_sum_early, if (advances.isEmpty()) getString(R.string.edit_none) else advances.size.toString()),
-                getString(R.string.more_sum_priority, if (priority == Priority.NONE) getString(R.string.edit_none) else priority.label),
-            ).plus(if (important.isChecked) listOf(getString(R.string.ui_important)) else emptyList()).joinToString(" · ")
-        }
+        // The whole form is always shown: no "More options" folding.
+        findViewById<View>(R.id.more_box).visibility = View.VISIBLE
+        findViewById<View>(R.id.more_toggle).visibility = View.GONE
+        findViewById<View>(R.id.more_summary).visibility = View.GONE
         val rep = Repeat.entries[repeatIndex]
         val showWorkday = rep.usesWorkdayRule()
         findViewById<View>(R.id.workday_wrap).visibility = if (showWorkday) View.VISIBLE else View.GONE

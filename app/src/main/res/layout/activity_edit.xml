@@ -258,9 +258,8 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="vertical"
-                        android:visibility="gone">
+                        android:visibility="visible">
 
-                        <include layout="@layout/divider_inset" />
                         <include android:id="@+id/row_workday" layout="@layout/item_form_row" />
                     </LinearLayout>
 
