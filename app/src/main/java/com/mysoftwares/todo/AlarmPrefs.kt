@@ -89,9 +89,28 @@ object AlarmPrefs {
      * When an unanswered important task rings again: in [nagMinutes] on a working day,
      * but on a weekly off, holiday or leave day it waits until the next working morning.
      */
-    fun nagAt(c: Context): Long =
+    fun nagAt(c: Context, taskId: Long = -1): Long = spaced(c,
         if (WorkDays.isWorkingDay(java.time.LocalDate.now())) System.currentTimeMillis() + nagMinutes(c) * 60_000L
-        else tomorrowMorning(c)
+        else tomorrowMorning(c), taskId)
+
+    /** Minimum gap between reminders, in minutes (0 = off). */
+    val GAP_CHOICES = listOf(0, 5, 10, 15, 30)
+    fun gapMinutes(c: Context) = prefs(c).getInt("gap_min", 15)
+    fun setGapMinutes(c: Context, m: Int) = prefs(c).edit().putInt("gap_min", m).apply()
+
+    /**
+     * [wanted] moved forward to the next free slot so it is at least the gap away from the alarm
+     * of every other pending task. [excludeId] is the task itself. Used for new tasks, snoozes and repeats.
+     */
+    fun spaced(c: Context, wanted: Long, excludeId: Long = -1): Long {
+        val gap = gapMinutes(c) * 60_000L
+        if (gap <= 0) return wanted
+        val now = System.currentTimeMillis()
+        val others = TaskDb.get(c).all()
+            .filter { !it.done && it.id != excludeId && !it.isPaused(now) && it.alarmAt >= now - gap }
+            .map { it.alarmAt }
+        return Spacing.nextFree(wanted, others, gap)
+    }
 
     /** Next working day at the "tomorrow snooze" time, as epoch millis. */
     fun tomorrowMorning(c: Context): Long {

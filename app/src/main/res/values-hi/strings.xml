@@ -574,4 +574,9 @@
     <string name="ch_undo_desc">कार्य पूरा करने के बाद छोटी सूचना, वापस करने के बटन के साथ</string>
     <string name="ch_badge_desc">आइकन पर देर वाले कार्यों की संख्या दिखाने वाली चुप सूचना</string>
     <string name="edit_weekly_off_note">साप्ताहिक छुट्टी: %1$s (सेटिंग → कार्य दिवस और छुट्टियाँ)।</string>
+    <string name="gap_section">याद दिलाने में अंतर</string>
+    <string name="gap_title">याद दिलाने में अंतर रखें</string>
+    <string name="gap_footer">नए कार्य, स्नूज़ और दोहराई जाने वाली याद अगले खाली समय पर चली जाती हैं ताकि दो याद इससे पास न हों। इससे अलार्म साथ नहीं बजते।</string>
+    <string name="gap_hint">⚠ इस समय के पास एक और याद है, इसलिए इसे %1$s पर लगाया जाएगा ताकि याद %2$d मिनट के अंतर पर रहें।</string>
+    <string name="gap_moved">याद %1$d मिनट के अंतर पर रखने के लिए आगे खिसकाया गया।</string>
 </resources>

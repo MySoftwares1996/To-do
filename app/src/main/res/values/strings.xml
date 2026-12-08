@@ -654,4 +654,10 @@
     <string name="chart_title">On time, last 6 months</string>
     <string name="chart_late_title">Most often late (last 3 months)</string>
     <string name="chart_times">%1$d times</string>
+    <!-- Reminder spacing -->
+    <string name="gap_section">Reminder spacing</string>
+    <string name="gap_title">Space reminders apart</string>
+    <string name="gap_footer">New tasks, snoozes and repeat reminders are moved to the next free time so two reminders are never closer than this. Keeps alarms from ringing together.</string>
+    <string name="gap_hint">⚠ Another reminder is close to this time, so it will be set to %1$s to keep reminders %2$d minutes apart.</string>
+    <string name="gap_moved">Moved to keep reminders %1$d minutes apart.</string>
 </resources>

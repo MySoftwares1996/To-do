@@ -44,4 +44,15 @@ class AlarmQueueTest {
         assertTrue(QuietHours.contains(13 * 60, 14 * 60, 13 * 60 + 30))
         assertFalse(QuietHours.contains(8 * 60, 8 * 60, 8 * 60))
     }
+
+    @Test fun spacingMovesToTheNextFreeSlot() {
+        val m = 60_000L
+        val gap = 15 * m
+        val ten = 10 * 60 * m
+        assertEquals(ten + gap, Spacing.nextFree(ten, listOf(ten), gap))                   // same minute -> +15
+        assertEquals(ten + 2 * gap, Spacing.nextFree(ten + 5 * m, listOf(ten, ten + gap), gap)) // chain of reminders
+        assertEquals(ten, Spacing.nextFree(ten, listOf(ten + 3 * gap), gap))               // far away: unchanged
+        assertEquals(ten, Spacing.nextFree(ten, listOf(ten), 0))                           // 0 = off
+        assertEquals(ten + gap, Spacing.nextFree(ten + 10 * m, listOf(ten + 5 * m), gap).let { it - 5 * m }) // 10:20 vs 10:05 -> ok
+    }
 }

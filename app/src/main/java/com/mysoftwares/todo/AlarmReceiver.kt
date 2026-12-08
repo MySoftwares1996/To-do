@@ -69,7 +69,7 @@ class AlarmReceiver : BroadcastReceiver() {
                 val db = TaskDb.get(context)
                 AlarmScheduler.schedule(
                     context,
-                    db.save(task.copy(snoozeUntil = AlarmPrefs.nagAt(context), autoRepeat = true))
+                    db.save(task.copy(snoozeUntil = AlarmPrefs.nagAt(context, task.id), autoRepeat = true))
                 )
             }
         }

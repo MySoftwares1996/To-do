@@ -405,4 +405,9 @@
     <string name="rng_dates">తేదీలు</string>
     <string name="chart_title">సమయానికి, గత 6 నెలలు</string>
     <string name="chart_times">%1$d సార్లు</string>
+    <string name="gap_section">గుర్తింపుల మధ్య విరామం</string>
+    <string name="gap_title">గుర్తింపులను దూరంగా ఉంచండి</string>
+    <string name="gap_footer">కొత్త పనులు, స్నూజ్‌లు, పునరావృత గుర్తింపులు తదుపరి ఖాళీ సమయానికి మారతాయి, తద్వారా రెండు గుర్తింపులు ఇంతకంటే దగ్గరగా ఉండవు. అలారాలు ఒకేసారి మోగకుండా ఇది సహాయపడుతుంది.</string>
+    <string name="gap_hint">⚠ ఈ సమయానికి దగ్గరలో మరో గుర్తింపు ఉంది, కాబట్టి గుర్తింపుల మధ్య %2$d నిమిషాల విరామం ఉండేలా ఇది %1$s కు సెట్ అవుతుంది.</string>
+    <string name="gap_moved">గుర్తింపుల మధ్య %1$d నిమిషాల విరామం ఉండేలా మార్చబడింది.</string>
 </resources>

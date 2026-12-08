@@ -395,12 +395,18 @@ class EditTaskActivity : BaseActivity() {
             ) getString(R.string.edit_moved_from, fmt.format(java.util.Date(plain))) else ""
             next?.let { getString(R.string.edit_next, fmt.format(java.util.Date(it)) + moved) + " " }.orEmpty()
         } else ""
-        // Other tasks at exactly this minute would ring together.
-        val clash = if (rep0.dateFromRule() || rep0 == Repeat.NONE && ms <= System.currentTimeMillis()) 0 else
-            TaskDb.get(this).all().count { o ->
-                !o.done && o.id != existing?.id && o.dueAt / 60_000 == ms / 60_000
-            }
-        findViewById<TextView>(R.id.important_note).text = (if (clash > 0) getString(R.string.clash_hint, clash) + " " else "") + nextText +
+        // Another reminder is too close: the form says where this one will be set.
+        val gapMin = AlarmPrefs.gapMinutes(this)
+        val moveTo = if (gapMin <= 0 || rep0.dateFromRule() || ms <= System.currentTimeMillis() ||
+            (existing != null && existing?.dueAt == ms)) 0L else {
+            val adj = AlarmPrefs.spaced(this, ms, existing?.id ?: -1)
+            val z = ZoneId.systemDefault()
+            if (adj != ms && Instant.ofEpochMilli(adj).atZone(z).toLocalDate() == Instant.ofEpochMilli(ms).atZone(z).toLocalDate()) adj else 0L
+        }
+        val clash = if (moveTo != 0L)
+            getString(R.string.gap_hint, java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(moveTo)), gapMin) + " "
+        else ""
+        findViewById<TextView>(R.id.important_note).text = clash + nextText +
             getString(if (remindType == RemindType.ALARM) R.string.edit_note_alarm else R.string.edit_note_notification) + " " +
                 getString(R.string.edit_note_important, AlarmPrefs.nagMinutes(this)) +
                 if (advances.isNotEmpty()) " " + getString(R.string.edit_note_early, EarlyChime.TIMES) else ""
@@ -799,7 +805,7 @@ class EditTaskActivity : BaseActivity() {
         val name = title.text?.toString()?.trim().orEmpty()
         if (name.isEmpty()) { title.requestFocus(); return }
         val rep = Repeat.entries[repeatIndex]
-        val startMs = startFor(rep)
+        var startMs = startFor(rep)
         val now = System.currentTimeMillis()
 
         val rule = if (rep.usesWorkdayRule()) WorkdayRule.entries[workdayIndex] else WorkdayRule.SAME_DAY
@@ -862,6 +868,19 @@ class EditTaskActivity : BaseActivity() {
             due = Recurrence.nextAfter(startMs, rep, now, rule, endOffset)!!
         }
 
+        // Reminders stay apart (setting "Space reminders apart"): a new task, or one moved to another time,
+        // takes the next free slot, on the same day only.
+        var spacedTo = 0L
+        if (old == null || old.dueAt != due) {
+            val adj = AlarmPrefs.spaced(this, due, old?.id ?: -1)
+            val zone = ZoneId.systemDefault()
+            if (adj != due && Instant.ofEpochMilli(adj).atZone(zone).toLocalDate() == Instant.ofEpochMilli(due).atZone(zone).toLocalDate()) {
+                startMs += adj - due   // later repeats keep the new time of day
+                due = adj
+                spacedTo = adj
+            }
+        }
+
         val base = existing ?: Task(title = name, startAt = startMs, dueAt = due)
         val task = TaskDb.get(this).save(
             base.copy(
@@ -889,7 +908,12 @@ class EditTaskActivity : BaseActivity() {
         AlarmScheduler.schedule(this, task)
         commitEdit(isNew = old == null)
         if (markDone == true) TaskActions.done(this, task.id, task.dueAt)
-        else Toast.makeText(this, getString(R.string.msg_alarm_set, TaskAdapter.friendlyTime(task.dueAt)), Toast.LENGTH_SHORT).show()
+        else Toast.makeText(
+            this,
+            getString(R.string.msg_alarm_set, TaskAdapter.friendlyTime(task.dueAt)) +
+                if (spacedTo != 0L) "\n" + getString(R.string.gap_moved, AlarmPrefs.gapMinutes(this)) else "",
+            Toast.LENGTH_LONG
+        ).show()
         finish()
     }
 

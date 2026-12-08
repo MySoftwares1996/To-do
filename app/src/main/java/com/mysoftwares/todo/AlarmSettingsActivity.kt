@@ -66,6 +66,23 @@ class AlarmSettingsActivity : BaseActivity() {
             "${AlarmPrefs.label(AlarmPrefs.snooze1(this))} · ${AlarmPrefs.label(AlarmPrefs.snooze2(this))} ›") { chooseSnooze() }
         snooze.row(getString(R.string.set_morning), timeText(AlarmPrefs.morningMinutes(this)) + " ›") { pickMorning() }
 
+        // Space reminders apart
+        list.label(getString(R.string.gap_section))
+        list.group().row(
+            getString(R.string.gap_title),
+            (if (AlarmPrefs.gapMinutes(this) == 0) getString(R.string.set_off) else "${AlarmPrefs.gapMinutes(this)} min") + " ›"
+        ) {
+            val opts = AlarmPrefs.GAP_CHOICES
+            AlertDialog.Builder(this)
+                .setTitle(getString(R.string.gap_title))
+                .setSingleChoiceItems(
+                    opts.map { if (it == 0) getString(R.string.set_off) else "$it min" }.toTypedArray(),
+                    opts.indexOf(AlarmPrefs.gapMinutes(this))
+                ) { d, i -> AlarmPrefs.setGapMinutes(this, opts[i]); d.dismiss(); render() }
+                .show()
+        }
+        list.footer(getString(R.string.gap_footer))
+
         // Quiet hours
         list.label(getString(R.string.quiet_section))
         val quiet = list.group()

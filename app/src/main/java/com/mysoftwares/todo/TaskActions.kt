@@ -90,7 +90,8 @@ object TaskActions {
             if (!t.done) {
                 AlarmScheduler.schedule(
                     context,
-                    db.save(t.copy(snoozeUntil = System.currentTimeMillis() + minutes * 60_000L, autoRepeat = false, snoozeCount = t.snoozeCount + 1))
+                    db.save(t.copy(snoozeUntil = AlarmPrefs.spaced(context, System.currentTimeMillis() + minutes * 60_000L, id),
+                        autoRepeat = false, snoozeCount = t.snoozeCount + 1))
                 )
             }
         }
@@ -102,7 +103,8 @@ object TaskActions {
         val db = TaskDb.get(context)
         db.get(id)?.let { t ->
             if (!t.done) AlarmScheduler.schedule(context, db.save(t.copy(
-                snoozeUntil = at, autoRepeat = false, snoozeCount = if (resetCount) 0 else t.snoozeCount + 1)))
+                snoozeUntil = AlarmPrefs.spaced(context, at, id), autoRepeat = false,
+                snoozeCount = if (resetCount) 0 else t.snoozeCount + 1)))
         }
         finishAlarm(context, id)
     }
