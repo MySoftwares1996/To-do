@@ -355,7 +355,12 @@ class EditTaskActivity : BaseActivity() {
             ) getString(R.string.edit_moved_from, fmt.format(java.util.Date(plain))) else ""
             next?.let { getString(R.string.edit_next, fmt.format(java.util.Date(it)) + moved) + " " }.orEmpty()
         } else ""
-        findViewById<TextView>(R.id.important_note).text = nextText +
+        // Other tasks at exactly this minute would ring together.
+        val clash = if (rep0.dateFromRule() || rep0 == Repeat.NONE && ms <= System.currentTimeMillis()) 0 else
+            TaskDb.get(this).all().count { o ->
+                !o.done && o.id != existing?.id && o.dueAt / 60_000 == ms / 60_000
+            }
+        findViewById<TextView>(R.id.important_note).text = (if (clash > 0) getString(R.string.clash_hint, clash) + " " else "") + nextText +
             getString(if (remindType == RemindType.ALARM) R.string.edit_note_alarm else R.string.edit_note_notification) + " " +
                 getString(R.string.edit_note_important, AlarmPrefs.nagMinutes(this)) +
                 if (advances.isNotEmpty()) " " + getString(R.string.edit_note_early, EarlyChime.TIMES) else ""

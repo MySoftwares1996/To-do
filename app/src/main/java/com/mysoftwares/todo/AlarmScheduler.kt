@@ -52,7 +52,15 @@ object AlarmScheduler {
     /** Re-arm every pending task. Safe to call any time (app start, boot, time change). */
     fun rescheduleAll(context: Context) {
         try {
-            TaskDb.get(context).all().forEach { schedule(context, it) }
+            val db = TaskDb.get(context)
+            val now = System.currentTimeMillis()
+            // Alarms missed hours ago (phone off, long update…) do not all ring at once: they stay as
+            // overdue tasks and appear in ONE notice. Important tasks keep ringing (they nag until done).
+            val staleLimit = now - 6 * 3_600_000L
+            val stale = db.all().filter { !it.done && !it.important && it.alarmAt != it.rangFor && it.alarmAt < staleLimit }
+            stale.forEach { db.save(it.copy(rangFor = it.alarmAt, snoozeUntil = 0, autoRepeat = false)) }
+            if (stale.isNotEmpty()) Notifications.showCaughtUp(context, stale)
+            db.all().forEach { schedule(context, it) }
             scheduleSummary(context)
             scheduleBackup(context)
             Notifications.updateBadge(context)

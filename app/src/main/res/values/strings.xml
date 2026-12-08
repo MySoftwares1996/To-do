@@ -585,4 +585,7 @@
     <string name="q_more_due">+%1$d more due now</string>
     <string name="q_title">Also due now (%1$d)</string>
     <string name="q_snooze_all">Snooze all %1$s</string>
+    <string name="caught_up_title">%1$d reminders were missed</string>
+    <string name="caught_up_text">They were due while your phone was off. They are still in your list as overdue.</string>
+    <string name="clash_hint">⚠ Other tasks are also due at this time, so they will ring together. Pick a different minute to avoid this.</string>
 </resources>

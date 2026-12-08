@@ -192,6 +192,27 @@ object Notifications {
         notify(context, task.id.toInt(), n)
     }
 
+    /** One notice for reminders that were missed while the phone was off. */
+    fun showCaughtUp(context: Context, tasks: List<Task>) {
+        val open = PendingIntent.getActivity(
+            context, 9, Intent(context, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val style = NotificationCompat.InboxStyle()
+        tasks.sortedBy { it.dueAt }.take(6).forEach { style.addLine(formatTime(it.dueAt) + "  " + it.title) }
+        if (tasks.size > 6) style.setSummaryText(context.getString(R.string.summary_more, tasks.size - 6))
+        val n = NotificationCompat.Builder(context, CH_REMINDER)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(context.getString(R.string.caught_up_title, tasks.size))
+            .setContentText(context.getString(R.string.caught_up_text))
+            .setStyle(style)
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .build()
+        notify(context, Int.MAX_VALUE - 8, n)
+    }
+
     /** Morning summary: "Today: 3 tasks · 1 overdue" with the task names. Nothing if the day is empty. */
     fun showSummary(context: Context) {
         // No morning summary on weekly offs, holidays and leave days.
