@@ -15,7 +15,7 @@ import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
 
 class BackupActivity : BaseActivity() {
-    private val io = AppExecutors.io
+    private val io = AppExecutors.net // cloud folders can be slow: keep the list responsive
 
     /** Folder for automatic backups: a new file each time, old ones deleted. */
     private val pickFolder = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
@@ -205,7 +205,7 @@ class BackupActivity : BaseActivity() {
             val r = runCatching {
                 val dir = java.io.File(cacheDir, "reports").apply { mkdirs() }
                 val file = java.io.File(dir, "MyToDo-import-sample.csv")
-                file.writeText("\uFEFF" + CsvImport.SAMPLE)
+                file.writeText("\uFEFF" + CsvImport.sample())
                 androidx.core.content.FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
             }
             runOnUiThread {

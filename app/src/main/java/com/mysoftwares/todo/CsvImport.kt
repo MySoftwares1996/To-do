@@ -16,10 +16,15 @@ import java.util.Locale
  * Priority: High, Medium, Low (empty = none).
  */
 object CsvImport {
-    const val SAMPLE = "Title,Date,Time,Repeat,Priority,Notes\r\n" +
-        "GST return filing,2027-01-20,11:00,Monthly,High,GSTR-3B\r\n" +
-        "Salary sheet to accounts,2027-01-31,17:00,Month-end,Medium,\r\n" +
-        "Insurance premium,15/02/2027,10:00 AM,Yearly,,Policy no. in notes\r\n"
+    /** Example file with dates in the coming month, so it is never full of past dates. */
+    fun sample(today: LocalDate = LocalDate.now()): String {
+        val next = today.plusMonths(1)
+        val fmt = DateTimeFormatter.ofPattern("yyyy-MM-dd")
+        return "Title,Date,Time,Repeat,Priority,Notes\r\n" +
+            "GST return filing,${fmt.format(next.withDayOfMonth(minOf(20, next.lengthOfMonth())))},11:00,Monthly,High,GSTR-3B\r\n" +
+            "Salary sheet to accounts,${fmt.format(next.withDayOfMonth(next.lengthOfMonth()))},17:00,Month-end,Medium,\r\n" +
+            "Insurance premium,${DateTimeFormatter.ofPattern("dd/MM/yyyy").format(today.plusMonths(2).withDayOfMonth(15))},10:00 AM,Yearly,,Policy no. in notes\r\n"
+    }
 
     class Result(val tasks: List<Task>, val skipped: List<String>)
 

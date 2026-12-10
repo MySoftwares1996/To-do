@@ -24,7 +24,18 @@ object TaskShare {
         val m = TOKEN.find(text) ?: return null
         return runCatching {
             val bytes = Base64.getUrlDecoder().decode(m.groupValues[1])
-            val plain = GZIPInputStream(bytes.inputStream()).use { it.readBytes() }.toString(Charsets.UTF_8)
+            if (bytes.size > 100_000) return null
+            // read at most 200 KB after unzipping: a crafted message must not be able to exhaust memory
+            val plain = GZIPInputStream(bytes.inputStream()).use { zin ->
+                val out = java.io.ByteArrayOutputStream()
+                val buf = ByteArray(8192)
+                while (true) {
+                    val n = zin.read(buf); if (n < 0) break
+                    if (out.size() + n > 200_000) return null
+                    out.write(buf, 0, n)
+                }
+                out.toByteArray()
+            }.toString(Charsets.UTF_8)
             Backup.fromJson(plain).firstOrNull()
         }.getOrNull()
     }

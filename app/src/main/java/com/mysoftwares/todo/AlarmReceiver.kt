@@ -11,9 +11,14 @@ import androidx.core.content.ContextCompat
 class AlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == AlarmScheduler.ACTION_BACKUP) {
-            val done = goAsync()
-            AppExecutors.io.execute {
-                try { Backup.runTimed(context); AlarmScheduler.scheduleBackup(context) } finally { done.finish() }
+            // A backup to a cloud folder can be slow: the broadcast is released after 8 seconds at the
+            // latest (Android allows about 10), the backup carries on in the background.
+            val pending = goAsync()
+            val released = java.util.concurrent.atomic.AtomicBoolean(false)
+            fun release() { if (released.compareAndSet(false, true)) runCatching { pending.finish() } }
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ release() }, 8_000)
+            AppExecutors.net.execute {
+                try { Backup.runTimed(context); AlarmScheduler.scheduleBackup(context) } finally { release() }
             }
             return
         }

@@ -25,8 +25,8 @@ object Notifications {
     const val CH_BADGE = "badge_v2"
     /** Short "Marked done · Undo" notice. */
     const val CH_UNDO = "undo_v1"
-    private const val UNDO_ID = Int.MAX_VALUE - 7
-    private const val BADGE_ID = Int.MAX_VALUE - 5
+    private const val UNDO_ID = NotificationIds.UNDO
+    private const val BADGE_ID = NotificationIds.BADGE
 
     fun createChannels(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
@@ -210,7 +210,7 @@ object Notifications {
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .build()
-        notify(context, Int.MAX_VALUE - 8, n)
+        notify(context, NotificationIds.CAUGHT_UP, n)
     }
 
     /** Morning summary: "Today: 3 tasks · 1 overdue" with the task names. Nothing if the day is empty. */
@@ -244,7 +244,7 @@ object Notifications {
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .build()
-        notify(context, Int.MAX_VALUE - 4, n)
+        notify(context, NotificationIds.SUMMARY, n)
     }
 
     fun showAdvance(context: Context, task: Task) {

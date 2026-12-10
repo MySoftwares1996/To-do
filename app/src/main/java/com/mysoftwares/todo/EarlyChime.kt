@@ -71,6 +71,9 @@ object EarlyChime {
             }
         }
         current = taskId to { handler.post { finish() }; Unit }
+        // Android allows a broadcast about 10 seconds; the five chimes take longer, so the broadcast
+        // is released after 8 seconds (the wake lock keeps the phone awake until the last chime).
+        handler.postDelayed({ runCatching { pending?.finish() } }, 8_000)
         handler.post(step)
     }
 }

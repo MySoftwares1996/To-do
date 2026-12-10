@@ -27,7 +27,7 @@ class AlarmService : Service() {
 
     companion object {
         const val ACTION_RING = "com.mysoftwares.todo.RING"
-        private const val FG_ID = Int.MAX_VALUE - 7
+        private const val FG_ID = NotificationIds.ALARM_FOREGROUND
 
         @Volatile var ringingTaskId: Long = -1
             private set
