@@ -182,6 +182,23 @@ class TaskDb private constructor(private val appContext: Context) :
             buildList { while (c.moveToNext()) add(c.toTask()) }
         }.also { cache = it }
 
+    /**
+     * Runs [block] (many saves / deletes) as ONE database step: all of it or none of it, and much
+     * faster than one disk write per task. Used by restore, CSV import and clearing completed tasks.
+     */
+    @Synchronized
+    fun <T> inTransaction(block: () -> T): T {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val result = block()
+            db.setTransactionSuccessful()
+            return result
+        } finally {
+            db.endTransaction()
+        }
+    }
+
     /** SQLite's quick integrity check ("ok" when the database file is healthy). */
     @Synchronized
     fun integrityOk(): Boolean =

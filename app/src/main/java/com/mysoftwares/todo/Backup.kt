@@ -249,14 +249,18 @@ object Backup {
     fun restore(context: Context, tasks: List<Task>, replace: Boolean): Int {
         val db = TaskDb.get(context)
         val current = db.all()
-        var count = 0
-        if (replace) {
-            current.forEach { AlarmScheduler.cancel(context, it.id); Notifications.cancel(context, it.id); db.delete(it.id) }
-            tasks.forEach { db.save(it.copy(id = 0)); count++ }
-        } else {
-            val existing = current.map { it.title.trim().lowercase() to it.startAt }.toSet()
-            tasks.filter { (it.title.trim().lowercase() to it.startAt) !in existing }
-                .forEach { db.save(it.copy(id = 0)); count++ }
+        // One step: if anything fails halfway, the old tasks are still there (no half-restored list).
+        val count = db.inTransaction {
+            var n = 0
+            if (replace) {
+                current.forEach { AlarmScheduler.cancel(context, it.id); Notifications.cancel(context, it.id); db.delete(it.id) }
+                tasks.forEach { db.save(it.copy(id = 0)); n++ }
+            } else {
+                val existing = current.map { it.title.trim().lowercase() to it.startAt }.toSet()
+                tasks.filter { (it.title.trim().lowercase() to it.startAt) !in existing }
+                    .forEach { db.save(it.copy(id = 0)); n++ }
+            }
+            n
         }
         AlarmScheduler.rescheduleAll(context)
         return count
@@ -313,7 +317,14 @@ object Backup {
         val name = fileNameNow()
         val doc = DocumentsContract.createDocument(context.contentResolver, folderDoc(tree), "application/json", name)
             ?: throw IllegalStateException("Cannot create a file in the backup folder")
-        writeTo(context, doc)
+        try {
+            writeTo(context, doc)
+        } catch (e: Exception) {
+            // Disk full or folder gone: do not leave an empty file that would count as the newest backup
+            // (and make the cleanup delete good older ones).
+            runCatching { DocumentsContract.deleteDocument(context.contentResolver, doc) }
+            throw e
+        }
         prefs(context)?.edit()?.putString(KEY_LAST_NAME, name)?.apply()
         prune(context, tree)
         return name
@@ -432,7 +443,17 @@ object Backup {
         } catch (e: Exception) {
             Log.w(TAG, "Automatic backup failed", e)
             prefs(context)?.edit()?.putString(KEY_ERROR, "Last automatic backup failed. Tap “Back up now” to choose the folder again.")?.apply()
+            notifyFailureOncePerDay(context)
         }
+    }
+
+    /** A failed automatic backup is not silent: one notification a day until a backup works again. */
+    private fun notifyFailureOncePerDay(context: Context) {
+        val p = prefs(context) ?: return
+        val now = System.currentTimeMillis()
+        if (now - p.getLong("fail_notified_at", 0) < 24 * 3600_000L) return
+        p.edit().putLong("fail_notified_at", now).apply()
+        Notifications.showBackupFailed(context)
     }
 
     /** Normal (credential-protected) prefs are unavailable before the first unlock after reboot. */

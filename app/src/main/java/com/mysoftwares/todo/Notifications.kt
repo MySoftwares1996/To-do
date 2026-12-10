@@ -192,6 +192,24 @@ object Notifications {
         notify(context, task.id.toInt(), n)
     }
 
+    /** The automatic backup could not be written (storage full, folder removed…). */
+    fun showBackupFailed(context: Context) {
+        val open = PendingIntent.getActivity(
+            context, 10, Intent(context, BackupActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val n = NotificationCompat.Builder(context, CH_REMINDER)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(context.getString(R.string.bkfail_title))
+            .setContentText(context.getString(R.string.bkfail_text))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(context.getString(R.string.bkfail_text)))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .build()
+        notify(context, NotificationIds.BACKUP_FAILED, n)
+    }
+
     /** One notice for reminders that were missed while the phone was off. */
     fun showCaughtUp(context: Context, tasks: List<Task>) {
         val open = PendingIntent.getActivity(

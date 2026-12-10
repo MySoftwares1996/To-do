@@ -1156,7 +1156,7 @@ class MainActivity : BaseActivity() {
                 // but stay in the monthly report.
                 val before = AlarmPrefs.doneClearedAt(this)
                 bg({
-                    done.forEach { TaskActions.delete(this, it.id) }
+                    TaskDb.get(this).inTransaction { done.forEach { TaskActions.delete(this, it.id) } }
                     AlarmPrefs.setDoneClearedAt(this, System.currentTimeMillis())
                 }) {
                     refresh()

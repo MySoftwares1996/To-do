@@ -660,4 +660,6 @@
     <string name="gap_footer">New tasks, snoozes and repeat reminders are moved to the next free time so two reminders are never closer than this. Keeps alarms from ringing together.</string>
     <string name="gap_hint">⚠ Another reminder is close to this time, so it will be set to %1$s to keep reminders %2$d minutes apart.</string>
     <string name="gap_moved">Moved to keep reminders %1$d minutes apart.</string>
+    <string name="bkfail_title">Backup could not be saved</string>
+    <string name="bkfail_text">Check that the phone has free space and that the backup folder still exists. Tap to open Backup &amp; restore.</string>
 </resources>

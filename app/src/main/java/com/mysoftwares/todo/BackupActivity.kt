@@ -192,7 +192,8 @@ class BackupActivity : BaseActivity() {
             // Skip tasks that already exist (same title and date), so importing twice does not double them.
             val existing = TaskDb.get(this).all().map { it.title.trim().lowercase() to it.startAt }.toSet()
             val fresh = tasks.filter { (it.title.trim().lowercase() to it.startAt) !in existing }
-            fresh.forEach { AlarmScheduler.schedule(this, TaskDb.get(this).save(it)) }
+            val saved = TaskDb.get(this).inTransaction { fresh.map { TaskDb.get(this).save(it) } }
+            saved.forEach { AlarmScheduler.schedule(this, it) }
             runOnUiThread {
                 Toast.makeText(this, getString(R.string.csv_added, fresh.size, tasks.size - fresh.size), Toast.LENGTH_LONG).show()
                 render()
