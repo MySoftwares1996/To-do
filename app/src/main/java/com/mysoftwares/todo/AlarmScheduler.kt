@@ -35,11 +35,12 @@ object AlarmScheduler {
             setAlarm(context, at, alarmIntent(context, task.id, ACTION_ALARM))
         }
 
-        // Advance ("due tomorrow") reminder, only if still in the future.
-        task.nextAdvanceAfter(now)?.let { at ->
-            if (task.snoozeUntil == 0L) {
-                setAlarm(context, at, alarmIntent(context, task.id, ACTION_ADVANCE))
-            }
+        // Advance ("due tomorrow") reminder, only if still in the future, or the time an early
+        // reminder was moved to so that reminders keep their gap.
+        val deferred = AlarmPrefs.advanceDeferAt(context, task.id).takeIf { it > now }
+        val advanceAt = listOfNotNull(task.nextAdvanceAfter(now), deferred).minOrNull()
+        if (advanceAt != null && task.snoozeUntil == 0L) {
+            setAlarm(context, advanceAt, alarmIntent(context, task.id, ACTION_ADVANCE))
         }
     }
 

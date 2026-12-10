@@ -55,4 +55,18 @@ class AlarmQueueTest {
         assertEquals(ten, Spacing.nextFree(ten, listOf(ten), 0))                           // 0 = off
         assertEquals(ten + gap, Spacing.nextFree(ten + 10 * m, listOf(ten + 5 * m), gap).let { it - 5 * m }) // 10:20 vs 10:05 -> ok
     }
+
+    @Test fun reminderWaitsOnlyForAnotherTasksReminder() {
+        val m = 60_000L
+        val gap = 20 * m
+        // 10 minutes after another task's reminder: too soon
+        assertTrue(Spacing.tooSoon(now = 10 * m, lastAt = 0 + 1, gapMs = gap, sameTask = false))
+        // 25 minutes after: fine
+        assertFalse(Spacing.tooSoon(now = 26 * m, lastAt = 1, gapMs = gap, sameTask = false))
+        // the repeat of the same Important task follows its own interval
+        assertFalse(Spacing.tooSoon(now = 10 * m, lastAt = 1, gapMs = gap, sameTask = true))
+        // nothing fired yet, or the feature is off
+        assertFalse(Spacing.tooSoon(now = 10 * m, lastAt = 0, gapMs = gap, sameTask = false))
+        assertFalse(Spacing.tooSoon(now = 10 * m, lastAt = 1, gapMs = 0, sameTask = false))
+    }
 }

@@ -94,8 +94,30 @@ object AlarmPrefs {
         else tomorrowMorning(c), taskId)
 
     /** Minimum gap between reminders, in minutes (0 = off). */
-    val GAP_CHOICES = listOf(0, 5, 10, 15, 30)
-    fun gapMinutes(c: Context) = prefs(c).getInt("gap_min", 15)
+    val GAP_CHOICES = listOf(0, 5, 10, 15, 20, 30, 45, 60)
+    fun gapMinutes(c: Context) = prefs(c).getInt("gap_min", 20)
+
+    /** The last reminder that was shown or rung (time and task), for the gap between reminders. */
+    fun lastReminderAt(c: Context): Long = prefs(c).getLong("last_reminder_at", 0)
+    fun lastReminderTask(c: Context): Long = prefs(c).getLong("last_reminder_task", -1)
+    fun markReminder(c: Context, taskId: Long) =
+        prefs(c).edit().putLong("last_reminder_at", System.currentTimeMillis()).putLong("last_reminder_task", taskId).apply()
+
+    /**
+     * True if this reminder comes less than the gap after a reminder of ANOTHER task: it must wait
+     * (same task = the repeat of an Important task, which follows its own interval).
+     */
+    fun tooSoon(c: Context, taskId: Long): Boolean = Spacing.tooSoon(
+        System.currentTimeMillis(), lastReminderAt(c), gapMinutes(c) * 60_000L, lastReminderTask(c) == taskId
+    )
+
+    /** An early reminder that had to wait: when it will be shown (0 = none). */
+    fun advanceDeferAt(c: Context, taskId: Long): Long = prefs(c).getLong("adv_defer_$taskId", 0)
+    fun setAdvanceDefer(c: Context, taskId: Long, at: Long) {
+        val e = prefs(c).edit()
+        if (at > 0) e.putLong("adv_defer_$taskId", at) else e.remove("adv_defer_$taskId")
+        e.apply()
+    }
     fun setGapMinutes(c: Context, m: Int) = prefs(c).edit().putInt("gap_min", m).apply()
 
     /**

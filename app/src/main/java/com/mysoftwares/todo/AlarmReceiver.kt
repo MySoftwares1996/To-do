@@ -44,6 +44,17 @@ class AlarmReceiver : BroadcastReceiver() {
             AlarmScheduler.ACTION_ADVANCE -> {
                 // Stale (task edited) – just re-arm the next one.
                 val at = task.dueAdvance(now) ?: run { AlarmScheduler.schedule(context, task); return }
+                AlarmPrefs.setAdvanceDefer(context, task.id, 0)
+                // Another reminder just fired: this early reminder waits for the next free time,
+                // or is dropped when that would be too close to the due time (the alarm itself is coming).
+                if (AlarmPrefs.tooSoon(context, task.id)) {
+                    val slot = AlarmPrefs.spaced(context, AlarmPrefs.lastReminderAt(context) + AlarmPrefs.gapMinutes(context) * 60_000L, task.id)
+                    if (slot < task.dueAt - 60_000L) AlarmPrefs.setAdvanceDefer(context, task.id, slot)
+                    else db.save(task.copy(advanceShownFor = at))
+                    AlarmScheduler.schedule(context, db.get(task.id) ?: task)
+                    return
+                }
+                AlarmPrefs.markReminder(context, task.id)
                 Notifications.showAdvance(context, task) // silent notification…
                 if (AlarmPrefs.isQuietNow(context)) { /* quiet hours: no chime */ }
                 else EarlyChime.play(context, task.id, goAsync())       // …plus the sound 5 times
@@ -56,6 +67,15 @@ class AlarmReceiver : BroadcastReceiver() {
                     AlarmScheduler.schedule(context, task)
                     return
                 }
+                // Another task's reminder fired less than the gap ago: this one waits for the next free time
+                // (works for every task, also existing and repeating ones, and for repeat reminders).
+                if (AlarmPrefs.tooSoon(context, task.id)) {
+                    val last = AlarmPrefs.lastReminderAt(context) + AlarmPrefs.gapMinutes(context) * 60_000L
+                    val slot = AlarmPrefs.spaced(context, last, task.id)
+                    AlarmScheduler.schedule(context, db.save(task.copy(snoozeUntil = slot, autoRepeat = true)))
+                    return
+                }
+                AlarmPrefs.markReminder(context, task.id)
                 AlarmLog.record(context, task.alarmAt, now, task.title) // for Alarm health → Last 7 days
                 val rang = db.save(task.copy(rangFor = task.alarmAt))
                 // Quiet hours: only Important tasks ring; the others wait as a silent notification.

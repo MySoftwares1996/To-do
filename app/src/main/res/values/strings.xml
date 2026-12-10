@@ -657,7 +657,7 @@
     <!-- Reminder spacing -->
     <string name="gap_section">Reminder spacing</string>
     <string name="gap_title">Space reminders apart</string>
-    <string name="gap_footer">New tasks, snoozes and repeat reminders are moved to the next free time so two reminders are never closer than this. Keeps alarms from ringing together.</string>
+    <string name="gap_footer">When one reminder comes right after another, it waits so there are always at least this many minutes between reminders. This also applies to tasks you already have, repeating tasks, snoozes and early reminders. The Important repeat of one task follows its own interval.</string>
     <string name="gap_hint">⚠ Another reminder is close to this time, so it will be set to %1$s to keep reminders %2$d minutes apart.</string>
     <string name="gap_moved">Moved to keep reminders %1$d minutes apart.</string>
     <string name="bkfail_title">Backup could not be saved</string>
