@@ -52,6 +52,27 @@ object Slots {
         return out
     }
 
+    /** One existing task that has to move: its id, current time and new time. */
+    data class Move(val id: Long, val from: Long, val to: Long)
+
+    /**
+     * Existing tasks closer than [gapMs] to an earlier one move to the next free time ([findFree] gets the time to
+     * start from and every time already kept, and returns a free one). Tasks are kept in time order, so the earlier
+     * task stays and the later one moves "above" it. Times before [nowMs] are left alone (overdue is handled elsewhere).
+     */
+    fun respace(tasks: List<Pair<Long, Long>>, gapMs: Long, nowMs: Long, findFree: (Long, List<Long>) -> Long?): List<Move> {
+        if (gapMs <= 0) return emptyList()
+        val kept = tasks.filter { it.second < nowMs }.map { it.second }.toMutableList()
+        val moves = mutableListOf<Move>()
+        tasks.filter { it.second >= nowMs }.sortedWith(compareBy({ it.second }, { it.first })).forEach { (id, at) ->
+            if (kept.none { blocks(it, at, gapMs) }) { kept += at; return@forEach }
+            val to = findFree(at, kept) ?: return@forEach
+            kept += to
+            moves += Move(id, at, to)
+        }
+        return moves
+    }
+
     /** The slot start times of one day, in minutes after midnight: [startMin], then every [stepMin] up to [endMin]. */
     fun grid(startMin: Int, endMin: Int, stepMin: Int): List<Int> {
         val step = maxOf(stepMin, STEP_MIN)
@@ -87,6 +108,32 @@ object Slots {
         takenTimes(c, excludeId) + extraTaken, AlarmPrefs.workStartMinutes(c), AlarmPrefs.workEndMinutes(c),
         slotMs(c), count, WorkDays::isWorkingDay,
     )
+
+    /** Pending tasks that are closer than the gap to an earlier one, and where each would go. Nothing is changed yet. */
+    fun planRespace(c: Context): List<Pair<Task, Move>> {
+        val now = System.currentTimeMillis()
+        val pending = TaskDb.get(c).all().filter { !it.done && !it.isPaused(now) }
+        val byId = pending.associateBy { it.id }
+        val moves = respace(pending.map { it.id to it.alarmAt }, slotMs(c), now) { from, taken ->
+            next(
+                LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(from), ZoneId.systemDefault()), taken,
+                AlarmPrefs.workStartMinutes(c), AlarmPrefs.workEndMinutes(c), slotMs(c), 1, WorkDays::isWorkingDay,
+            ).firstOrNull()
+        }
+        return moves.mapNotNull { m -> byId[m.id]?.let { it to m } }
+    }
+
+    /** Moves the planned tasks to their new times and re-arms their alarms. */
+    fun applyRespace(c: Context, plan: List<Pair<Task, Move>>) {
+        val db = TaskDb.get(c)
+        plan.forEach { (t, m) ->
+            val now = db.get(t.id) ?: return@forEach
+            if (now.done || now.alarmAt != m.from) return@forEach // changed meanwhile
+            val moved = if (now.snoozeUntil > 0) now.copy(snoozeUntil = m.to, autoRepeat = false)
+            else now.copy(dueAt = m.to, rangFor = 0, autoRepeat = false)
+            AlarmScheduler.schedule(c, db.save(moved))
+        }
+    }
 
     /** Free and inside the working hours? */
     fun isAvailable(c: Context, at: Long, excludeId: Long): Boolean =

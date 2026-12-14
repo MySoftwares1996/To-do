@@ -440,4 +440,9 @@
     <string name="plan_free">ఖాళీ</string>
     <string name="plan_passed">గడిచింది</string>
     <string name="plan_this_task">ఈ పని</string>
+    <string name="respace_title">ఇప్పటికే ఉన్న నా పనుల మధ్య అంతరం ఉంచు</string>
+    <string name="respace_none">ఏ రెండు పనులూ అంతరం కంటే దగ్గరగా లేవు. తరలించాల్సింది ఏమీ లేదు.</string>
+    <string name="respace_found">%1$d పనులు %2$d నిమిషాల కంటే దగ్గరగా ఉన్నాయి</string>
+    <string name="respace_move">వాటిని తరలించు</string>
+    <string name="respace_done">%1$d పనులు తరలించబడ్డాయి</string>
 </resources>

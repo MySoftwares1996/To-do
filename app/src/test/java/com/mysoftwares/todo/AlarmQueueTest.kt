@@ -140,4 +140,23 @@ class AlarmQueueTest {
         assertEquals(29, Slots.grid(10 * 60, 19 * 60 + 30, 20).size)          // 10:00 … 19:20
         assertEquals(listOf(600, 605), Slots.grid(600, 605, 1))               // never finer than 5 minutes
     }
+
+    @Test fun existingTasksCloserThanTheGapMoveAfterTheEarlierOne() {
+        val m = 60_000L
+        val gap = 20 * m
+        val base = 1_000 * 60 * m
+        // free = first time at least gap after the latest kept time that is not already blocked
+        val free = { from: Long, kept: List<Long> ->
+            var t = from; while (kept.any { Slots.blocks(it, t, gap) }) t += 5 * m; t
+        }
+        val moves = Slots.respace(
+            listOf(1L to base + 20 * m, 2L to base + 25 * m, 3L to base + 30 * m, 4L to base + 90 * m, 5L to base - 60 * m),
+            gap, nowMs = base - 10 * m, findFree = free,
+        )
+        // 1 stays (11:20), 2 (11:25) -> 11:40, 3 (11:30) -> 12:00, 4 is far away, 5 is already past
+        assertEquals(listOf(2L, 3L), moves.map { it.id })
+        assertEquals(base + 40 * m, moves[0].to)
+        assertEquals(base + 60 * m, moves[1].to)
+        assertTrue(Slots.respace(listOf(1L to base), 0, 0) { f, _ -> f }.isEmpty())   // gap 0 = off
+    }
 }

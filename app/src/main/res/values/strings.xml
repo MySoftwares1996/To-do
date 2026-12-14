@@ -683,4 +683,9 @@
     <string name="plan_free">Free</string>
     <string name="plan_passed">Passed</string>
     <string name="plan_this_task">This task</string>
+    <string name="respace_title">Space my existing tasks now</string>
+    <string name="respace_none">No two of your tasks are closer than the gap. Nothing to move.</string>
+    <string name="respace_found">%1$d tasks are closer than %2$d min</string>
+    <string name="respace_move">Move them</string>
+    <string name="respace_done">%1$d tasks moved</string>
 </resources>

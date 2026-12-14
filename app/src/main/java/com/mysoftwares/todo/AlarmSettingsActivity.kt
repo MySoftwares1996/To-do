@@ -89,6 +89,7 @@ class AlarmSettingsActivity : BaseActivity() {
                 .show()
         }
         list.footer(getString(R.string.gap_footer))
+        list.group().row(getString(R.string.respace_title), "›") { respaceExisting() }
         val together = list.group()
         together.row(
             getString(R.string.group_title),
@@ -226,6 +227,29 @@ class AlarmSettingsActivity : BaseActivity() {
     }
 
     /** Time used by "Snooze until tomorrow" on the alarm screen. */
+    /** Existing tasks that are closer than the gap: show what would move, then move them on "Move". */
+    private fun respaceExisting() {
+        val plan = Slots.planRespace(this)
+        if (plan.isEmpty()) {
+            AlertDialog.Builder(this).setTitle(getString(R.string.respace_title)).setMessage(getString(R.string.respace_none))
+                .setPositiveButton(getString(R.string.ui_cancel), null).show()
+            return
+        }
+        val fmt = java.text.SimpleDateFormat("EEE d MMM, h:mm a", java.util.Locale.getDefault())
+        val lines = plan.take(12).joinToString("\n") { (t, m) ->
+            "• ${t.title.take(34)}\n   ${fmt.format(java.util.Date(m.from))}  →  ${fmt.format(java.util.Date(m.to))}"
+        } + if (plan.size > 12) "\n…" else ""
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.respace_found, plan.size, AlarmPrefs.gapMinutes(this)))
+            .setMessage(lines)
+            .setPositiveButton(getString(R.string.respace_move)) { _, _ ->
+                Slots.applyRespace(this, plan)
+                android.widget.Toast.makeText(this, getString(R.string.respace_done, plan.size), android.widget.Toast.LENGTH_LONG).show()
+            }
+            .setNegativeButton(getString(R.string.ui_cancel), null)
+            .show()
+    }
+
     private fun pickWorkTime(start: Boolean) {
         val m = if (start) AlarmPrefs.workStartMinutes(this) else AlarmPrefs.workEndMinutes(this)
         val picker = com.google.android.material.timepicker.MaterialTimePicker.Builder()
