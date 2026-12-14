@@ -108,8 +108,24 @@ object AlarmPrefs {
      * (same task = the repeat of an Important task, which follows its own interval).
      */
     fun tooSoon(c: Context, taskId: Long): Boolean = Spacing.tooSoon(
-        System.currentTimeMillis(), lastReminderAt(c), gapMinutes(c) * 60_000L, lastReminderTask(c) == taskId
+        System.currentTimeMillis(), lastReminderAt(c), gapMinutes(c) * 60_000L, lastReminderTask(c) == taskId,
+        groupMinutes(c) * 60_000L,
     )
+
+    /** Reminders this close together ring as ONE session (the others wait in the queue, nothing is delayed). */
+    val GROUP_CHOICES = listOf(0, 2, 5, 10)
+    fun groupMinutes(c: Context) = prefs(c).getInt("group_min", 5)
+    fun setGroupMinutes(c: Context, m: Int) = prefs(c).edit().putInt("group_min", m).apply()
+
+    /** The longest a reminder may be held back by the gap (0 = no limit). High and Important tasks: at most 5 minutes. */
+    val MAX_HOLD_CHOICES = listOf(5, 10, 15, 20, 0)
+    fun maxHoldMinutes(c: Context) = prefs(c).getInt("max_hold_min", 10)
+    fun setMaxHoldMinutes(c: Context, m: Int) = prefs(c).edit().putInt("max_hold_min", m).apply()
+    fun maxHoldMs(c: Context, t: Task): Long {
+        val m = maxHoldMinutes(c)
+        val urgent = t.important || t.priority == Priority.HIGH
+        return (if (urgent && (m == 0 || m > 5)) 5 else m) * 60_000L
+    }
 
     /** An early reminder that had to wait: when it will be shown (0 = none). */
     fun advanceDeferAt(c: Context, taskId: Long): Long = prefs(c).getLong("adv_defer_$taskId", 0)
@@ -131,7 +147,7 @@ object AlarmPrefs {
         val others = TaskDb.get(c).all()
             .filter { !it.done && it.id != excludeId && !it.isPaused(now) && it.alarmAt >= now - gap }
             .map { it.alarmAt }
-        return Spacing.nextFree(wanted, others, gap)
+        return Spacing.nextFree(wanted, others, gap, groupMinutes(c) * 60_000L)
     }
 
     /** Next working day at the "tomorrow snooze" time, as epoch millis. */

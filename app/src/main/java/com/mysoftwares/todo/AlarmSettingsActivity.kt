@@ -82,6 +82,34 @@ class AlarmSettingsActivity : BaseActivity() {
                 .show()
         }
         list.footer(getString(R.string.gap_footer))
+        val together = list.group()
+        together.row(
+            getString(R.string.group_title),
+            (if (AlarmPrefs.groupMinutes(this) == 0) getString(R.string.set_off) else "${AlarmPrefs.groupMinutes(this)} min") + " ›"
+        ) {
+            val opts = AlarmPrefs.GROUP_CHOICES
+            AlertDialog.Builder(this)
+                .setTitle(getString(R.string.group_title))
+                .setSingleChoiceItems(
+                    opts.map { if (it == 0) getString(R.string.set_off) else "$it min" }.toTypedArray(),
+                    opts.indexOf(AlarmPrefs.groupMinutes(this))
+                ) { d, i -> AlarmPrefs.setGroupMinutes(this, opts[i]); d.dismiss(); render() }
+                .show()
+        }
+        together.row(
+            getString(R.string.hold_title),
+            (if (AlarmPrefs.maxHoldMinutes(this) == 0) getString(R.string.hold_no_limit) else "${AlarmPrefs.maxHoldMinutes(this)} min") + " ›"
+        ) {
+            val opts = AlarmPrefs.MAX_HOLD_CHOICES
+            AlertDialog.Builder(this)
+                .setTitle(getString(R.string.hold_title))
+                .setSingleChoiceItems(
+                    opts.map { if (it == 0) getString(R.string.hold_no_limit) else "$it min" }.toTypedArray(),
+                    opts.indexOf(AlarmPrefs.maxHoldMinutes(this))
+                ) { d, i -> AlarmPrefs.setMaxHoldMinutes(this, opts[i]); d.dismiss(); render() }
+                .show()
+        }
+        list.footer(getString(R.string.group_footer))
 
         // Quiet hours
         list.label(getString(R.string.quiet_section))

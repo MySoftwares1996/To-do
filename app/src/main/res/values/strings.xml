@@ -657,4 +657,8 @@
     <string name="gap_moved">Moved to keep reminders %1$d minutes apart.</string>
     <string name="bkfail_title">Backup could not be saved</string>
     <string name="bkfail_text">Check that the phone has free space and that the backup folder still exists. Tap to open Backup &amp; restore.</string>
+    <string name="group_title">Ring together within</string>
+    <string name="hold_title">Longest wait behind others</string>
+    <string name="hold_no_limit">No limit</string>
+    <string name="group_footer">Tasks due within this time of each other ring as one alarm: the others wait in the same screen (+N more) and nothing is delayed. A task held back by the spacing never waits longer than the limit (High and Important: 5 minutes), then it rings or joins the one that is ringing.</string>
 </resources>

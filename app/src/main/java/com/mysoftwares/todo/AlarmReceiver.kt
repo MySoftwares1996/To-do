@@ -69,9 +69,12 @@ class AlarmReceiver : BroadcastReceiver() {
                 }
                 // Another task's reminder fired less than the gap ago: this one waits for the next free time
                 // (works for every task, also existing and repeating ones, and for repeat reminders).
-                if (AlarmPrefs.tooSoon(context, task.id)) {
+                // It is never held back longer than the limit (shorter for High / Important): after that it rings,
+                // and joins the ringing session when another task is ringing, instead of waiting behind the others.
+                val cap = AlarmPrefs.maxHoldMs(context, task)
+                if (AlarmPrefs.tooSoon(context, task.id) && !Spacing.mustRing(now, task.dueAt, cap)) {
                     val last = AlarmPrefs.lastReminderAt(context) + AlarmPrefs.gapMinutes(context) * 60_000L
-                    val slot = AlarmPrefs.spaced(context, last, task.id)
+                    val slot = Spacing.holdUntil(AlarmPrefs.spaced(context, last, task.id), task.dueAt, cap)
                     AlarmScheduler.schedule(context, db.save(task.copy(snoozeUntil = slot, autoRepeat = true)))
                     return
                 }

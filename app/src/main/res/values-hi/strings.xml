@@ -583,4 +583,8 @@
     <string name="bkfail_text">जाँचें कि फ़ोन में खाली जगह है और बैकअप फ़ोल्डर अब भी मौजूद है। बैकअप और रिस्टोर खोलने के लिए दबाएँ।</string>
     <string name="alarm_next_ring">अगला अलार्म समय तय करें</string>
     <string name="alarm_next_ring_title">फिर बजाएँ</string>
+    <string name="group_title">इतने समय में एक साथ बजाएँ</string>
+    <string name="hold_title">दूसरों के पीछे अधिकतम इंतज़ार</string>
+    <string name="hold_no_limit">कोई सीमा नहीं</string>
+    <string name="group_footer">इस समय के भीतर देय कार्य एक ही अलार्म के रूप में बजते हैं: बाकी उसी स्क्रीन में (+N और) इंतज़ार करते हैं और कुछ देर से नहीं होता। अंतर के कारण रुका कार्य सीमा से ज़्यादा इंतज़ार नहीं करता (हाई और ज़रूरी: 5 मिनट), फिर वह बजता है या चल रहे अलार्म में जुड़ जाता है।</string>
 </resources>

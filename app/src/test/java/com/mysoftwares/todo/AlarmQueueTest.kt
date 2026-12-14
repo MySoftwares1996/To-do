@@ -69,4 +69,30 @@ class AlarmQueueTest {
         assertFalse(Spacing.tooSoon(now = 10 * m, lastAt = 0, gapMs = gap, sameTask = false))
         assertFalse(Spacing.tooSoon(now = 10 * m, lastAt = 1, gapMs = 0, sameTask = false))
     }
+
+    @Test fun remindersCloseTogetherRingAsOneGroup() {
+        val m = 60_000L
+        val gap = 20 * m
+        val group = 5 * m
+        val ten = 10 * 60 * m
+        // Same minute and 3 minutes apart share a time (one session); 10 minutes apart still spaced.
+        assertEquals(ten, Spacing.nextFree(ten, listOf(ten), gap, group))
+        assertEquals(ten + 3 * m, Spacing.nextFree(ten + 3 * m, listOf(ten), gap, group))
+        assertEquals(ten + gap, Spacing.nextFree(ten + 10 * m, listOf(ten), gap, group))
+        // Without grouping the old behaviour stays.
+        assertEquals(ten + gap, Spacing.nextFree(ten, listOf(ten), gap))
+        // A reminder 4 minutes after another is not "too soon": it joins the session.
+        assertFalse(Spacing.tooSoon(now = 4 * m + 1, lastAt = 1, gapMs = gap, sameTask = false, groupMs = group))
+        assertTrue(Spacing.tooSoon(now = 8 * m, lastAt = 1, gapMs = gap, sameTask = false, groupMs = group))
+    }
+
+    @Test fun heldBackReminderNeverWaitsPastTheLimit() {
+        val m = 60_000L
+        val due = 11 * 60 * m
+        assertFalse(Spacing.mustRing(due + 9 * m, due, 10 * m))
+        assertTrue(Spacing.mustRing(due + 10 * m, due, 10 * m))
+        assertFalse(Spacing.mustRing(due + 90 * m, due, 0))                       // no limit
+        assertEquals(due + 10 * m, Spacing.holdUntil(due + 40 * m, due, 10 * m))  // 3rd in line: clamped
+        assertEquals(due + 7 * m, Spacing.holdUntil(due + 7 * m, due, 10 * m))
+    }
 }
