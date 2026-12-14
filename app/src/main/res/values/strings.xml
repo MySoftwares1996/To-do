@@ -661,4 +661,17 @@
     <string name="hold_title">Longest wait behind others</string>
     <string name="hold_no_limit">No limit</string>
     <string name="group_footer">Tasks due within this time of each other ring as one alarm: the others wait in the same screen (+N more) and nothing is delayed. A task held back by the spacing never waits longer than the limit (High and Important: 5 minutes), then it rings or joins the one that is ringing.</string>
+    <string name="resched_next_available">Next available</string>
+    <string name="resched_today">Today</string>
+    <string name="resched_tomorrow">Tomorrow</string>
+    <string name="resched_taken">%1$s is already taken</string>
+    <string name="resched_outside">%1$s is outside your working hours</string>
+    <string name="resched_use_next">The next available time is %1$s.</string>
+    <string name="resched_use">Use it</string>
+    <string name="resched_pick_another">Pick another</string>
+    <string name="work_section">Working hours</string>
+    <string name="work_start">Start of the day</string>
+    <string name="work_end">End of the day</string>
+    <string name="work_footer">Reschedule offers only free times between these hours, on working days. A time that another task already has is not offered, and the form moves a new task off a taken time.</string>
+    <string name="work_too_short">The working day must be at least one hour long.</string>
 </resources>

@@ -587,4 +587,17 @@
     <string name="hold_title">दूसरों के पीछे अधिकतम इंतज़ार</string>
     <string name="hold_no_limit">कोई सीमा नहीं</string>
     <string name="group_footer">इस समय के भीतर देय कार्य एक ही अलार्म के रूप में बजते हैं: बाकी उसी स्क्रीन में (+N और) इंतज़ार करते हैं और कुछ देर से नहीं होता। अंतर के कारण रुका कार्य सीमा से ज़्यादा इंतज़ार नहीं करता (हाई और ज़रूरी: 5 मिनट), फिर वह बजता है या चल रहे अलार्म में जुड़ जाता है।</string>
+    <string name="resched_next_available">अगला उपलब्ध</string>
+    <string name="resched_today">आज</string>
+    <string name="resched_tomorrow">कल</string>
+    <string name="resched_taken">%1$s पहले से लिया हुआ है</string>
+    <string name="resched_outside">%1$s आपके कार्य समय से बाहर है</string>
+    <string name="resched_use_next">अगला उपलब्ध समय %1$s है।</string>
+    <string name="resched_use">यही लें</string>
+    <string name="resched_pick_another">दूसरा चुनें</string>
+    <string name="work_section">कार्य समय</string>
+    <string name="work_start">दिन की शुरुआत</string>
+    <string name="work_end">दिन का अंत</string>
+    <string name="work_footer">फिर से तय करते समय केवल इन घंटों के बीच, कार्य दिवसों पर, खाली समय दिखाए जाते हैं। जिस समय पर कोई और कार्य है वह नहीं दिखता, और फ़ॉर्म नए कार्य को लिए हुए समय से हटा देता है।</string>
+    <string name="work_too_short">कार्य दिवस कम से कम एक घंटे का होना चाहिए।</string>
 </resources>

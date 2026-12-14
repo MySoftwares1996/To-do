@@ -1,0 +1,80 @@
+package com.mysoftwares.todo
+
+import android.content.Context
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+
+/**
+ * Free reminder times inside the working hours. A time is taken when another pending task rings
+ * within [slotMs] of it, so two tasks never share a slot. Plain Kotlin core, unit-tested.
+ */
+object Slots {
+    const val STEP_MIN = 5
+
+    /** True if no time in [taken] is within [slotMs] of [at]. */
+    fun isFree(at: Long, taken: List<Long>, slotMs: Long): Boolean = taken.none { kotlin.math.abs(it - at) < slotMs }
+
+    /**
+     * The next [count] free times at or after [from]: on working days, between [startMin] and [endMin]
+     * (minutes after midnight, both included), every [STEP_MIN] minutes. Each suggestion also counts as taken
+     * for the next one, so the list is spaced by [slotMs].
+     */
+    fun next(
+        from: LocalDateTime, taken: List<Long>, startMin: Int, endMin: Int, slotMs: Long, count: Int,
+        workingDay: (LocalDate) -> Boolean, zone: ZoneId = ZoneId.systemDefault(),
+    ): List<Long> {
+        val used = taken.toMutableList()
+        val out = mutableListOf<Long>()
+        var day = from.toLocalDate()
+        var guard = 0
+        while (out.size < count && guard++ < 370) {
+            if (workingDay(day)) {
+                var m = startMin
+                if (day == from.toLocalDate()) {
+                    val fm = from.hour * 60 + from.minute + if (from.second > 0 || from.nano > 0) 1 else 0
+                    m = maxOf(m, (fm + STEP_MIN - 1) / STEP_MIN * STEP_MIN)
+                }
+                while (m <= endMin && out.size < count) {
+                    val at = day.atTime(m / 60, m % 60).atZone(zone).toInstant().toEpochMilli()
+                    if (isFree(at, used, slotMs)) { out += at; used += at }
+                    m += STEP_MIN
+                }
+            }
+            day = day.plusDays(1)
+        }
+        return out
+    }
+
+    /** True if [at] is on a working day inside the working hours. */
+    fun inWorkingHours(at: Long, startMin: Int, endMin: Int, workingDay: (LocalDate) -> Boolean, zone: ZoneId = ZoneId.systemDefault()): Boolean {
+        val t = java.time.Instant.ofEpochMilli(at).atZone(zone)
+        val m = t.hour * 60 + t.minute
+        return workingDay(t.toLocalDate()) && m in startMin..endMin
+    }
+
+    // ---- With the app's settings and tasks ----
+
+    private fun slotMs(c: Context): Long = maxOf(AlarmPrefs.gapMinutes(c), STEP_MIN) * 60_000L
+
+    /** Alarm times of the other pending tasks. */
+    fun takenTimes(c: Context, excludeId: Long): List<Long> {
+        val now = System.currentTimeMillis()
+        return TaskDb.get(c).all().filter { !it.done && it.id != excludeId && !it.isPaused(now) && it.alarmAt >= now - slotMs(c) }
+            .map { it.alarmAt }
+    }
+
+    fun upcoming(
+        c: Context, excludeId: Long, count: Int, fromMs: Long = System.currentTimeMillis() + 2 * 60_000L,
+        extraTaken: List<Long> = emptyList(),
+    ): List<Long> = next(
+        LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(fromMs), ZoneId.systemDefault()),
+        takenTimes(c, excludeId) + extraTaken, AlarmPrefs.workStartMinutes(c), AlarmPrefs.workEndMinutes(c),
+        slotMs(c), count, WorkDays::isWorkingDay,
+    )
+
+    /** Free and inside the working hours? */
+    fun isAvailable(c: Context, at: Long, excludeId: Long): Boolean =
+        inWorkingHours(at, AlarmPrefs.workStartMinutes(c), AlarmPrefs.workEndMinutes(c), WorkDays::isWorkingDay) &&
+            isFree(at, takenTimes(c, excludeId), slotMs(c))
+}

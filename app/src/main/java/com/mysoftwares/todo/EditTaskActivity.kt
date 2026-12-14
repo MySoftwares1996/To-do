@@ -399,7 +399,7 @@ class EditTaskActivity : BaseActivity() {
         val gapMin = AlarmPrefs.gapMinutes(this)
         val moveTo = if (gapMin <= 0 || rep0.dateFromRule() || ms <= System.currentTimeMillis() ||
             (existing != null && existing?.dueAt == ms)) 0L else {
-            val adj = AlarmPrefs.spaced(this, ms, existing?.id ?: -1)
+            val adj = AlarmPrefs.spaced(this, ms, existing?.id ?: -1, group = false)
             val z = ZoneId.systemDefault()
             if (adj != ms && Instant.ofEpochMilli(adj).atZone(z).toLocalDate() == Instant.ofEpochMilli(ms).atZone(z).toLocalDate()) adj else 0L
         }
@@ -864,7 +864,7 @@ class EditTaskActivity : BaseActivity() {
         // takes the next free slot, on the same day only.
         var spacedTo = 0L
         if (old == null || old.dueAt != due) {
-            val adj = AlarmPrefs.spaced(this, due, old?.id ?: -1)
+            val adj = AlarmPrefs.spaced(this, due, old?.id ?: -1, group = false)
             val zone = ZoneId.systemDefault()
             if (adj != due && Instant.ofEpochMilli(adj).atZone(zone).toLocalDate() == Instant.ofEpochMilli(due).atZone(zone).toLocalDate()) {
                 startMs += adj - due   // later repeats keep the new time of day

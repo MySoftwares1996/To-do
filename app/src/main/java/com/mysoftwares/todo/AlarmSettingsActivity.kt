@@ -66,6 +66,13 @@ class AlarmSettingsActivity : BaseActivity() {
             "${AlarmPrefs.label(AlarmPrefs.snooze1(this))} · ${AlarmPrefs.label(AlarmPrefs.snooze2(this))} ›") { chooseSnooze() }
         snooze.row(getString(R.string.set_morning), timeText(AlarmPrefs.morningMinutes(this)) + " ›") { pickMorning() }
 
+        // Working hours: Reschedule offers free times only inside them
+        list.label(getString(R.string.work_section))
+        val work = list.group()
+        work.row(getString(R.string.work_start), timeText(AlarmPrefs.workStartMinutes(this)) + " ›") { pickWorkTime(start = true) }
+        work.row(getString(R.string.work_end), timeText(AlarmPrefs.workEndMinutes(this)) + " ›") { pickWorkTime(start = false) }
+        list.footer(getString(R.string.work_footer))
+
         // Space reminders apart
         list.label(getString(R.string.gap_section))
         list.group().row(
@@ -219,6 +226,28 @@ class AlarmSettingsActivity : BaseActivity() {
     }
 
     /** Time used by "Snooze until tomorrow" on the alarm screen. */
+    private fun pickWorkTime(start: Boolean) {
+        val m = if (start) AlarmPrefs.workStartMinutes(this) else AlarmPrefs.workEndMinutes(this)
+        val picker = com.google.android.material.timepicker.MaterialTimePicker.Builder()
+            .setTimeFormat(
+                if (android.text.format.DateFormat.is24HourFormat(this)) com.google.android.material.timepicker.TimeFormat.CLOCK_24H
+                else com.google.android.material.timepicker.TimeFormat.CLOCK_12H
+            )
+            .setHour(m / 60).setMinute(m % 60)
+            .setTitleText(getString(if (start) R.string.work_start else R.string.work_end))
+            .build()
+        picker.addOnPositiveButtonClickListener {
+            val v = picker.hour * 60 + picker.minute
+            val s0 = if (start) v else AlarmPrefs.workStartMinutes(this)
+            val e0 = if (start) AlarmPrefs.workEndMinutes(this) else v
+            // The day must have some length: the end stays at least an hour after the start.
+            if (e0 - s0 >= 60) AlarmPrefs.setWorkHours(this, s0, e0)
+            else android.widget.Toast.makeText(this, getString(R.string.work_too_short), android.widget.Toast.LENGTH_LONG).show()
+            render()
+        }
+        picker.show(supportFragmentManager, "work_time")
+    }
+
     private fun pickMorning() {
         val m = AlarmPrefs.morningMinutes(this)
         val picker = com.google.android.material.timepicker.MaterialTimePicker.Builder()

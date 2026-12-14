@@ -95,4 +95,25 @@ class AlarmQueueTest {
         assertEquals(due + 10 * m, Spacing.holdUntil(due + 40 * m, due, 10 * m))  // 3rd in line: clamped
         assertEquals(due + 7 * m, Spacing.holdUntil(due + 7 * m, due, 10 * m))
     }
+
+    @Test fun nextFreeSlotsStayInWorkingHoursAndSkipTakenTimes() {
+        val zone = java.time.ZoneOffset.UTC
+        val day = java.time.LocalDate.of(2026, 12, 14) // a Monday
+        val m = 60_000L
+        fun at(h: Int, min: Int) = day.atTime(h, min).atZone(zone).toInstant().toEpochMilli()
+        val start = 10 * 60; val end = 19 * 60 + 30; val slot = 20 * m
+        val weekday = { d: java.time.LocalDate -> d.dayOfWeek.value <= 5 }
+        // 11:20 is taken: from 11:00 the next three are 11:00, 11:45 (20 min after 11:20 is 11:40, steps of 5), ...
+        val got = Slots.next(day.atTime(11, 0), listOf(at(11, 20)), start, end, slot, 3, weekday, zone)
+        assertEquals(listOf(at(11, 0), at(11, 40), at(12, 0)), got)
+        // Before the day starts: begins at 10:00. After the day ends: next working morning.
+        assertEquals(at(10, 0), Slots.next(day.atTime(7, 0), emptyList(), start, end, slot, 1, weekday, zone)[0])
+        val friday = java.time.LocalDate.of(2026, 12, 18)
+        val monday = java.time.LocalDate.of(2026, 12, 21)
+        assertEquals(monday.atTime(10, 0).atZone(zone).toInstant().toEpochMilli(),
+            Slots.next(friday.atTime(19, 45), emptyList(), start, end, slot, 1, weekday, zone)[0])
+        assertTrue(Slots.inWorkingHours(at(19, 30), start, end, weekday, zone))
+        assertFalse(Slots.inWorkingHours(at(19, 31), start, end, weekday, zone))
+        assertFalse(Slots.isFree(at(11, 30), listOf(at(11, 20)), slot))
+    }
 }

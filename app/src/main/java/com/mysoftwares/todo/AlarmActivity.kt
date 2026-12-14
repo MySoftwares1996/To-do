@@ -141,27 +141,17 @@ class AlarmActivity : BaseActivity() {
     }
 
     /**
-     * "Reschedule": when will you really do it? Tonight (if it is not too late), the next
-     * working morning (skips weekly offs, holidays and leave), a picked date and time,
-     * or a short snooze.
+     * "Reschedule": the next three free times inside your working hours (a time another task already
+     * has is not offered), the first one marked as the default; or pick your own; or a short snooze.
      */
     private fun moreSnooze() {
-        val zone = java.time.ZoneId.systemDefault()
-        val now = java.time.LocalDateTime.now()
-        val timeFmt = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT)
+        val slots = Slots.upcoming(this, taskId, 3)
         val labels = mutableListOf<String>()
         val actions = mutableListOf<() -> Unit>()
-        // Tonight: 6:00 PM if that is still ahead (by 30 minutes), else 9:30 PM, else not offered.
-        val tonight = listOf(18 * 60, 21 * 60 + 30)
-            .map { now.toLocalDate().atTime(it / 60, it % 60) }
-            .firstOrNull { it.isAfter(now.plusMinutes(30)) }
-        if (tonight != null) {
-            val at = tonight.atZone(zone).toInstant().toEpochMilli()
-            labels += getString(R.string.resched_tonight, timeFmt.format(java.util.Date(at)))
+        slots.forEachIndexed { i, at ->
+            labels += slotLabel(at) + if (i == 0) "  ·  " + getString(R.string.resched_next_available) else ""
             actions += { TaskActions.snoozeUntil(this, taskId, at); next() }
         }
-        labels += AlarmPrefs.tomorrowLabel(this)
-        actions += { TaskActions.snoozeUntil(this, taskId, AlarmPrefs.tomorrowMorning(this)); next() }
         labels += getString(R.string.resched_pick)
         actions += { pickDateTime() }
         labels += getString(R.string.snooze_5_min); actions += { TaskActions.snooze(this, taskId, 5); next() }
@@ -170,6 +160,33 @@ class AlarmActivity : BaseActivity() {
         androidx.appcompat.app.AlertDialog.Builder(this)
             .setTitle(getString(R.string.resched_title))
             .setItems(labels.toTypedArray()) { _, i -> actions[i]() }
+            .show()
+    }
+
+    /** "Today, 11:40 AM", "Tomorrow, 10:00 AM" or "Mon 21 Dec, 10:00 AM". */
+    private fun slotLabel(at: Long): String {
+        val d = java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+        val today = java.time.LocalDate.now()
+        val time = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(at))
+        val day = when (d) {
+            today -> getString(R.string.resched_today)
+            today.plusDays(1) -> getString(R.string.resched_tomorrow)
+            else -> java.time.format.DateTimeFormatter.ofPattern("EEE d MMM", java.util.Locale.getDefault()).format(d)
+        }
+        return "$day, $time"
+    }
+
+    /** A picked time that is taken, or outside the working hours, is not used: the next free time is offered. */
+    private fun confirmPicked(at: Long, resetCount: Boolean) {
+        if (Slots.isAvailable(this, at, taskId)) { TaskActions.snoozeUntil(this, taskId, at, resetCount); next(); return }
+        val free = Slots.upcoming(this, taskId, 1, fromMs = at).firstOrNull()
+        if (free == null) { TaskActions.snoozeUntil(this, taskId, at, resetCount); next(); return }
+        val taken = Slots.takenTimes(this, taskId).any { kotlin.math.abs(it - at) < maxOf(AlarmPrefs.gapMinutes(this), Slots.STEP_MIN) * 60_000L }
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(getString(if (taken) R.string.resched_taken else R.string.resched_outside, slotLabel(at)))
+            .setMessage(getString(R.string.resched_use_next, slotLabel(free)))
+            .setPositiveButton(getString(R.string.resched_use)) { _, _ -> TaskActions.snoozeUntil(this, taskId, free, resetCount); next() }
+            .setNegativeButton(getString(R.string.resched_pick_another)) { _, _ -> pickDateTime(resetCount) }
             .show()
     }
 
@@ -199,7 +216,7 @@ class AlarmActivity : BaseActivity() {
                 if (at <= System.currentTimeMillis()) {
                     android.widget.Toast.makeText(this, getString(R.string.resched_past), android.widget.Toast.LENGTH_LONG).show()
                 } else {
-                    TaskActions.snoozeUntil(this, taskId, at, resetCount); next()
+                    confirmPicked(at, resetCount)
                 }
             }
             tp.show(supportFragmentManager, "resched_time")

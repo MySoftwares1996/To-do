@@ -581,17 +581,13 @@ class MainActivity : BaseActivity() {
             .setPositiveButton(getString(R.string.ovd_move_yes)) { _, _ ->
                 bg({
                     val now = System.currentTimeMillis()
-                    val zone = java.time.ZoneId.systemDefault()
-                    val endOfDay = java.time.LocalDate.now().plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
                     val list = TaskDb.get(this).all().filter { !it.done && it.dueAt < now }
                         .sortedWith(compareByDescending<Task> { it.priority.ordinal }.thenBy { it.dueAt })
-                    var late = 0 // tasks that no longer fit at their usual time: spread 5 minutes apart
+                    // Each task takes the next free time inside the working hours; times given out here count as taken.
+                    val given = mutableListOf<Long>()
                     list.forEach { t ->
-                        // Same time of day today if still ahead, otherwise an hour from now, 5 minutes apart (but today).
-                        val sameTime = java.time.Instant.ofEpochMilli(t.dueAt).atZone(zone).toLocalTime()
-                            .atDate(java.time.LocalDate.now()).atZone(zone).toInstant().toEpochMilli()
-                        val at = if (sameTime > now) sameTime
-                        else minOf(now + 3_600_000L + (late++) * 300_000L, endOfDay - 60_000L)
+                        val at = Slots.upcoming(this, t.id, 1, extraTaken = given).firstOrNull() ?: (now + 3_600_000L)
+                        given += at
                         AlarmScheduler.schedule(this, TaskDb.get(this).save(
                             t.copy(dueAt = at, snoozeUntil = 0, rangFor = 0, advanceShownFor = at, autoRepeat = false)
                         ))

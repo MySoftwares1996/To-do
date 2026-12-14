@@ -418,4 +418,17 @@
     <string name="hold_title">ఇతరుల వెనుక గరిష్ఠ నిరీక్షణ</string>
     <string name="hold_no_limit">పరిమితి లేదు</string>
     <string name="group_footer">ఈ సమయంలోపు గడువున్న పనులు ఒకే అలారంగా మోగుతాయి: మిగిలినవి అదే స్క్రీన్‌లో (+N మరిన్ని) వేచి ఉంటాయి, ఏదీ ఆలస్యం కాదు. అంతరం వల్ల ఆగిన పని పరిమితి కంటే ఎక్కువ వేచి ఉండదు (హై మరియు ముఖ్యమైనవి: 5 నిమిషాలు), తర్వాత అది మోగుతుంది లేదా మోగుతున్న దానిలో చేరుతుంది.</string>
+    <string name="resched_next_available">తదుపరి అందుబాటులో ఉన్నది</string>
+    <string name="resched_today">ఈరోజు</string>
+    <string name="resched_tomorrow">రేపు</string>
+    <string name="resched_taken">%1$s ఇప్పటికే తీసుకోబడింది</string>
+    <string name="resched_outside">%1$s మీ పని వేళల వెలుపల ఉంది</string>
+    <string name="resched_use_next">తదుపరి అందుబాటులో ఉన్న సమయం %1$s.</string>
+    <string name="resched_use">దీనిని వాడు</string>
+    <string name="resched_pick_another">మరొకటి ఎంచుకో</string>
+    <string name="work_section">పని వేళలు</string>
+    <string name="work_start">రోజు ప్రారంభం</string>
+    <string name="work_end">రోజు ముగింపు</string>
+    <string name="work_footer">తిరిగి షెడ్యూల్ చేసేటప్పుడు ఈ వేళల మధ్య, పని రోజుల్లో, ఖాళీ సమయాలే చూపబడతాయి. మరో పనికి ఉన్న సమయం చూపబడదు, ఫారమ్ కొత్త పనిని తీసుకున్న సమయం నుండి మారుస్తుంది.</string>
+    <string name="work_too_short">పని రోజు కనీసం ఒక గంట ఉండాలి.</string>
 </resources>

@@ -112,6 +112,11 @@ object AlarmPrefs {
         groupMinutes(c) * 60_000L,
     )
 
+    /** Working hours (minutes after midnight): reminders are offered only inside them. Default 10:00 to 7:30 PM. */
+    fun workStartMinutes(c: Context) = prefs(c).getInt("work_start", 10 * 60)
+    fun workEndMinutes(c: Context) = prefs(c).getInt("work_end", 19 * 60 + 30)
+    fun setWorkHours(c: Context, start: Int, end: Int) = prefs(c).edit().putInt("work_start", start).putInt("work_end", end).apply()
+
     /** Reminders this close together ring as ONE session (the others wait in the queue, nothing is delayed). */
     val GROUP_CHOICES = listOf(0, 2, 5, 10)
     fun groupMinutes(c: Context) = prefs(c).getInt("group_min", 5)
@@ -140,14 +145,14 @@ object AlarmPrefs {
      * [wanted] moved forward to the next free slot so it is at least the gap away from the alarm
      * of every other pending task. [excludeId] is the task itself. Used for new tasks, snoozes and repeats.
      */
-    fun spaced(c: Context, wanted: Long, excludeId: Long = -1): Long {
+    fun spaced(c: Context, wanted: Long, excludeId: Long = -1, group: Boolean = true): Long {
         val gap = gapMinutes(c) * 60_000L
         if (gap <= 0) return wanted
         val now = System.currentTimeMillis()
         val others = TaskDb.get(c).all()
             .filter { !it.done && it.id != excludeId && !it.isPaused(now) && it.alarmAt >= now - gap }
             .map { it.alarmAt }
-        return Spacing.nextFree(wanted, others, gap, groupMinutes(c) * 60_000L)
+        return Spacing.nextFree(wanted, others, gap, if (group) groupMinutes(c) * 60_000L else -1)
     }
 
     /** Next working day at the "tomorrow snooze" time, as epoch millis. */
