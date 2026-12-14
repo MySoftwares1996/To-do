@@ -539,20 +539,39 @@ class EditTaskActivity : BaseActivity() {
 
     // ---- Labels, attachments, step times ----
 
+    /** Date first, then time, for one checklist step. */
     private fun pickStepTime(i: Int) {
-        val m = items.getOrNull(i)?.minutes?.takeIf { it >= 0 } ?: (whenAt.hour * 60 + whenAt.minute)
-        val picker = com.google.android.material.timepicker.MaterialTimePicker.Builder()
-            .setTimeFormat(
-                if (android.text.format.DateFormat.is24HourFormat(this)) com.google.android.material.timepicker.TimeFormat.CLOCK_24H
-                else com.google.android.material.timepicker.TimeFormat.CLOCK_12H
-            )
-            .setHour(m / 60).setMinute(m % 60)
-            .setTitleText(getString(R.string.chk_step_time))
-            .build()
-        picker.addOnPositiveButtonClickListener {
-            if (i in items.indices) { items[i] = items[i].copy(minutes = picker.hour * 60 + picker.minute); renderChecklist() }
+        val step = items.getOrNull(i) ?: return
+        val zone = ZoneId.systemDefault()
+        val start: LocalDateTime = when {
+            step.at >= 0 -> LocalDateTime.ofInstant(Instant.ofEpochMilli(step.at), zone)
+            step.minutes >= 0 -> whenAt.toLocalDate().atTime(step.minutes / 60, step.minutes % 60)
+            else -> whenAt
         }
-        picker.show(supportFragmentManager, "step_time")
+        val dates = com.google.android.material.datepicker.MaterialDatePicker.Builder.datePicker()
+            .setTitleText(getString(R.string.chk_step_date))
+            .setSelection(start.toLocalDate().atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli())
+            .build()
+        dates.addOnPositiveButtonClickListener { utcMs ->
+            val date = Instant.ofEpochMilli(utcMs).atZone(java.time.ZoneOffset.UTC).toLocalDate()
+            val picker = com.google.android.material.timepicker.MaterialTimePicker.Builder()
+                .setTimeFormat(
+                    if (android.text.format.DateFormat.is24HourFormat(this)) com.google.android.material.timepicker.TimeFormat.CLOCK_24H
+                    else com.google.android.material.timepicker.TimeFormat.CLOCK_12H
+                )
+                .setHour(start.hour).setMinute(start.minute)
+                .setTitleText(getString(R.string.chk_step_time))
+                .build()
+            picker.addOnPositiveButtonClickListener {
+                if (i in items.indices) {
+                    val at = date.atTime(picker.hour, picker.minute).atZone(zone).toInstant().toEpochMilli()
+                    items[i] = items[i].copy(at = at, minutes = -1)
+                    renderChecklist()
+                }
+            }
+            picker.show(supportFragmentManager, "step_time")
+        }
+        dates.show(supportFragmentManager, "step_date")
     }
 
     private fun chooseLabels() {
@@ -720,15 +739,15 @@ class EditTaskActivity : BaseActivity() {
             row.addView(edit, android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             // optional time of this step ("🕒" = none; tap to set, long-press to clear)
             row.addView(TextView(this).apply {
-                text = if (item.minutes < 0) "🕒" else item.timeText()
-                textSize = if (item.minutes < 0) 15f else 12f
+                text = if (!item.hasTime) "🕒" else item.timeText()
+                textSize = if (!item.hasTime) 15f else 11f
                 gravity = android.view.Gravity.CENTER
-                alpha = if (item.minutes < 0) 0.45f else 1f
+                alpha = if (!item.hasTime) 0.45f else 1f
                 setTextColor(com.google.android.material.color.MaterialColors.getColor(this, androidx.appcompat.R.attr.colorPrimary))
                 contentDescription = getString(R.string.chk_step_time)
                 setOnClickListener { pickStepTime(i) }
-                setOnLongClickListener { items[i] = items[i].copy(minutes = -1); renderChecklist(); true }
-            }, android.widget.LinearLayout.LayoutParams(dp(52), dp(40)))
+                setOnLongClickListener { items[i] = items[i].copy(minutes = -1, at = -1L); renderChecklist(); true }
+            }, android.widget.LinearLayout.LayoutParams(if (item.hasTime) dp(96) else dp(52), dp(40)))
             row.addView(TextView(this).apply {
                 text = "✕"
                 gravity = android.view.Gravity.CENTER

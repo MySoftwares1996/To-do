@@ -600,4 +600,5 @@
     <string name="work_end">दिन का अंत</string>
     <string name="work_footer">फिर से तय करते समय केवल इन घंटों के बीच, कार्य दिवसों पर, खाली समय दिखाए जाते हैं। जिस समय पर कोई और कार्य है वह नहीं दिखता, और फ़ॉर्म नए कार्य को लिए हुए समय से हटा देता है।</string>
     <string name="work_too_short">कार्य दिवस कम से कम एक घंटे का होना चाहिए।</string>
+    <string name="chk_step_date">इस चरण की तारीख</string>
 </resources>

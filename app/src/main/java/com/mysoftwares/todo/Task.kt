@@ -104,11 +104,31 @@ val ADVANCE_OPTIONS: List<Pair<Int, String>>
     )
 
 /** One step of a task's checklist. */
-data class CheckItem(val text: String, val done: Boolean = false, val minutes: Int = -1) {
-    /** "5:30 PM" for a step with a time, or "". */
-    fun timeText(): String = if (minutes < 0) "" else
-        java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(
-            java.time.LocalDate.now().atTime(minutes / 60, minutes % 60).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()))
+data class CheckItem(val text: String, val done: Boolean = false, val minutes: Int = -1, val at: Long = -1L) {
+    /** Date and time of this step, or just a time of day (older steps), or "" when it has none. */
+    fun timeText(): String {
+        val zone = java.time.ZoneId.systemDefault()
+        val timeFmt = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT)
+        if (at >= 0) {
+            val d = java.time.Instant.ofEpochMilli(at).atZone(zone).toLocalDate()
+            val today = java.time.LocalDate.now()
+            val day = when (d) {
+                today -> Res.s(R.string.resched_today)
+                today.plusDays(1) -> Res.s(R.string.resched_tomorrow)
+                else -> java.time.format.DateTimeFormatter.ofPattern(if (d.year == today.year) "d MMM" else "d MMM yy", java.util.Locale.getDefault()).format(d)
+            }
+            return day + " " + timeFmt.format(java.util.Date(at))
+        }
+        if (minutes < 0) return ""
+        return timeFmt.format(java.util.Date(
+            java.time.LocalDate.now().atTime(minutes / 60, minutes % 60).atZone(zone).toInstant().toEpochMilli()))
+    }
+
+    /** True if this step has a date or time. */
+    val hasTime: Boolean get() = at >= 0 || minutes >= 0
+
+    /** Fresh copy for the next date of a repeating task: unticked, and its date moved by [shiftMs] like the task's. */
+    fun nextRound(shiftMs: Long) = copy(done = false, at = if (at >= 0) at + shiftMs else -1L)
 }
 
 /** List of texts ⇄ JSON text (labels, attachment file names). */
@@ -123,14 +143,14 @@ object StrList {
 /** Checklist ⇄ JSON text (stored in the database and in backups). */
 object Checklist {
     fun toJson(items: List<CheckItem>): String = org.json.JSONArray().apply {
-        items.forEach { put(org.json.JSONObject().put("t", it.text).put("d", it.done).apply { if (it.minutes >= 0) put("m", it.minutes) }) }
+        items.forEach { put(org.json.JSONObject().put("t", it.text).put("d", it.done).apply { if (it.minutes >= 0) put("m", it.minutes); if (it.at >= 0) put("a", it.at) }) }
     }.toString()
 
     fun fromJson(text: String?): List<CheckItem> {
         if (text.isNullOrBlank()) return emptyList()
         return runCatching {
             val a = org.json.JSONArray(text)
-            (0 until a.length()).map { a.getJSONObject(it).let { o -> CheckItem(o.optString("t"), o.optBoolean("d"), o.optInt("m", -1)) } }
+            (0 until a.length()).map { a.getJSONObject(it).let { o -> CheckItem(o.optString("t"), o.optBoolean("d"), o.optInt("m", -1), o.optLong("a", -1L)) } }
         }.getOrDefault(emptyList())
     }
 }

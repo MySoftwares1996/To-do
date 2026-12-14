@@ -306,7 +306,7 @@ class AlarmActivity : BaseActivity() {
         val shown = if (expandedSteps || task.checklist.size <= 4) task.checklist.size else 3
         task.checklist.take(shown).forEachIndexed { i, item ->
             val cb = android.widget.CheckBox(this).apply {
-                text = item.text + (if (item.minutes >= 0) "  ·  " + item.timeText() else "")
+                text = item.text + (if (item.hasTime) "  ·  " + item.timeText() else "")
                 isChecked = item.done
                 setTextColor(android.graphics.Color.WHITE)
                 textSize = 14.5f

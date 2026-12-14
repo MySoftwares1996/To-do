@@ -674,4 +674,5 @@
     <string name="work_end">End of the day</string>
     <string name="work_footer">Reschedule offers only free times between these hours, on working days. A time that another task already has is not offered, and the form moves a new task off a taken time.</string>
     <string name="work_too_short">The working day must be at least one hour long.</string>
+    <string name="chk_step_date">Date of this step</string>
 </resources>

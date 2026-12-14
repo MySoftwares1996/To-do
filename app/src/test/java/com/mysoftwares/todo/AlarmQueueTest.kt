@@ -116,4 +116,17 @@ class AlarmQueueTest {
         assertFalse(Slots.inWorkingHours(at(19, 31), start, end, weekday, zone))
         assertFalse(Slots.isFree(at(11, 30), listOf(at(11, 20)), slot))
     }
+
+    @Test fun checklistStepKeepsItsDateAndMovesWithARepeat() {
+        val day = 24 * 60 * 60_000L
+        val step = CheckItem("Send to bank", done = true, at = 1_000_000L)
+        val back = Checklist.fromJson(Checklist.toJson(listOf(step, CheckItem("No time"), CheckItem("Old", minutes = 600))))
+        assertEquals(1_000_000L, back[0].at)
+        assertEquals(-1L, back[1].at)
+        assertEquals(600, back[2].minutes)
+        val next = step.nextRound(30 * day)
+        assertFalse(next.done)
+        assertEquals(1_000_000L + 30 * day, next.at)
+        assertEquals(-1L, CheckItem("x").nextRound(day).at)
+    }
 }

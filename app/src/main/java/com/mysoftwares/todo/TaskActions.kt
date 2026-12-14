@@ -23,7 +23,7 @@ object TaskActions {
                 // Repeating task: move on to the next occurrence.
                 db.save(t.copy(
                     dueAt = next, snoozeUntil = 0, rangFor = 0, advanceShownFor = 0, autoRepeat = false, snoozeCount = 0,
-                    checklist = t.checklist.map { it.copy(done = false) }, // fresh checklist for the next date
+                    checklist = t.checklist.map { it.nextRound(next - t.dueAt) }, // fresh checklist for the next date, step dates move too
                 ))
             }
             AlarmScheduler.schedule(context, saved)
@@ -119,7 +119,7 @@ object TaskActions {
         val next = Recurrence.nextAfter(t.startAt, t.repeat, until - 1, t.workday, t.endOffset) ?: return null
         val saved = db.save(t.copy(
             dueAt = next, pausedUntil = until, snoozeUntil = 0, rangFor = 0, advanceShownFor = 0, autoRepeat = false,
-            checklist = t.checklist.map { it.copy(done = false) },
+            checklist = t.checklist.map { it.nextRound(next - t.dueAt) },
         ))
         AlarmScheduler.schedule(context, saved)
         finishAlarm(context, id)

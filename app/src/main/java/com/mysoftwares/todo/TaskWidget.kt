@@ -76,7 +76,7 @@ class TaskWidget : AppWidgetProvider() {
                         if (budget <= 0) return
                         budget--
                         val sv = RemoteViews(context.packageName, R.layout.widget_step)
-                        sv.setTextViewText(R.id.step_text, step.text + if (step.minutes >= 0) "  ·  " + step.timeText() else "")
+                        sv.setTextViewText(R.id.step_text, step.text + if (step.hasTime) "  ·  " + step.timeText() else "")
                         sv.setOnClickPendingIntent(R.id.step_root, ActionReceiver.tickIntent(context, t.id, i, t.dueAt))
                         views.addView(R.id.widget_list, sv)
                     }

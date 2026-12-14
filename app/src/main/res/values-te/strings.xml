@@ -431,4 +431,5 @@
     <string name="work_end">రోజు ముగింపు</string>
     <string name="work_footer">తిరిగి షెడ్యూల్ చేసేటప్పుడు ఈ వేళల మధ్య, పని రోజుల్లో, ఖాళీ సమయాలే చూపబడతాయి. మరో పనికి ఉన్న సమయం చూపబడదు, ఫారమ్ కొత్త పనిని తీసుకున్న సమయం నుండి మారుస్తుంది.</string>
     <string name="work_too_short">పని రోజు కనీసం ఒక గంట ఉండాలి.</string>
+    <string name="chk_step_date">ఈ దశ తేదీ</string>
 </resources>
