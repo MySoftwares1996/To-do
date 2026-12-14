@@ -39,7 +39,7 @@ class AlarmActivity : BaseActivity() {
             it.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
             val t = current
             // All steps ticked: Done asks for the next due date instead.
-            if (t != null && t.checklist.isNotEmpty() && t.checklist.all { c -> c.done }) pickNextDate(t)
+            if (t != null && t.checklist.isNotEmpty() && t.checklist.all { c -> c.done }) askNextDue(t)
             else { TaskActions.done(this, taskId, shownDue.takeIf { d -> d > 0 }); finish() }
         }
         val s1 = AlarmPrefs.snooze1(this)
@@ -258,6 +258,18 @@ class AlarmActivity : BaseActivity() {
                 getString(R.string.alarm_checklist, list.count { it.done }, list.size)
         current = saved
         updateDoneButton(saved)
+    }
+
+    /** All steps ticked: set a next due date, or just finish (a one-time task has no next date). */
+    private fun askNextDue(task: Task) {
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(getString(R.string.alarm_all_done_title))
+            .setItems(arrayOf(getString(R.string.alarm_next_date), getString(R.string.alarm_mark_done))) { _, i ->
+                if (i == 0) pickNextDate(task)
+                else { TaskActions.done(this, taskId, shownDue.takeIf { d -> d > 0 }); finish() }
+            }
+            .setNegativeButton(getString(R.string.ui_cancel), null)
+            .show()
     }
 
     private fun pickNextDate(task: Task) {

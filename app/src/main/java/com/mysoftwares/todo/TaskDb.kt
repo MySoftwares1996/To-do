@@ -233,6 +233,24 @@ class TaskDb private constructor(private val appContext: Context) :
             put("paused_until", t.pausedUntil)
         }
 
+    /**
+     * Replaces every task with [tasks] in ONE transaction: if anything fails (a bad task, a crash,
+     * storage full) nothing changes and the current tasks stay as they were.
+     */
+    @Synchronized
+    fun replaceAll(tasks: List<Task>) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete("tasks", null, null)
+            tasks.forEach { db.insertOrThrow("tasks", null, values(it.copy(id = 0))) }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        changed()
+    }
+
     @Synchronized
     fun delete(id: Long) {
         writableDatabase.delete("tasks", "id=?", arrayOf(id.toString()))

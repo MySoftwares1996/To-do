@@ -244,8 +244,9 @@ object Backup {
         val current = db.all()
         var count = 0
         if (replace) {
-            current.forEach { AlarmScheduler.cancel(context, it.id); Notifications.cancel(context, it.id); db.delete(it.id) }
-            tasks.forEach { db.save(it.copy(id = 0)); count++ }
+            db.replaceAll(tasks) // all or nothing: a failure leaves the current tasks untouched
+            current.forEach { AlarmScheduler.cancel(context, it.id); Notifications.cancel(context, it.id) }
+            count = tasks.size
         } else {
             val existing = current.map { it.title.trim().lowercase() to it.startAt }.toSet()
             tasks.filter { (it.title.trim().lowercase() to it.startAt) !in existing }
