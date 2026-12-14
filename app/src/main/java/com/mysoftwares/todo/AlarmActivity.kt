@@ -181,7 +181,7 @@ class AlarmActivity : BaseActivity() {
         if (Slots.isAvailable(this, at, taskId)) { TaskActions.snoozeUntil(this, taskId, at, resetCount); next(); return }
         val free = Slots.upcoming(this, taskId, 1, fromMs = at).firstOrNull()
         if (free == null) { TaskActions.snoozeUntil(this, taskId, at, resetCount); next(); return }
-        val taken = Slots.takenTimes(this, taskId).any { kotlin.math.abs(it - at) < maxOf(AlarmPrefs.gapMinutes(this), Slots.STEP_MIN) * 60_000L }
+        val taken = Slots.takenTimes(this, taskId).any { Slots.blocks(it, at, Slots.slotMinutes(this) * 60_000L) }
         androidx.appcompat.app.AlertDialog.Builder(this)
             .setTitle(getString(if (taken) R.string.resched_taken else R.string.resched_outside, slotLabel(at)))
             .setMessage(getString(R.string.resched_use_next, slotLabel(free)))

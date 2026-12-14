@@ -12,8 +12,14 @@ import java.time.ZoneId
 object Slots {
     const val STEP_MIN = 5
 
-    /** True if no time in [taken] is within [slotMs] of [at]. */
-    fun isFree(at: Long, taken: List<Long>, slotMs: Long): Boolean = taken.none { kotlin.math.abs(it - at) < slotMs }
+    /**
+     * A task at [taken] blocks the times from one slot BEFORE it up to one slot after it: with 20-minute slots and a task
+     * at 11:20, 11:00 to 11:35 are blocked, so the next task goes to 11:40 or later (or 10:55 or earlier).
+     */
+    fun blocks(taken: Long, at: Long, slotMs: Long): Boolean = at >= taken - slotMs && at < taken + slotMs
+
+    /** True if no time in [taken] blocks [at]. */
+    fun isFree(at: Long, taken: List<Long>, slotMs: Long): Boolean = taken.none { blocks(it, at, slotMs) }
 
     /**
      * The next [count] free times at or after [from]: on working days, between [startMin] and [endMin]

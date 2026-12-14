@@ -103,7 +103,7 @@ class DayPlanner(
         val slotMs = slotMin * 60_000L
         Slots.grid(startMin, endMin, slotMin).forEach { m ->
             val at = day.atTime(m / 60, m % 60).atZone(zone).toInstant().toEpochMilli()
-            val clash = pending.filter { kotlin.math.abs(it.alarmAt - at) < slotMs }.minByOrNull { kotlin.math.abs(it.alarmAt - at) }
+            val clash = pending.filter { Slots.blocks(it.alarmAt, at, slotMs) }.minByOrNull { kotlin.math.abs(it.alarmAt - at) }
             val mine = current.toLocalDate() == day && current.hour * 60 + current.minute == m
             val past = at <= now
             rows.addView(row(timeText(m), when {

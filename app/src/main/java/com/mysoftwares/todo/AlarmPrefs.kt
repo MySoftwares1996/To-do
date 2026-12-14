@@ -152,7 +152,7 @@ object AlarmPrefs {
         val others = TaskDb.get(c).all()
             .filter { !it.done && it.id != excludeId && !it.isPaused(now) && it.alarmAt >= now - gap }
             .map { it.alarmAt }
-        return Spacing.nextFree(wanted, others, gap, if (group) groupMinutes(c) * 60_000L else -1)
+        return Spacing.nextFree(wanted, others, gap, if (group) groupMinutes(c) * 60_000L else -1, blockBefore = !group)
     }
 
     /** Next working day at the "tomorrow snooze" time, as epoch millis. */
