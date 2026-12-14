@@ -69,6 +69,13 @@ class AlarmReceiver : BroadcastReceiver() {
                     AlarmScheduler.schedule(context, task) // stale (step edited, ticked or already rung)
                     return
                 }
+                // Another step of this same task is still ringing: don't overwrite it, try this one again shortly.
+                val other = AlarmPrefs.stepDue(context, task.id)
+                if (other >= 0 && other != i && AlarmService.ringingTaskId == task.id && task.checklist.getOrNull(other)?.done == false) {
+                    val later = task.checklist.mapIndexed { k, c -> if (k == i) c.copy(at = now + 2 * 60_000L) else c }
+                    AlarmScheduler.schedule(context, db.save(task.copy(checklist = later)))
+                    return
+                }
                 AlarmPrefs.markStepRang(context, task.id, i, step.at)
                 AlarmPrefs.markReminder(context, task.id)
                 AlarmLog.record(context, step.at, now, step.text)
