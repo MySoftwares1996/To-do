@@ -38,8 +38,8 @@ class AlarmActivity : BaseActivity() {
         findViewById<View>(R.id.done).setOnClickListener {
             it.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
             val t = current
-            // All steps ticked: Done asks for the next due date instead.
-            if (t != null && t.checklist.isNotEmpty() && t.checklist.all { c -> c.done }) askNextDue(t)
+            // Some steps ticked but not all: the task is not finished, so ask when to ring next.
+            if (t != null && partial(t)) pickNextRing()
             else { TaskActions.done(this, taskId, shownDue.takeIf { d -> d > 0 }); finish() }
         }
         val s1 = AlarmPrefs.snooze1(this)
@@ -241,10 +241,12 @@ class AlarmActivity : BaseActivity() {
         }
     }
 
-    /** Done turns into "Done · set next date" once every step is ticked. */
+    /** Some, but not all, steps are ticked. */
+    private fun partial(t: Task) = t.checklist.any { it.done } && !t.checklist.all { it.done }
+
+    /** Done stays "Done" (a repeating task moves to its next date by itself); with partial progress it asks the next ring time. */
     private fun updateDoneButton(task: Task) {
-        val all = task.checklist.isNotEmpty() && task.checklist.all { it.done }
-        findViewById<TextView>(R.id.done).text = getString(if (all) R.string.alarm_done_next else R.string.alarm_done)
+        findViewById<TextView>(R.id.done).text = getString(if (partial(task)) R.string.alarm_next_ring else R.string.alarm_done)
     }
 
     private fun tick(index: Int, on: Boolean) {
@@ -260,45 +262,24 @@ class AlarmActivity : BaseActivity() {
         updateDoneButton(saved)
     }
 
-    /** All steps ticked: set a next due date, or just finish (a one-time task has no next date). */
-    private fun askNextDue(task: Task) {
-        androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle(getString(R.string.alarm_all_done_title))
-            .setItems(arrayOf(getString(R.string.alarm_next_date), getString(R.string.alarm_mark_done))) { _, i ->
-                if (i == 0) pickNextDate(task)
-                else { TaskActions.done(this, taskId, shownDue.takeIf { d -> d > 0 }); finish() }
-            }
-            .setNegativeButton(getString(R.string.ui_cancel), null)
-            .show()
-    }
-
-    private fun pickNextDate(task: Task) {
-        val zone = java.time.ZoneId.systemDefault()
-        val suggested = Recurrence.nextAfter(task.startAt, task.repeat, maxOf(System.currentTimeMillis(), task.dueAt), task.workday, task.endOffset)
-            ?.let { java.time.Instant.ofEpochMilli(it).atZone(zone).toLocalDateTime() }
-            ?: java.time.Instant.ofEpochMilli(task.dueAt).atZone(zone).toLocalDateTime().plusDays(1)
-        val dp = com.google.android.material.datepicker.MaterialDatePicker.Builder.datePicker()
-            .setTitleText(getString(R.string.alarm_next_date_title))
-            .setSelection(suggested.toLocalDate().atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli())
+    /** Time only: ring again today at that time (tomorrow if it has already passed). Ticked steps stay ticked. */
+    private fun pickNextRing() {
+        val soon = java.time.LocalDateTime.now().plusHours(1)
+        val picker = com.google.android.material.timepicker.MaterialTimePicker.Builder()
+            .setTimeFormat(
+                if (android.text.format.DateFormat.is24HourFormat(this)) com.google.android.material.timepicker.TimeFormat.CLOCK_24H
+                else com.google.android.material.timepicker.TimeFormat.CLOCK_12H
+            )
+            .setHour(soon.hour).setMinute(soon.minute)
+            .setTitleText(getString(R.string.alarm_next_ring_title))
             .build()
-        dp.addOnPositiveButtonClickListener { utcMs ->
-            val date = java.time.Instant.ofEpochMilli(utcMs).atZone(java.time.ZoneOffset.UTC).toLocalDate()
-            val tp = com.google.android.material.timepicker.MaterialTimePicker.Builder()
-                .setTimeFormat(
-                    if (android.text.format.DateFormat.is24HourFormat(this)) com.google.android.material.timepicker.TimeFormat.CLOCK_24H
-                    else com.google.android.material.timepicker.TimeFormat.CLOCK_12H
-                )
-                .setHour(suggested.hour).setMinute(suggested.minute)
-                .setTitleText(getString(R.string.alarm_next_time_title))
-                .build()
-            tp.addOnPositiveButtonClickListener {
-                val at = date.atTime(tp.hour, tp.minute).atZone(zone).toInstant().toEpochMilli()
-                TaskActions.doneWithNext(this, taskId, shownDue.takeIf { it > 0 }, at)
-                finish()
-            }
-            tp.show(supportFragmentManager, "next_time")
+        picker.addOnPositiveButtonClickListener {
+            var at = java.time.LocalDate.now().atTime(picker.hour, picker.minute)
+            if (!at.isAfter(java.time.LocalDateTime.now())) at = at.plusDays(1)
+            TaskActions.snoozeUntil(this, taskId, at.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli())
+            finish()
         }
-        dp.show(supportFragmentManager, "next_date")
+        picker.show(supportFragmentManager, "next_ring")
     }
 
     private fun show(intent: Intent) {
