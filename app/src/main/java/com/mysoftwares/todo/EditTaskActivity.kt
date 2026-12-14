@@ -173,7 +173,7 @@ class EditTaskActivity : BaseActivity() {
             when {
                 rep.usesEndOffset() -> chooseEndOffset()
                 rep == Repeat.MONTH_WORKDAY -> chooseNth()
-                else -> pickDate()
+                else -> openPlanner()
             }
         }
         whenTime.setOnClickListener { pickTime() }
@@ -262,6 +262,14 @@ class EditTaskActivity : BaseActivity() {
 
 
     /** Android calendar date picker. */
+    /** Day-wise time slots: free slots of a day inside the working hours; "Pick exact time…" opens the clock. */
+    private fun openPlanner() {
+        DayPlanner(this, existing?.id ?: -1, whenAt, onPick = { whenAt = it; showSelections() }, onExactTime = { d ->
+            whenAt = LocalDateTime.of(d, whenAt.toLocalTime()); showSelections()
+            pickTime()
+        }).show()
+    }
+
     private fun pickDate() {
         val todayUtc = LocalDate.now().atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
         val picker = MaterialDatePicker.Builder.datePicker()

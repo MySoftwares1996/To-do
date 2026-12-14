@@ -432,4 +432,12 @@
     <string name="work_footer">తిరిగి షెడ్యూల్ చేసేటప్పుడు ఈ వేళల మధ్య, పని రోజుల్లో, ఖాళీ సమయాలే చూపబడతాయి. మరో పనికి ఉన్న సమయం చూపబడదు, ఫారమ్ కొత్త పనిని తీసుకున్న సమయం నుండి మారుస్తుంది.</string>
     <string name="work_too_short">పని రోజు కనీసం ఒక గంట ఉండాలి.</string>
     <string name="chk_step_date">ఈ దశ తేదీ</string>
+    <string name="plan_title">రోజు వారీ ప్రణాళిక</string>
+    <string name="plan_exact">ఖచ్చితమైన సమయం…</string>
+    <string name="plan_info">పని వేళలు %1$s నుండి %2$s · %3$d నిమిషాల స్లాట్లు</string>
+    <string name="plan_off_day">సెలవు రోజు (వారాంతపు సెలవు, పండుగ లేదా లీవ్)</string>
+    <string name="plan_off_hint">ఇది పని దినం కాదు. ఏ పనికీ లేని స్లాట్లు కింద ఖాళీగా ఉన్నాయి.</string>
+    <string name="plan_free">ఖాళీ</string>
+    <string name="plan_passed">గడిచింది</string>
+    <string name="plan_this_task">ఈ పని</string>
 </resources>

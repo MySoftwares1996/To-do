@@ -675,4 +675,12 @@
     <string name="work_footer">Reschedule offers only free times between these hours, on working days. A time that another task already has is not offered, and the form moves a new task off a taken time.</string>
     <string name="work_too_short">The working day must be at least one hour long.</string>
     <string name="chk_step_date">Date of this step</string>
+    <string name="plan_title">Plan by day</string>
+    <string name="plan_exact">Exact time…</string>
+    <string name="plan_info">Working hours %1$s to %2$s · slots of %3$d min</string>
+    <string name="plan_off_day">Day off (weekly off, holiday or leave)</string>
+    <string name="plan_off_hint">This is not a working day. The slots below are free if no task has them.</string>
+    <string name="plan_free">Free</string>
+    <string name="plan_passed">Passed</string>
+    <string name="plan_this_task">This task</string>
 </resources>

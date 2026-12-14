@@ -46,6 +46,15 @@ object Slots {
         return out
     }
 
+    /** The slot start times of one day, in minutes after midnight: [startMin], then every [stepMin] up to [endMin]. */
+    fun grid(startMin: Int, endMin: Int, stepMin: Int): List<Int> {
+        val step = maxOf(stepMin, STEP_MIN)
+        return generateSequence(startMin) { it + step }.takeWhile { it <= endMin }.toList()
+    }
+
+    /** Length of one slot in minutes: the reminder spacing, at least [STEP_MIN]. */
+    fun slotMinutes(c: Context): Int = maxOf(AlarmPrefs.gapMinutes(c), STEP_MIN)
+
     /** True if [at] is on a working day inside the working hours. */
     fun inWorkingHours(at: Long, startMin: Int, endMin: Int, workingDay: (LocalDate) -> Boolean, zone: ZoneId = ZoneId.systemDefault()): Boolean {
         val t = java.time.Instant.ofEpochMilli(at).atZone(zone)

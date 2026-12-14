@@ -601,4 +601,12 @@
     <string name="work_footer">फिर से तय करते समय केवल इन घंटों के बीच, कार्य दिवसों पर, खाली समय दिखाए जाते हैं। जिस समय पर कोई और कार्य है वह नहीं दिखता, और फ़ॉर्म नए कार्य को लिए हुए समय से हटा देता है।</string>
     <string name="work_too_short">कार्य दिवस कम से कम एक घंटे का होना चाहिए।</string>
     <string name="chk_step_date">इस चरण की तारीख</string>
+    <string name="plan_title">दिन के हिसाब से योजना</string>
+    <string name="plan_exact">सटीक समय…</string>
+    <string name="plan_info">कार्य समय %1$s से %2$s · %3$d मिनट के स्लॉट</string>
+    <string name="plan_off_day">छुट्टी का दिन (साप्ताहिक अवकाश, त्योहार या छुट्टी)</string>
+    <string name="plan_off_hint">यह कार्य दिवस नहीं है। नीचे के स्लॉट तब खाली हैं जब किसी कार्य के पास न हों।</string>
+    <string name="plan_free">खाली</string>
+    <string name="plan_passed">बीत गया</string>
+    <string name="plan_this_task">यह कार्य</string>
 </resources>

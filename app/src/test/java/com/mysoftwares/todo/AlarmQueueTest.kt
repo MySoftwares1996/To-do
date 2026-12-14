@@ -129,4 +129,10 @@ class AlarmQueueTest {
         assertEquals(1_000_000L + 30 * day, next.at)
         assertEquals(-1L, CheckItem("x").nextRound(day).at)
     }
+
+    @Test fun daySlotsRunFromStartToEndInSteps() {
+        assertEquals(listOf(600, 620, 640), Slots.grid(600, 640, 20))
+        assertEquals(30, Slots.grid(10 * 60, 19 * 60 + 30, 20).size)          // 10:00 … 19:20
+        assertEquals(listOf(600, 605), Slots.grid(600, 605, 1))               // never finer than 5 minutes
+    }
 }
