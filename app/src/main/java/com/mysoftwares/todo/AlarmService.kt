@@ -56,7 +56,7 @@ class AlarmService : Service() {
             if (ringingTaskId != id) { if (changed) notifyQueueChanged(); return }
             val db = TaskDb.get(context)
             val now = System.currentTimeMillis()
-            val next = queue.popNext { isDueNow(db.get(it), now) }
+            val next = queue.popNext { isDueNow(db.get(it), now) || AlarmPrefs.stepDue(context, it) >= 0 }
             if (next >= 0) {
                 ringingTaskId = next
                 instance?.showCurrent() ?: Notifications.notify(

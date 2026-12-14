@@ -65,6 +65,27 @@ object TaskActions {
         Notifications.cancelUndo(context)
     }
 
+    /** A ringing checklist step is done: tick it, stop ringing. The task itself stays pending. */
+    fun stepDone(context: Context, id: Long, index: Int) {
+        val db = TaskDb.get(context)
+        val t = db.get(id)
+        if (t != null && !t.done && index in t.checklist.indices) {
+            AlarmScheduler.schedule(context, db.save(t.copy(checklist = t.checklist.mapIndexed { i, c -> if (i == index) c.copy(done = true) else c })))
+        }
+        finishAlarm(context, id)
+    }
+
+    /** Snooze just this checklist step: it rings again after [minutes]. */
+    fun snoozeStep(context: Context, id: Long, index: Int, minutes: Int) {
+        val db = TaskDb.get(context)
+        val t = db.get(id)
+        if (t != null && !t.done && index in t.checklist.indices) {
+            val at = System.currentTimeMillis() + minutes * 60_000L
+            AlarmScheduler.schedule(context, db.save(t.copy(checklist = t.checklist.mapIndexed { i, c -> if (i == index) c.copy(at = at, minutes = -1) else c })))
+        }
+        finishAlarm(context, id)
+    }
+
     fun snooze(context: Context, id: Long, minutes: Int) {
         val db = TaskDb.get(context)
         db.get(id)?.let { t ->
@@ -148,6 +169,7 @@ object TaskActions {
     }
 
     private fun finishAlarm(context: Context, id: Long) {
+        AlarmPrefs.clearStepDue(context, id)
         EarlyChime.stop(id)
         Notifications.cancel(context, id)
         AlarmService.stopIfRinging(context, id)

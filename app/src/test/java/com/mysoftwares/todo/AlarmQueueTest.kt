@@ -159,4 +159,14 @@ class AlarmQueueTest {
         assertEquals(base + 60 * m, moves[1].to)
         assertTrue(Slots.respace(listOf(1L to base), 0, 0) { f, _ -> f }.isEmpty())   // gap 0 = off
     }
+
+    @Test fun checklistStepAlarmIsArmedAtItsOwnTime() {
+        val m = 60_000L
+        val now = 1_000 * 60 * m
+        assertEquals(now + 30 * m, Spacing.stepAlarmAt(now + 30 * m, now, 0))          // ahead: at its time
+        assertEquals(now + 3_000L, Spacing.stepAlarmAt(now - 5 * m, now, 0))           // missed 5 min ago: ring now
+        assertEquals(null, Spacing.stepAlarmAt(now - 5 * m, now, now - 5 * m))         // already rang
+        assertEquals(null, Spacing.stepAlarmAt(now - 60 * m, now, 0))                  // long past: stays quiet
+        assertEquals(null, Spacing.stepAlarmAt(-1, now, 0))                            // no date
+    }
 }

@@ -61,7 +61,24 @@ class AlarmReceiver : BroadcastReceiver() {
                 // Remember which early reminder was shown; the next one (if any) is armed.
                 AlarmScheduler.schedule(context, db.save(task.copy(advanceShownFor = at)))
             }
+            AlarmScheduler.ACTION_STEP -> {
+                // A checklist step reached its own date and time.
+                val i = intent.getIntExtra(AlarmScheduler.EXTRA_STEP, -1)
+                val step = task.checklist.getOrNull(i)
+                if (step == null || step.done || step.at < 0 || step.at > now + 60_000 || AlarmPrefs.stepRangAt(context, task.id, i) == step.at) {
+                    AlarmScheduler.schedule(context, task) // stale (step edited, ticked or already rung)
+                    return
+                }
+                AlarmPrefs.markStepRang(context, task.id, i, step.at)
+                AlarmPrefs.markReminder(context, task.id)
+                AlarmLog.record(context, step.at, now, step.text)
+                AlarmPrefs.setStepDue(context, task.id, i)
+                if (AlarmPrefs.isQuietNow(context) && !task.important) Notifications.showDue(context, task, silent = true)
+                else if (task.remindType == RemindType.NOTIFICATION) Notifications.showDue(context, task)
+                else ring(context, task)
+            }
             AlarmScheduler.ACTION_ALARM -> {
+                AlarmPrefs.clearStepDue(context, task.id) // the task's own alarm: show the whole task
                 // Stale alarm (task was edited to a later time) – just re-arm.
                 if (task.alarmAt > now + 60_000 || task.alarmAt == task.rangFor) {
                     AlarmScheduler.schedule(context, task)

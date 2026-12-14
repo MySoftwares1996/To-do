@@ -19,6 +19,8 @@ class AlarmActivity : BaseActivity() {
     private var taskId: Long = -1
     private var shownDue: Long = 0
     private var current: Task? = null
+    /** A checklist step is ringing (its time came): Done / snooze act on that step only. */
+    private var stepIdx = -1
     private var expandedSteps = false
     /** The "move it to another day?" question was already asked for this ring. */
     private var askedSnoozeFor = ""
@@ -42,6 +44,7 @@ class AlarmActivity : BaseActivity() {
         findViewById<View>(R.id.done).setOnClickListener {
             it.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
             val t = current
+            if (stepIdx >= 0) { TaskActions.stepDone(this, taskId, stepIdx); next(); return@setOnClickListener }
             // Some steps ticked but not all: the task is not finished, so ask when to ring next.
             if (t != null && partial(t)) pickNextRing()
             else { TaskActions.done(this, taskId, shownDue.takeIf { d -> d > 0 }, offerUndo = true); next() }
@@ -50,11 +53,11 @@ class AlarmActivity : BaseActivity() {
         val s2 = AlarmPrefs.snooze2(this)
         findViewById<TextView>(R.id.snooze10).apply {
             text = AlarmPrefs.label(s1)
-            setOnClickListener { TaskActions.snooze(this@AlarmActivity, taskId, s1); next() }
+            setOnClickListener { if (stepIdx >= 0) TaskActions.snoozeStep(this@AlarmActivity, taskId, stepIdx, s1) else TaskActions.snooze(this@AlarmActivity, taskId, s1); next() }
         }
         findViewById<TextView>(R.id.snooze60).apply {
             text = AlarmPrefs.label(s2)
-            setOnClickListener { TaskActions.snooze(this@AlarmActivity, taskId, s2); next() }
+            setOnClickListener { if (stepIdx >= 0) TaskActions.snoozeStep(this@AlarmActivity, taskId, stepIdx, s2) else TaskActions.snooze(this@AlarmActivity, taskId, s2); next() }
         }
         findViewById<View>(R.id.snooze_more).setOnClickListener { moreSnooze() }
         show(intent)
@@ -333,7 +336,11 @@ class AlarmActivity : BaseActivity() {
 
     /** Done stays "Done" (a repeating task moves to its next date by itself); with partial progress it asks the next ring time. */
     private fun updateDoneButton(task: Task) {
-        findViewById<TextView>(R.id.done).text = getString(if (partial(task)) R.string.alarm_next_ring else R.string.alarm_done)
+        findViewById<TextView>(R.id.done).text = getString(when {
+            stepIdx >= 0 -> R.string.alarm_step_done
+            partial(task) -> R.string.alarm_next_ring
+            else -> R.string.alarm_done
+        })
     }
 
     private fun tick(index: Int, on: Boolean) {
@@ -375,8 +382,13 @@ class AlarmActivity : BaseActivity() {
         val task = TaskDb.get(this).get(taskId)
         if (task == null || task.done) { finish(); return }
         shownDue = task.dueAt
-        findViewById<TextView>(R.id.title).text = task.title
-        val due = getString(R.string.alarm_due, TaskAdapter.friendlyTime(task.dueAt))
+        val si = AlarmPrefs.stepDue(this, taskId)
+        val ringingStep = task.checklist.getOrNull(si)?.takeIf { si >= 0 && !it.done }
+        stepIdx = if (ringingStep != null) si else -1
+        findViewById<View>(R.id.snooze_more).visibility = if (stepIdx >= 0) View.GONE else View.VISIBLE
+        findViewById<TextView>(R.id.title).text = ringingStep?.text ?: task.title
+        val due = if (ringingStep != null) getString(R.string.alarm_step_of, task.title)
+        else getString(R.string.alarm_due, TaskAdapter.friendlyTime(task.dueAt))
         findViewById<TextView>(R.id.due).text = if (task.checklist.isEmpty()) due
         else due + "\n" + getString(R.string.alarm_checklist, task.checklist.count { it.done }, task.checklist.size)
         showChecklist(task)

@@ -445,4 +445,6 @@
     <string name="respace_found">%1$d పనులు %2$d నిమిషాల కంటే దగ్గరగా ఉన్నాయి</string>
     <string name="respace_move">వాటిని తరలించు</string>
     <string name="respace_done">%1$d పనులు తరలించబడ్డాయి</string>
+    <string name="alarm_step_done">దశ పూర్తి</string>
+    <string name="alarm_step_of">దశ: %1$s</string>
 </resources>

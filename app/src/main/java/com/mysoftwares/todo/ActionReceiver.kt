@@ -22,6 +22,8 @@ class ActionReceiver : BroadcastReceiver() {
                 val note = androidx.core.app.RemoteInput.getResultsFromIntent(intent)?.getCharSequence(KEY_NOTE)?.toString().orEmpty()
                 TaskActions.done(context, id, intent.getLongExtra(EXTRA_DUE, 0).takeIf { it > 0 }, note, offerUndo = true)
             }
+            ACTION_STEP_DONE -> TaskActions.stepDone(context, id, intent.getIntExtra(EXTRA_STEP, -1))
+            ACTION_STEP_SNOOZE -> TaskActions.snoozeStep(context, id, intent.getIntExtra(EXTRA_STEP, -1), AlarmPrefs.snooze1(context))
             ACTION_SNOOZE -> TaskActions.snooze(context, id, AlarmPrefs.snooze1(context))
             ACTION_SNOOZE_HOUR -> TaskActions.snooze(context, id, 60)
             ACTION_SNOOZE_TOMORROW -> TaskActions.snoozeUntil(context, id, AlarmPrefs.tomorrowMorning(context))
@@ -36,6 +38,8 @@ class ActionReceiver : BroadcastReceiver() {
         const val ACTION_UNDO = "com.mysoftwares.todo.UNDO_DONE"
         const val ACTION_DONE_NOTE = "com.mysoftwares.todo.DONE_NOTE"
         const val ACTION_TICK = "com.mysoftwares.todo.TICK_STEP"
+        const val ACTION_STEP_DONE = "com.mysoftwares.todo.STEP_DONE"
+        const val ACTION_STEP_SNOOZE = "com.mysoftwares.todo.STEP_SNOOZE"
         const val EXTRA_STEP = "step"
 
         /** Widget: tick one checklist step. */
@@ -48,6 +52,18 @@ class ActionReceiver : BroadcastReceiver() {
                     .putExtra(AlarmScheduler.EXTRA_TASK_ID, id)
                     .putExtra(EXTRA_STEP, step)
                     .putExtra(EXTRA_DUE, due),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+        /** Notification button for a ringing checklist step (tick it, or snooze just that step). */
+        fun stepIntent(context: Context, id: Long, step: Int, action: String): PendingIntent =
+            PendingIntent.getBroadcast(
+                context, (id * 100 + step).toInt() + if (action == ACTION_STEP_DONE) 9_000_000 else 9_500_000,
+                Intent(context, ActionReceiver::class.java)
+                    .setAction(action)
+                    .setData(Uri.parse("todo://step/$id/$step/$action"))
+                    .putExtra(AlarmScheduler.EXTRA_TASK_ID, id)
+                    .putExtra(EXTRA_STEP, step),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
         const val KEY_NOTE = "note"

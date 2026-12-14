@@ -112,6 +112,15 @@ object AlarmPrefs {
         groupMinutes(c) * 60_000L,
     )
 
+    /** The checklist step that is ringing for a task (-1 = none), and the time of the last step alarm that rang. */
+    fun stepDue(c: Context, taskId: Long): Int = prefs(c).getInt("step_due_$taskId", -1)
+    fun setStepDue(c: Context, taskId: Long, index: Int) = prefs(c).edit().putInt("step_due_$taskId", index).apply()
+    fun clearStepDue(c: Context, taskId: Long) {
+        if (prefs(c).contains("step_due_$taskId")) prefs(c).edit().remove("step_due_$taskId").apply()
+    }
+    fun stepRangAt(c: Context, taskId: Long, index: Int): Long = prefs(c).getLong("step_rang_${taskId}_$index", 0)
+    fun markStepRang(c: Context, taskId: Long, index: Int, at: Long) = prefs(c).edit().putLong("step_rang_${taskId}_$index", at).apply()
+
     /** Working hours (minutes after midnight): reminders are offered only inside them. Default 10:00 to 7:30 PM. */
     fun workStartMinutes(c: Context) = prefs(c).getInt("work_start", 10 * 60)
     fun workEndMinutes(c: Context) = prefs(c).getInt("work_end", 19 * 60 + 30)

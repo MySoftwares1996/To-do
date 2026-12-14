@@ -96,8 +96,9 @@ object Slots {
     /** Alarm times of the other pending tasks. */
     fun takenTimes(c: Context, excludeId: Long): List<Long> {
         val now = System.currentTimeMillis()
-        return TaskDb.get(c).all().filter { !it.done && it.id != excludeId && !it.isPaused(now) && it.alarmAt >= now - slotMs(c) }
-            .map { it.alarmAt }
+        val pending = TaskDb.get(c).all().filter { !it.done && it.id != excludeId && !it.isPaused(now) }
+        return pending.filter { it.alarmAt >= now - slotMs(c) }.map { it.alarmAt } +
+            pending.flatMap { t -> t.checklist.filter { !it.done && it.at >= now - slotMs(c) }.map { it.at } } // steps ring too
     }
 
     fun upcoming(

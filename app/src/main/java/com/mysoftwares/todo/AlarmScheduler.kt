@@ -21,6 +21,10 @@ object AlarmScheduler {
     const val ACTION_ADVANCE = "com.mysoftwares.todo.ADVANCE"
     const val ACTION_SUMMARY = "com.mysoftwares.todo.SUMMARY"
     const val ACTION_BACKUP = "com.mysoftwares.todo.BACKUP"
+    const val ACTION_STEP = "com.mysoftwares.todo.STEP"
+    const val EXTRA_STEP = "step"
+    /** Steps beyond this many have no alarm of their own. */
+    const val MAX_STEPS = 16
     const val EXTRA_TASK_ID = "task_id"
 
     fun schedule(context: Context, task: Task) {
@@ -48,6 +52,7 @@ object AlarmScheduler {
         val am = context.getSystemService(AlarmManager::class.java)
         am.cancel(alarmIntent(context, id, ACTION_ALARM))
         am.cancel(alarmIntent(context, id, ACTION_ADVANCE))
+        for (i in 0 until MAX_STEPS) am.cancel(stepIntent(context, id, i))
     }
 
     /** Re-arm every pending task. Safe to call any time (app start, boot, time change). */
@@ -126,6 +131,16 @@ object AlarmScheduler {
         }
         // Fallback (exact alarms disabled by the user): still fires in Doze, may be a few minutes late.
         am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, op)
+    }
+
+    private fun stepIntent(context: Context, id: Long, step: Int): PendingIntent {
+        val i = Intent(context, AlarmReceiver::class.java)
+            .setAction(ACTION_STEP)
+            .setData(Uri.parse("todo://task/$id/step/$step"))
+            .putExtra(EXTRA_TASK_ID, id)
+            .putExtra(EXTRA_STEP, step)
+        val code = 1_000_000_000 + (id % 30_000).toInt() * 32 + step
+        return PendingIntent.getBroadcast(context, code, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
     private fun alarmIntent(context: Context, id: Long, action: String): PendingIntent {

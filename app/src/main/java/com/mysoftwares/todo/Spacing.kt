@@ -7,6 +7,17 @@ object Spacing {
         gapMs > 0 && lastAt > 0 && !sameTask && now - lastAt < gapMs && now - lastAt > groupMs
 
     /**
+     * When the alarm of one checklist step should be armed: at its own time if that is ahead; a few seconds from now
+     * if it was due in the last 15 minutes and has not rung yet (phone was off); otherwise not at all.
+     */
+    fun stepAlarmAt(stepAt: Long, now: Long, rungAt: Long): Long? = when {
+        stepAt < 0 -> null
+        stepAt > now -> stepAt
+        stepAt > now - 15 * 60_000L && rungAt != stepAt -> now + 3_000L
+        else -> null
+    }
+
+    /**
      * The longest a reminder may be held back, counted from its own due time. Past that it rings
      * (it joins the ringing session when another is ringing) instead of waiting behind others.
      */

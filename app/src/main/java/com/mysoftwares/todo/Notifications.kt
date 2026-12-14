@@ -108,10 +108,14 @@ object Notifications {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        // A checklist step is ringing: its text is the title and the buttons act on that step only.
+        val stepIdx = AlarmPrefs.stepDue(context, task.id)
+        val step = task.checklist.getOrNull(stepIdx)?.takeIf { stepIdx >= 0 && !it.done }
         val b = NotificationCompat.Builder(context, if (fallback) CH_ALARM_FALLBACK else CH_ALARM)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle((if (task.important) "⚠ " else "⏰ ") + task.title)
-            .setContentText(alarmText(task) + if (more > 0) "  ·  " + context.getString(R.string.q_more_due, more) else "")
+            .setContentTitle((if (task.important) "⚠ " else "⏰ ") + (step?.text ?: task.title))
+            .setContentText((if (step != null) context.getString(R.string.alarm_step_of, task.title) else alarmText(task)) +
+                if (more > 0) "  ·  " + context.getString(R.string.q_more_due, more) else "")
             .setStyle(NotificationCompat.BigTextStyle().bigText(
                 alarmText(task) + (if (more > 0) "\n" + context.getString(R.string.q_more_due, more) else "") +
                     if (task.notes.isNotBlank()) "\n${task.notes}" else ""))
@@ -122,9 +126,14 @@ object Notifications {
             .setAutoCancel(false)
             .setFullScreenIntent(fullScreen, true)
             .setContentIntent(fullScreen)
-            .addAction(0, context.getString(R.string.msg_done), ActionReceiver.intent(context, task.id, ActionReceiver.ACTION_DONE, task.dueAt))
-            .addAction(0, context.getString(R.string.n_snooze, AlarmPrefs.label(AlarmPrefs.snooze1(context))), ActionReceiver.intent(context, task.id, ActionReceiver.ACTION_SNOOZE))
-            .addAction(0, AlarmPrefs.tomorrowLabel(context), ActionReceiver.intent(context, task.id, ActionReceiver.ACTION_SNOOZE_TOMORROW))
+        if (step != null) {
+            b.addAction(0, context.getString(R.string.alarm_step_done), ActionReceiver.stepIntent(context, task.id, stepIdx, ActionReceiver.ACTION_STEP_DONE))
+            b.addAction(0, context.getString(R.string.n_snooze, AlarmPrefs.label(AlarmPrefs.snooze1(context))), ActionReceiver.stepIntent(context, task.id, stepIdx, ActionReceiver.ACTION_STEP_SNOOZE))
+        } else {
+            b.addAction(0, context.getString(R.string.msg_done), ActionReceiver.intent(context, task.id, ActionReceiver.ACTION_DONE, task.dueAt))
+            b.addAction(0, context.getString(R.string.n_snooze, AlarmPrefs.label(AlarmPrefs.snooze1(context))), ActionReceiver.intent(context, task.id, ActionReceiver.ACTION_SNOOZE))
+            b.addAction(0, AlarmPrefs.tomorrowLabel(context), ActionReceiver.intent(context, task.id, ActionReceiver.ACTION_SNOOZE_TOMORROW))
+        }
         if (fallback) {
             b.setSound(alarmSound(), android.media.AudioManager.STREAM_ALARM)
             b.setVibrate(longArrayOf(0, 800, 400, 800))
