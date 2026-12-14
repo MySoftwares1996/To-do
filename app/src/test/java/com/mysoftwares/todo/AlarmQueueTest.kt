@@ -1,0 +1,72 @@
+package com.mysoftwares.todo
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AlarmQueueTest {
+    @Test fun keepsOrderAndIgnoresDuplicates() {
+        val q = AlarmQueue()
+        assertTrue(q.add(3)); assertTrue(q.add(1)); assertFalse(q.add(3)); assertTrue(q.add(2))
+        assertEquals(listOf(3L, 1L, 2L), q.toList())
+        assertEquals(3, q.size())
+    }
+
+    @Test fun popNextSkipsTasksThatAreNoLongerDue() {
+        val q = AlarmQueue()
+        q.add(10); q.add(11); q.add(12)
+        val due = setOf(12L)
+        assertEquals(12L, q.popNext { it in due }) // 10 and 11 were snoozed meanwhile
+        assertEquals(0, q.size())
+        assertEquals(-1L, q.popNext { true })
+    }
+
+    @Test fun removeReportsWhetherItWasQueued() {
+        val q = AlarmQueue()
+        q.add(5)
+        assertTrue(q.remove(5)); assertFalse(q.remove(5))
+    }
+
+    @Test fun clearEmptiesTheQueue() {
+        val q = AlarmQueue()
+        q.add(1); q.add(2); q.clear()
+        assertEquals(emptyList<Long>(), q.toList())
+    }
+
+    @Test fun quietHoursCrossMidnight() {
+        // 22:00 -> 07:00
+        assertTrue(QuietHours.contains(22 * 60, 7 * 60, 23 * 60))
+        assertTrue(QuietHours.contains(22 * 60, 7 * 60, 3 * 60))
+        assertFalse(QuietHours.contains(22 * 60, 7 * 60, 7 * 60))
+        assertFalse(QuietHours.contains(22 * 60, 7 * 60, 12 * 60))
+        // same-day window and empty window
+        assertTrue(QuietHours.contains(13 * 60, 14 * 60, 13 * 60 + 30))
+        assertFalse(QuietHours.contains(8 * 60, 8 * 60, 8 * 60))
+    }
+
+    @Test fun spacingMovesToTheNextFreeSlot() {
+        val m = 60_000L
+        val gap = 15 * m
+        val ten = 10 * 60 * m
+        assertEquals(ten + gap, Spacing.nextFree(ten, listOf(ten), gap))                   // same minute -> +15
+        assertEquals(ten + 2 * gap, Spacing.nextFree(ten + 5 * m, listOf(ten, ten + gap), gap)) // chain of reminders
+        assertEquals(ten, Spacing.nextFree(ten, listOf(ten + 3 * gap), gap))               // far away: unchanged
+        assertEquals(ten, Spacing.nextFree(ten, listOf(ten), 0))                           // 0 = off
+        assertEquals(ten + gap, Spacing.nextFree(ten + 10 * m, listOf(ten + 5 * m), gap).let { it - 5 * m }) // 10:20 vs 10:05 -> ok
+    }
+
+    @Test fun reminderWaitsOnlyForAnotherTasksReminder() {
+        val m = 60_000L
+        val gap = 20 * m
+        // 10 minutes after another task's reminder: too soon
+        assertTrue(Spacing.tooSoon(now = 10 * m, lastAt = 0 + 1, gapMs = gap, sameTask = false))
+        // 25 minutes after: fine
+        assertFalse(Spacing.tooSoon(now = 26 * m, lastAt = 1, gapMs = gap, sameTask = false))
+        // the repeat of the same Important task follows its own interval
+        assertFalse(Spacing.tooSoon(now = 10 * m, lastAt = 1, gapMs = gap, sameTask = true))
+        // nothing fired yet, or the feature is off
+        assertFalse(Spacing.tooSoon(now = 10 * m, lastAt = 0, gapMs = gap, sameTask = false))
+        assertFalse(Spacing.tooSoon(now = 10 * m, lastAt = 1, gapMs = 0, sameTask = false))
+    }
+}

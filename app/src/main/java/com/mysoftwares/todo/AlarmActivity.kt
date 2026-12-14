@@ -20,6 +20,10 @@ class AlarmActivity : BaseActivity() {
     private var shownDue: Long = 0
     private var current: Task? = null
     private var expandedSteps = false
+    /** The "move it to another day?" question was already asked for this ring. */
+    private var askedSnoozeFor = ""
+    /** Running animations, stopped when the screen goes away (no battery use after the alarm). */
+    private val animators = mutableListOf<android.animation.Animator>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -40,17 +44,17 @@ class AlarmActivity : BaseActivity() {
             val t = current
             // Some steps ticked but not all: the task is not finished, so ask when to ring next.
             if (t != null && partial(t)) pickNextRing()
-            else { TaskActions.done(this, taskId, shownDue.takeIf { d -> d > 0 }); finish() }
+            else { TaskActions.done(this, taskId, shownDue.takeIf { d -> d > 0 }, offerUndo = true); next() }
         }
         val s1 = AlarmPrefs.snooze1(this)
         val s2 = AlarmPrefs.snooze2(this)
         findViewById<TextView>(R.id.snooze10).apply {
             text = AlarmPrefs.label(s1)
-            setOnClickListener { TaskActions.snooze(this@AlarmActivity, taskId, s1); finish() }
+            setOnClickListener { TaskActions.snooze(this@AlarmActivity, taskId, s1); next() }
         }
         findViewById<TextView>(R.id.snooze60).apply {
             text = AlarmPrefs.label(s2)
-            setOnClickListener { TaskActions.snooze(this@AlarmActivity, taskId, s2); finish() }
+            setOnClickListener { TaskActions.snooze(this@AlarmActivity, taskId, s2); next() }
         }
         findViewById<View>(R.id.snooze_more).setOnClickListener { moreSnooze() }
         show(intent)
@@ -111,6 +115,7 @@ class AlarmActivity : BaseActivity() {
                 startDelay = delay
                 interpolator = android.view.animation.DecelerateInterpolator()
                 repeatCount = ValueAnimator.INFINITE
+                animators += this
                 start()
             }
         }
@@ -124,6 +129,7 @@ class AlarmActivity : BaseActivity() {
             interpolator = android.view.animation.AccelerateDecelerateInterpolator()
             repeatCount = ValueAnimator.INFINITE
             repeatMode = ValueAnimator.REVERSE
+            animators += this
             start()
         }
         // The card floats in gently.
@@ -152,15 +158,15 @@ class AlarmActivity : BaseActivity() {
         if (tonight != null) {
             val at = tonight.atZone(zone).toInstant().toEpochMilli()
             labels += getString(R.string.resched_tonight, timeFmt.format(java.util.Date(at)))
-            actions += { TaskActions.snoozeUntil(this, taskId, at); finish() }
+            actions += { TaskActions.snoozeUntil(this, taskId, at); next() }
         }
         labels += AlarmPrefs.tomorrowLabel(this)
-        actions += { TaskActions.snoozeUntil(this, taskId, AlarmPrefs.tomorrowMorning(this)); finish() }
+        actions += { TaskActions.snoozeUntil(this, taskId, AlarmPrefs.tomorrowMorning(this)); next() }
         labels += getString(R.string.resched_pick)
         actions += { pickDateTime() }
-        labels += getString(R.string.snooze_5_min); actions += { TaskActions.snooze(this, taskId, 5); finish() }
-        labels += getString(R.string.snooze_30_min); actions += { TaskActions.snooze(this, taskId, 30); finish() }
-        labels += getString(R.string.snooze_2_hours); actions += { TaskActions.snooze(this, taskId, 120); finish() }
+        labels += getString(R.string.snooze_5_min); actions += { TaskActions.snooze(this, taskId, 5); next() }
+        labels += getString(R.string.snooze_30_min); actions += { TaskActions.snooze(this, taskId, 30); next() }
+        labels += getString(R.string.snooze_2_hours); actions += { TaskActions.snooze(this, taskId, 120); next() }
         androidx.appcompat.app.AlertDialog.Builder(this)
             .setTitle(getString(R.string.resched_title))
             .setItems(labels.toTypedArray()) { _, i -> actions[i]() }
@@ -168,7 +174,7 @@ class AlarmActivity : BaseActivity() {
     }
 
     /** Pick a date, then a time, and ring again then. */
-    private fun pickDateTime() {
+    private fun pickDateTime(resetCount: Boolean = false) {
         val zone = java.time.ZoneId.systemDefault()
         val picker = com.google.android.material.datepicker.MaterialDatePicker.Builder.datePicker()
             .setTitleText(getString(R.string.resched_pick_date))
@@ -193,12 +199,76 @@ class AlarmActivity : BaseActivity() {
                 if (at <= System.currentTimeMillis()) {
                     android.widget.Toast.makeText(this, getString(R.string.resched_past), android.widget.Toast.LENGTH_LONG).show()
                 } else {
-                    TaskActions.snoozeUntil(this, taskId, at); finish()
+                    TaskActions.snoozeUntil(this, taskId, at, resetCount); next()
                 }
             }
             tp.show(supportFragmentManager, "resched_time")
         }
         picker.show(supportFragmentManager, "resched_date")
+    }
+
+    /** The handled task is gone: show the next one that came due together with it, or close. */
+    private fun next() {
+        val nextId = AlarmService.ringingTaskId
+        if (nextId >= 0 && nextId != taskId) {
+            expandedSteps = false
+            show(Intent().putExtra(AlarmScheduler.EXTRA_TASK_ID, nextId))
+            findViewById<View>(R.id.alarm_scroll).scrollTo(0, 0)
+        } else finish()
+    }
+
+    /** "+2 more due now": tap to see them and snooze them all at once. */
+    private fun updateQueueChip() {
+        val chip = findViewById<TextView>(R.id.queue_chip)
+        val n = AlarmService.queuedCount()
+        if (n == 0) { chip.visibility = View.GONE; return }
+        chip.visibility = View.VISIBLE
+        chip.text = getString(R.string.q_more_due, n) + " ›"
+        chip.setOnClickListener {
+            val db = TaskDb.get(this)
+            val tasks = AlarmService.queuedIds().mapNotNull { db.get(it) }
+            if (tasks.isEmpty()) return@setOnClickListener
+            androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle(getString(R.string.q_title, tasks.size))
+                .setMessage(tasks.joinToString("\n") { "• " + it.title })
+                .setPositiveButton(getString(R.string.q_snooze_all, AlarmPrefs.label(AlarmPrefs.snooze2(this)))) { _, _ ->
+                    tasks.forEach { TaskActions.snooze(this, it.id, AlarmPrefs.snooze2(this)) }
+                    updateQueueChip()
+                }
+                .setNegativeButton(getString(R.string.msg_later), null)
+                .show()
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        AlarmService.onQueueChanged = { updateQueueChip() }
+        updateQueueChip()
+    }
+
+    override fun onStop() {
+        if (AlarmService.onQueueChanged != null) AlarmService.onQueueChanged = null
+        super.onStop()
+    }
+
+    override fun onDestroy() {
+        animators.forEach { it.cancel() }
+        animators.clear()
+        super.onDestroy()
+    }
+
+    /** After 3 snoozes: "Move it to another day?" */
+    private fun askMoveDay(task: Task) {
+        if (isFinishing || isDestroyed) return
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(getString(R.string.snz_title, task.snoozeCount))
+            .setMessage(getString(R.string.snz_msg, task.title))
+            .setPositiveButton(getString(R.string.snz_next_day)) { _, _ ->
+                TaskActions.snoozeUntil(this, taskId, AlarmPrefs.tomorrowMorning(this), resetCount = true); next()
+            }
+            .setNeutralButton(getString(R.string.snz_pick_day)) { _, _ -> pickDateTime(resetCount = true) }
+            .setNegativeButton(getString(R.string.snz_keep), null)
+            .show()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -219,7 +289,7 @@ class AlarmActivity : BaseActivity() {
         val shown = if (expandedSteps || task.checklist.size <= 4) task.checklist.size else 3
         task.checklist.take(shown).forEachIndexed { i, item ->
             val cb = android.widget.CheckBox(this).apply {
-                text = item.text
+                text = item.text + (if (item.minutes >= 0) "  ·  " + item.timeText() else "")
                 isChecked = item.done
                 setTextColor(android.graphics.Color.WHITE)
                 textSize = 14.5f
@@ -277,12 +347,13 @@ class AlarmActivity : BaseActivity() {
             var at = java.time.LocalDate.now().atTime(picker.hour, picker.minute)
             if (!at.isAfter(java.time.LocalDateTime.now())) at = at.plusDays(1)
             TaskActions.snoozeUntil(this, taskId, at.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli())
-            finish()
+            next()
         }
         picker.show(supportFragmentManager, "next_ring")
     }
 
     private fun show(intent: Intent) {
+        updateQueueChip()
         taskId = intent.getLongExtra(AlarmScheduler.EXTRA_TASK_ID, -1)
         val task = TaskDb.get(this).get(taskId)
         if (task == null || task.done) { finish(); return }
@@ -292,10 +363,24 @@ class AlarmActivity : BaseActivity() {
         findViewById<TextView>(R.id.due).text = if (task.checklist.isEmpty()) due
         else due + "\n" + getString(R.string.alarm_checklist, task.checklist.count { it.done }, task.checklist.size)
         showChecklist(task)
+        // Snoozed again and again: offer to move the task to another day (once per ring).
+        val key = "${task.id}:${task.dueAt}:${task.snoozeCount}"
+        if (task.snoozeCount >= 3 && askedSnoozeFor != key) {
+            askedSnoozeFor = key
+            window.decorView.post { askMoveDay(task) }
+        }
         findViewById<TextView>(R.id.notes).apply {
             text = task.notes
             // Phone numbers, emails and links open with a tap; long-press to copy.
-            android.text.util.Linkify.addLinks(this, android.text.util.Linkify.ALL)
+            // Web links and emails, and phone numbers only when they look like one (not account numbers / UTR).
+            android.text.util.Linkify.addLinks(this, android.text.util.Linkify.WEB_URLS or android.text.util.Linkify.EMAIL_ADDRESSES)
+            android.text.util.Linkify.addLinks(
+                this,
+                java.util.regex.Pattern.compile("""(?<![\dA-Za-z])(?:(?:\+?91[ -]?|0)?[6-9]\d{4}[ -]?\d{5}|0\d{2,4}[ -]\d{6,8})(?![\dA-Za-z])"""),
+                "tel:",
+                null,
+                { _, url -> url.filter { c -> c.isDigit() || c == '+' } },
+            )
             setLinkTextColor(android.graphics.Color.WHITE)
             setTextIsSelectable(true)
             visibility = if (task.notes.isBlank()) View.GONE else View.VISIBLE

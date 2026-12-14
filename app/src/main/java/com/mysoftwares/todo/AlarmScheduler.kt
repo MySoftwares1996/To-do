@@ -35,11 +35,12 @@ object AlarmScheduler {
             setAlarm(context, at, alarmIntent(context, task.id, ACTION_ALARM))
         }
 
-        // Advance ("due tomorrow") reminder, only if still in the future.
-        task.nextAdvanceAfter(now)?.let { at ->
-            if (task.snoozeUntil == 0L) {
-                setAlarm(context, at, alarmIntent(context, task.id, ACTION_ADVANCE))
-            }
+        // Advance ("due tomorrow") reminder, only if still in the future, or the time an early
+        // reminder was moved to so that reminders keep their gap.
+        val deferred = AlarmPrefs.advanceDeferAt(context, task.id).takeIf { it > now }
+        val advanceAt = listOfNotNull(task.nextAdvanceAfter(now), deferred).minOrNull()
+        if (advanceAt != null && task.snoozeUntil == 0L) {
+            setAlarm(context, advanceAt, alarmIntent(context, task.id, ACTION_ADVANCE))
         }
     }
 
@@ -52,7 +53,15 @@ object AlarmScheduler {
     /** Re-arm every pending task. Safe to call any time (app start, boot, time change). */
     fun rescheduleAll(context: Context) {
         try {
-            TaskDb.get(context).all().forEach { schedule(context, it) }
+            val db = TaskDb.get(context)
+            val now = System.currentTimeMillis()
+            // Alarms missed hours ago (phone off, long update…) do not all ring at once: they stay as
+            // overdue tasks and appear in ONE notice. Important tasks keep ringing (they nag until done).
+            val staleLimit = now - 6 * 3_600_000L
+            val stale = db.all().filter { !it.done && !it.important && it.alarmAt != it.rangFor && it.alarmAt < staleLimit }
+            stale.forEach { db.save(it.copy(rangFor = it.alarmAt, snoozeUntil = 0, autoRepeat = false)) }
+            if (stale.isNotEmpty()) Notifications.showCaughtUp(context, stale)
+            db.all().forEach { schedule(context, it) }
             scheduleSummary(context)
             scheduleBackup(context)
             Notifications.updateBadge(context)

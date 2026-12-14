@@ -22,11 +22,15 @@ object Notifications {
     /** Early reminders: silent channel, the app plays the sound 5 times itself (EarlyChime). */
     const val CH_EARLY = "early_v1"
     /** Silent "3 overdue tasks" notification that puts the count on the app icon. */
-    const val CH_BADGE = "badge_v1"
-    private const val BADGE_ID = Int.MAX_VALUE - 5
+    const val CH_BADGE = "badge_v2"
+    /** Short "Marked done · Undo" notice. */
+    const val CH_UNDO = "undo_v1"
+    private const val UNDO_ID = NotificationIds.UNDO
+    private const val BADGE_ID = NotificationIds.BADGE
 
     fun createChannels(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
+        runCatching { nm.deleteNotificationChannel("badge_v1") } // replaced by badge_v2
         val alarmAudio = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_ALARM)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
@@ -60,7 +64,14 @@ object Notifications {
             }
         )
         nm.createNotificationChannel(
-            NotificationChannel(CH_BADGE, context.getString(R.string.ch_badge), NotificationManager.IMPORTANCE_MIN).apply {
+            NotificationChannel(CH_UNDO, context.getString(R.string.ch_undo), NotificationManager.IMPORTANCE_LOW).apply {
+                description = context.getString(R.string.ch_undo_desc)
+                setSound(null, null)
+                enableVibration(false)
+            }
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(CH_BADGE, context.getString(R.string.ch_badge), NotificationManager.IMPORTANCE_LOW).apply {
                 description = context.getString(R.string.ch_badge_desc)
                 setSound(null, null)
                 enableVibration(false)
@@ -89,7 +100,7 @@ object Notifications {
         else Res.f(R.string.n_due, formatTime(task.dueAt))
 
     /** The ringing notification: full-screen alarm over the lock screen + Done/Snooze buttons. */
-    fun buildAlarm(context: Context, task: Task, fallback: Boolean): Notification {
+    fun buildAlarm(context: Context, task: Task, fallback: Boolean, more: Int = 0): Notification {
         val fullScreen = PendingIntent.getActivity(
             context, task.id.toInt(),
             Intent(context, AlarmActivity::class.java)
@@ -100,9 +111,10 @@ object Notifications {
         val b = NotificationCompat.Builder(context, if (fallback) CH_ALARM_FALLBACK else CH_ALARM)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle((if (task.important) "⚠ " else "⏰ ") + task.title)
-            .setContentText(alarmText(task))
+            .setContentText(alarmText(task) + if (more > 0) "  ·  " + context.getString(R.string.q_more_due, more) else "")
             .setStyle(NotificationCompat.BigTextStyle().bigText(
-                alarmText(task) + if (task.notes.isNotBlank()) "\n${task.notes}" else ""))
+                alarmText(task) + (if (more > 0) "\n" + context.getString(R.string.q_more_due, more) else "") +
+                    if (task.notes.isNotBlank()) "\n${task.notes}" else ""))
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
@@ -141,14 +153,20 @@ object Notifications {
             .setOngoing(task.important)
             .setContentIntent(open)
             .addAction(0, context.getString(R.string.msg_done), ActionReceiver.intent(context, task.id, ActionReceiver.ACTION_DONE, task.dueAt))
-            .addAction(0, context.getString(R.string.msg_snooze_1_hour), ActionReceiver.intent(context, task.id, ActionReceiver.ACTION_SNOOZE_HOUR))
             .addAction(0, AlarmPrefs.tomorrowLabel(context), ActionReceiver.intent(context, task.id, ActionReceiver.ACTION_SNOOZE_TOMORROW))
+            .addAction(ActionReceiver.noteAction(context, task.id, task.dueAt))
             .build()
         notify(context, task.id.toInt(), n)
     }
 
     /** Due-time reminder for tasks set to "Notification" (no ringing screen). */
-    fun showDue(context: Context, task: Task) {
+    @Volatile private var lastDueSound = 0L
+
+    fun showDue(context: Context, task: Task, silent: Boolean = false) {
+        // Several notification reminders at the same time: only the first one makes a sound.
+        val nowMs = System.currentTimeMillis()
+        val quiet = silent || nowMs - lastDueSound < 20_000
+        if (!quiet) lastDueSound = nowMs
         val open = PendingIntent.getActivity(
             context, task.id.toInt(),
             Intent(context, AlarmActivity::class.java).putExtra(AlarmScheduler.EXTRA_TASK_ID, task.id)
@@ -164,13 +182,53 @@ object Notifications {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setSilent(quiet)
             .setOngoing(task.important)
             .setContentIntent(open)
             .addAction(0, context.getString(R.string.msg_done), ActionReceiver.intent(context, task.id, ActionReceiver.ACTION_DONE, task.dueAt))
             .addAction(0, context.getString(R.string.n_snooze, AlarmPrefs.label(AlarmPrefs.snooze1(context))), ActionReceiver.intent(context, task.id, ActionReceiver.ACTION_SNOOZE))
-            .addAction(0, AlarmPrefs.tomorrowLabel(context), ActionReceiver.intent(context, task.id, ActionReceiver.ACTION_SNOOZE_TOMORROW))
+            .addAction(ActionReceiver.noteAction(context, task.id, task.dueAt))
             .build()
         notify(context, task.id.toInt(), n)
+    }
+
+    /** The automatic backup could not be written (storage full, folder removed…). */
+    fun showBackupFailed(context: Context) {
+        val open = PendingIntent.getActivity(
+            context, 10, Intent(context, BackupActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val n = NotificationCompat.Builder(context, CH_REMINDER)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(context.getString(R.string.bkfail_title))
+            .setContentText(context.getString(R.string.bkfail_text))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(context.getString(R.string.bkfail_text)))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .build()
+        notify(context, NotificationIds.BACKUP_FAILED, n)
+    }
+
+    /** One notice for reminders that were missed while the phone was off. */
+    fun showCaughtUp(context: Context, tasks: List<Task>) {
+        val open = PendingIntent.getActivity(
+            context, 9, Intent(context, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val style = NotificationCompat.InboxStyle()
+        tasks.sortedBy { it.dueAt }.take(6).forEach { style.addLine(formatTime(it.dueAt) + "  " + it.title) }
+        if (tasks.size > 6) style.setSummaryText(context.getString(R.string.summary_more, tasks.size - 6))
+        val n = NotificationCompat.Builder(context, CH_REMINDER)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(context.getString(R.string.caught_up_title, tasks.size))
+            .setContentText(context.getString(R.string.caught_up_text))
+            .setStyle(style)
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .build()
+        notify(context, NotificationIds.CAUGHT_UP, n)
     }
 
     /** Morning summary: "Today: 3 tasks · 1 overdue" with the task names. Nothing if the day is empty. */
@@ -204,7 +262,7 @@ object Notifications {
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .build()
-        notify(context, Int.MAX_VALUE - 4, n)
+        notify(context, NotificationIds.SUMMARY, n)
     }
 
     fun showAdvance(context: Context, task: Task) {
@@ -242,13 +300,34 @@ object Notifications {
                 .setContentTitle(context.resources.getQuantityString(R.plurals.badge_overdue, overdue, overdue))
                 .setNumber(overdue)
                 .setBadgeIconType(NotificationCompat.BADGE_ICON_SMALL)
-                .setPriority(NotificationCompat.PRIORITY_MIN)
+                .setPriority(NotificationCompat.PRIORITY_LOW)
                 .setOnlyAlertOnce(true)
                 .setSilent(true)
                 .setContentIntent(open)
                 .build()
             notify(context, BADGE_ID, n)
         } catch (_: Exception) { }
+    }
+
+    /** "✓ Marked done · UNDO" for one minute after Done on the alarm or a notification. */
+    fun showUndo(context: Context, taskId: Long, title: String) {
+        val n = NotificationCompat.Builder(context, CH_UNDO)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(context.getString(R.string.undo_title))
+            .setContentText(title)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setAutoCancel(true)
+            .setTimeoutAfter(60_000)
+            .addAction(0, context.getString(R.string.main_undo), ActionReceiver.intent(context, taskId, ActionReceiver.ACTION_UNDO))
+            .build()
+        notify(context, UNDO_ID, n)
+    }
+
+    fun cancelUndo(context: Context) {
+        context.getSystemService(NotificationManager::class.java).cancel(UNDO_ID)
     }
 
     const val ADVANCE_ID_OFFSET = 1_000_000

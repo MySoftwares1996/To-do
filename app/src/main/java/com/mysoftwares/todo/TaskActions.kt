@@ -10,10 +10,11 @@ object TaskActions {
      * (a double tap, or Done pressed on two places) the call is ignored, so a
      * repeating task never skips a date.
      */
-    fun done(context: Context, id: Long, expectedDue: Long? = null, note: String = "") {
+    fun done(context: Context, id: Long, expectedDue: Long? = null, note: String = "", offerUndo: Boolean = false) {
         val db = TaskDb.get(context)
         val t = db.get(id)
         if (t != null && !t.done && (expectedDue == null || expectedDue == t.dueAt)) {
+            if (offerUndo) rememberForUndo(context, t)
             db.logDone(t, System.currentTimeMillis(), note.trim()) // for the monthly report and the Done tab
             val next = Recurrence.nextAfter(t.startAt, t.repeat, maxOf(System.currentTimeMillis(), t.dueAt), t.workday, t.endOffset)
             val saved = if (next == null) {
@@ -21,7 +22,7 @@ object TaskActions {
             } else {
                 // Repeating task: move on to the next occurrence.
                 db.save(t.copy(
-                    dueAt = next, snoozeUntil = 0, rangFor = 0, advanceShownFor = 0, autoRepeat = false,
+                    dueAt = next, snoozeUntil = 0, rangFor = 0, advanceShownFor = 0, autoRepeat = false, snoozeCount = 0,
                     checklist = t.checklist.map { it.copy(done = false) }, // fresh checklist for the next date
                 ))
             }
@@ -30,13 +31,48 @@ object TaskActions {
         finishAlarm(context, id)
     }
 
+    /** Widget: ticks one checklist step (ignored if the task has changed since the widget was drawn). */
+    fun tickStep(context: Context, id: Long, index: Int, expectedDue: Long) {
+        val db = TaskDb.get(context)
+        val t = db.get(id) ?: return
+        if (t.done || (expectedDue != 0L && t.dueAt != expectedDue) || index !in t.checklist.indices) return
+        db.save(t.copy(checklist = t.checklist.mapIndexed { i, c -> if (i == index) c.copy(done = true) else c }))
+    }
+
+    // ---- Undo after Done (alarm screen / notification buttons) ----
+
+    private fun undoPrefs(c: Context) = c.applicationContext.createDeviceProtectedStorageContext()
+        .getSharedPreferences("undo", Context.MODE_PRIVATE)
+
+    /** Keeps the task as it was and shows "✓ Marked done · Undo" for a minute. */
+    private fun rememberForUndo(context: Context, before: Task) {
+        undoPrefs(context).edit().putString("task", Backup.toJson(listOf(before))).apply()
+        // The notice appears after the normal clean-up of the alarm notifications (see finishAlarm).
+        pendingUndoId = before.id
+    }
+
+    @Volatile private var pendingUndoId = -1L
+
+    /** The Undo button: puts the task back exactly as it was and removes the completion from history. */
+    fun undoLastDone(context: Context, id: Long) {
+        val json = undoPrefs(context).getString("task", null) ?: return
+        val before = runCatching { Backup.fromJson(json).firstOrNull() }.getOrNull() ?: return
+        if (before.id != id) return
+        val db = TaskDb.get(context)
+        db.unlogLast(id)
+        AlarmScheduler.schedule(context, db.restore(before))
+        undoPrefs(context).edit().remove("task").apply()
+        Notifications.cancelUndo(context)
+    }
+
     fun snooze(context: Context, id: Long, minutes: Int) {
         val db = TaskDb.get(context)
         db.get(id)?.let { t ->
             if (!t.done) {
                 AlarmScheduler.schedule(
                     context,
-                    db.save(t.copy(snoozeUntil = System.currentTimeMillis() + minutes * 60_000L, autoRepeat = false))
+                    db.save(t.copy(snoozeUntil = AlarmPrefs.spaced(context, System.currentTimeMillis() + minutes * 60_000L, id),
+                        autoRepeat = false, snoozeCount = t.snoozeCount + 1))
                 )
             }
         }
@@ -44,10 +80,12 @@ object TaskActions {
     }
 
     /** Snooze until an exact time (e.g. "Tomorrow 9:00 AM" or a picked time). */
-    fun snoozeUntil(context: Context, id: Long, at: Long) {
+    fun snoozeUntil(context: Context, id: Long, at: Long, resetCount: Boolean = false) {
         val db = TaskDb.get(context)
         db.get(id)?.let { t ->
-            if (!t.done) AlarmScheduler.schedule(context, db.save(t.copy(snoozeUntil = at, autoRepeat = false)))
+            if (!t.done) AlarmScheduler.schedule(context, db.save(t.copy(
+                snoozeUntil = AlarmPrefs.spaced(context, at, id), autoRepeat = false,
+                snoozeCount = if (resetCount) 0 else t.snoozeCount + 1)))
         }
         finishAlarm(context, id)
     }
@@ -103,6 +141,7 @@ object TaskActions {
     }
 
     fun delete(context: Context, id: Long) {
+        TaskDb.get(context).get(id)?.attachments?.forEach { Attachments.delete(context, it) }
         AlarmScheduler.cancel(context, id)
         TaskDb.get(context).delete(id)
         finishAlarm(context, id)
@@ -112,6 +151,13 @@ object TaskActions {
         EarlyChime.stop(id)
         Notifications.cancel(context, id)
         AlarmService.stopIfRinging(context, id)
+        if (pendingUndoId == id) {
+            pendingUndoId = -1
+            val title = runCatching {
+                Backup.fromJson(undoPrefs(context).getString("task", "") ?: "").firstOrNull()?.title
+            }.getOrNull()
+            if (title != null) Notifications.showUndo(context, id, title)
+        }
     }
 
     /** After the weekly off days change, move upcoming repeating tasks to their new dates. */

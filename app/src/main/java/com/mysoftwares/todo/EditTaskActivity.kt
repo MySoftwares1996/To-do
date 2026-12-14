@@ -39,6 +39,22 @@ class EditTaskActivity : BaseActivity() {
     private var remindType = RemindType.ALARM
     private var priority = Priority.NONE
     private var workdayIndex = 0
+    /** "More options" (reminders, priority, important) open or closed. */
+    private var moreOpen = false
+    /** Colour labels and attached files of the task being edited. */
+    private val labels = mutableListOf<String>()
+    private val attachments = mutableListOf<String>()
+    /** Files copied in during this edit (deleted again if the edit is cancelled)… */
+    private val addedFiles = mutableListOf<String>()
+    /** …and files removed during this edit (deleted for good when saved). */
+    private val removedFiles = mutableListOf<String>()
+    private lateinit var rowLabels: View
+    private val pickFile = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        val stored = Attachments.import(this, uri)
+        if (stored == null) Toast.makeText(this, getString(R.string.att_failed), Toast.LENGTH_LONG).show()
+        else { attachments += stored; addedFiles += stored; renderAttachments() }
+    }
     /** Month-end / quarter-end: days before the last day (0 = last day). */
     private var endOffset = 0
     /** Checklist being edited. */
@@ -68,6 +84,9 @@ class EditTaskActivity : BaseActivity() {
         rowEarly = findViewById(R.id.row_early)
         rowWorkday = findViewById(R.id.row_workday)
         rowPriority = findViewById(R.id.row_priority)
+        rowLabels = findViewById(R.id.row_labels)
+        setupRow(rowLabels, R.drawable.ic_tag, R.color.ios_teal, getString(R.string.lbl_title), chevron = true)
+        rowLabels.setOnClickListener { chooseLabels() }
 
         findViewById<ImageView>(R.id.when_icon).background.mutate().setTint(ContextCompat.getColor(this, R.color.ios_red))
         findViewById<ImageView>(R.id.remind_icon).background.mutate().setTint(ContextCompat.getColor(this, R.color.brand))
@@ -97,13 +116,26 @@ class EditTaskActivity : BaseActivity() {
             priority = t.priority
             workdayIndex = t.workday.ordinal
             endOffset = t.endOffset
-            if (savedInstanceState == null) items.addAll(t.checklist)
+            if (savedInstanceState == null) {
+                items.addAll(t.checklist)
+                labels.addAll(t.labels)
+                attachments.addAll(t.attachments)
+            }
             findViewById<View>(R.id.delete_group).visibility = View.VISIBLE
             findViewById<View>(R.id.delete).setOnClickListener { confirmDelete() }
             findViewById<View>(R.id.template_save).setOnClickListener { saveAsTemplate() }
         } else {
             findViewById<TextView>(R.id.bar_title).text = getString(R.string.msg_new_task)
-            if (savedInstanceState == null) important.isChecked = true
+            if (savedInstanceState == null) {
+                // A new task starts with the reminder choices of the last new task…
+                val mem = FormMemory.load(this)
+                important.isChecked = mem.important
+                priority = mem.priority
+                advances.addAll(mem.advances)
+                remindType = mem.remind
+                // …unless it comes from Quick add, a shared task or shared text.
+                applyIncoming()
+            }
             if (Templates.all(this).isNotEmpty()) {
                 buildTemplateChips()
             }
@@ -121,13 +153,19 @@ class EditTaskActivity : BaseActivity() {
             remindType = RemindType.valueOf(it.getString("remind") ?: "ALARM")
             priority = runCatching { Priority.valueOf(it.getString("priority") ?: "") }.getOrDefault(Priority.NONE)
             workdayIndex = it.getInt("workday")
+            moreOpen = it.getBoolean("moreOpen")
             endOffset = it.getInt("endOffset")
             items.clear(); items.addAll(Checklist.fromJson(it.getString("checklist")))
+            labels.clear(); labels.addAll(StrList.fromJson(it.getString("labels")))
+            attachments.clear(); attachments.addAll(StrList.fromJson(it.getString("attachments")))
+            addedFiles.clear(); addedFiles.addAll(StrList.fromJson(it.getString("addedFiles")))
+            removedFiles.clear(); removedFiles.addAll(StrList.fromJson(it.getString("removedFiles")))
         }
-        findViewById<View>(R.id.bar_cancel).setOnClickListener { finish() }
+        findViewById<View>(R.id.bar_cancel).setOnClickListener { cancelEdit() }
         findViewById<View>(R.id.bar_save).setOnClickListener { save() }
         updateSaveEnabled()
         renderChecklist()
+        renderAttachments()
         showSelections()
 
         whenDate.setOnClickListener {
@@ -149,6 +187,10 @@ class EditTaskActivity : BaseActivity() {
                 opts.indexOf(WorkdayRule.entries[workdayIndex]).coerceAtLeast(0),
             ) { workdayIndex = opts[it].ordinal; showSelections() }
         }
+        findViewById<View>(R.id.more_toggle).setOnClickListener {
+            moreOpen = !moreOpen
+            showSelections()
+        }
         rowEarly.setOnClickListener { chooseAdvances() }
         rowPriority.setOnClickListener {
             choose(getString(R.string.msg_priority), Priority.entries.map { p -> if (p.marks.isEmpty()) p.label else "${p.label}   ${p.marks}" }, priority.ordinal) {
@@ -161,6 +203,7 @@ class EditTaskActivity : BaseActivity() {
             if (checked) { remindType = if (btn == R.id.remind_notification) RemindType.NOTIFICATION else RemindType.ALARM; showSelections() }
         }
         findViewById<View>(R.id.row_important).setOnClickListener { important.toggle() }
+        important.setOnCheckedChangeListener { _, _ -> showSelections() }
         // Re-attach picker listeners after screen rotation.
         @Suppress("UNCHECKED_CAST")
         val oldDate = supportFragmentManager.findFragmentByTag("date") as? MaterialDatePicker<Long>
@@ -177,6 +220,11 @@ class EditTaskActivity : BaseActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString("when", whenAt.toString())
+        outState.putBoolean("moreOpen", moreOpen)
+        outState.putString("labels", StrList.toJson(labels))
+        outState.putString("attachments", StrList.toJson(attachments))
+        outState.putString("addedFiles", StrList.toJson(addedFiles))
+        outState.putString("removedFiles", StrList.toJson(removedFiles))
         outState.putInt("repeat", repeatIndex)
         outState.putIntArray("advances", advances.toIntArray())
         outState.putString("remind", remindType.name)
@@ -333,6 +381,7 @@ class EditTaskActivity : BaseActivity() {
                     ?: getString(R.string.edit_min, m)
             }
         }, accent = false)
+        setValue(rowLabels, if (labels.isEmpty()) getString(R.string.edit_none) else labels.joinToString(", "), accent = false)
         setValue(rowPriority, if (priority == Priority.NONE) getString(R.string.edit_none) else "${priority.label} ${priority.marks}", accent = false)
         // For month-end / quarter-end show the next actual date, e.g. "Next: Fri, 28 Nov".
         val nextText = if (rep0 != Repeat.NONE) {
@@ -346,10 +395,25 @@ class EditTaskActivity : BaseActivity() {
             ) getString(R.string.edit_moved_from, fmt.format(java.util.Date(plain))) else ""
             next?.let { getString(R.string.edit_next, fmt.format(java.util.Date(it)) + moved) + " " }.orEmpty()
         } else ""
-        findViewById<TextView>(R.id.important_note).text = nextText +
+        // Another reminder is too close: the form says where this one will be set.
+        val gapMin = AlarmPrefs.gapMinutes(this)
+        val moveTo = if (gapMin <= 0 || rep0.dateFromRule() || ms <= System.currentTimeMillis() ||
+            (existing != null && existing?.dueAt == ms)) 0L else {
+            val adj = AlarmPrefs.spaced(this, ms, existing?.id ?: -1)
+            val z = ZoneId.systemDefault()
+            if (adj != ms && Instant.ofEpochMilli(adj).atZone(z).toLocalDate() == Instant.ofEpochMilli(ms).atZone(z).toLocalDate()) adj else 0L
+        }
+        val clash = if (moveTo != 0L)
+            getString(R.string.gap_hint, java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(moveTo)), gapMin) + " "
+        else ""
+        findViewById<TextView>(R.id.important_note).text = clash + nextText +
             getString(if (remindType == RemindType.ALARM) R.string.edit_note_alarm else R.string.edit_note_notification) + " " +
                 getString(R.string.edit_note_important, AlarmPrefs.nagMinutes(this)) +
                 if (advances.isNotEmpty()) " " + getString(R.string.edit_note_early, EarlyChime.TIMES) else ""
+        // The whole form is always shown: no "More options" folding.
+        findViewById<View>(R.id.more_box).visibility = View.VISIBLE
+        findViewById<View>(R.id.more_toggle).visibility = View.GONE
+        findViewById<View>(R.id.more_summary).visibility = View.GONE
         val rep = Repeat.entries[repeatIndex]
         val showWorkday = rep.usesWorkdayRule()
         findViewById<View>(R.id.workday_wrap).visibility = if (showWorkday) View.VISIBLE else View.GONE
@@ -441,6 +505,160 @@ class EditTaskActivity : BaseActivity() {
         updateSaveEnabled()
     }
 
+    /** Quick add, a task shared from another phone, or text shared from another app. */
+    private fun applyIncoming() {
+        val json = intent.getStringExtra("import_task_json")
+        if (json != null) {
+            val t = runCatching { Backup.fromJson(json).firstOrNull() }.getOrNull() ?: return
+            title.setText(t.title); notes.setText(t.notes)
+            important.isChecked = t.important
+            repeatIndex = t.repeat.ordinal; priority = t.priority
+            advances.clear(); advances.addAll(t.advances)
+            remindType = t.remindType; workdayIndex = t.workday.ordinal; endOffset = t.endOffset
+            items.clear(); items.addAll(t.checklist.map { it.copy(done = false) })
+            labels.clear(); labels.addAll(t.labels)
+            val due = LocalDateTime.ofInstant(Instant.ofEpochMilli(t.dueAt), ZoneId.systemDefault())
+            whenAt = if (due.isAfter(LocalDateTime.now())) due else LocalDateTime.now().plusHours(1).truncatedTo(ChronoUnit.HOURS)
+            return
+        }
+        val qt = intent.getStringExtra("qa_title") ?: return
+        title.setText(qt)
+        intent.getStringExtra("qa_notes")?.let { notes.setText(it) }
+        intent.getStringExtra("qa_when")?.let { runCatching { whenAt = LocalDateTime.parse(it) } }
+        intent.getStringExtra("qa_repeat")?.let { r ->
+            runCatching { Repeat.valueOf(r) }.getOrNull()?.let { rep ->
+                repeatIndex = rep.ordinal
+                endOffset = intent.getIntExtra("qa_param", 0)
+                workdayIndex = (if (rep == Repeat.DAILY) WorkdayRule.SKIP else WorkdayRule.SAME_DAY).ordinal
+            }
+        }
+        intent.getStringExtra("qa_priority")?.let { p ->
+            runCatching { Priority.valueOf(p) }.getOrNull()?.let { priority = it; if (it == Priority.HIGH) important.isChecked = true }
+        }
+    }
+
+    // ---- Labels, attachments, step times ----
+
+    private fun pickStepTime(i: Int) {
+        val m = items.getOrNull(i)?.minutes?.takeIf { it >= 0 } ?: (whenAt.hour * 60 + whenAt.minute)
+        val picker = com.google.android.material.timepicker.MaterialTimePicker.Builder()
+            .setTimeFormat(
+                if (android.text.format.DateFormat.is24HourFormat(this)) com.google.android.material.timepicker.TimeFormat.CLOCK_24H
+                else com.google.android.material.timepicker.TimeFormat.CLOCK_12H
+            )
+            .setHour(m / 60).setMinute(m % 60)
+            .setTitleText(getString(R.string.chk_step_time))
+            .build()
+        picker.addOnPositiveButtonClickListener {
+            if (i in items.indices) { items[i] = items[i].copy(minutes = picker.hour * 60 + picker.minute); renderChecklist() }
+        }
+        picker.show(supportFragmentManager, "step_time")
+    }
+
+    private fun chooseLabels() {
+        val all = Labels.all(this, TaskDb.get(this).all()).let { known -> (known + labels).distinctBy { it.lowercase() } }
+        val checked = BooleanArray(all.size) { i -> labels.any { it.equals(all[i], true) } }
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.lbl_title))
+            .setMultiChoiceItems(all.toTypedArray(), checked) { _, i, on -> checked[i] = on }
+            .setPositiveButton(getString(R.string.chk_dialog_save)) { _, _ ->
+                labels.clear(); labels.addAll(all.filterIndexed { i, _ -> checked[i] }); showSelections()
+            }
+            .setNeutralButton(getString(R.string.lbl_new)) { _, _ ->
+                labels.clear(); labels.addAll(all.filterIndexed { i, _ -> checked[i] })
+                newLabel()
+            }
+            .setNegativeButton(getString(R.string.ui_cancel), null)
+            .show()
+    }
+
+    private fun newLabel() {
+        val pad = (20 * resources.displayMetrics.density).toInt()
+        val input = EditText(this).apply {
+            hint = getString(R.string.lbl_hint)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS
+            setTextColor(ContextCompat.getColor(context, R.color.ios_label))
+        }
+        val box = android.widget.FrameLayout(this).apply { setPadding(pad, pad / 2, pad, 0); addView(input) }
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.lbl_new))
+            .setView(box)
+            .setPositiveButton(getString(R.string.ui_add)) { _, _ ->
+                val n = input.text.toString().trim()
+                if (n.isNotEmpty()) {
+                    Labels.add(this, n)
+                    if (labels.none { it.equals(n, true) }) labels += n
+                    showSelections()
+                }
+            }
+            .setNegativeButton(getString(R.string.ui_cancel), null)
+            .show()
+        input.requestFocus()
+    }
+
+    private fun renderAttachments() {
+        val box = findViewById<android.widget.LinearLayout>(R.id.attach_box)
+        box.removeAllViews()
+        val d = resources.displayMetrics.density
+        fun dp(v: Int) = (v * d).toInt()
+        attachments.toList().forEach { stored ->
+            val row = android.widget.LinearLayout(this).apply {
+                orientation = android.widget.LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                minimumHeight = dp(44)
+                setPadding(dp(14), 0, dp(4), 0)
+                val tv = android.util.TypedValue()
+                theme.resolveAttribute(android.R.attr.selectableItemBackground, tv, true)
+                setBackgroundResource(tv.resourceId)
+                setOnClickListener {
+                    if (!Attachments.open(this@EditTaskActivity, stored)) Toast.makeText(context, getString(R.string.att_cannot_open), Toast.LENGTH_SHORT).show()
+                }
+            }
+            row.addView(TextView(this).apply { text = "📎"; textSize = 16f })
+            row.addView(TextView(this).apply {
+                text = Attachments.displayName(stored)
+                setTextColor(ContextCompat.getColor(context, R.color.ios_label))
+                textSize = 15f
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.MIDDLE
+                setPadding(dp(10), 0, dp(6), 0)
+            }, android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(TextView(this).apply {
+                text = "✕"
+                gravity = android.view.Gravity.CENTER
+                setTextColor(ContextCompat.getColor(context, R.color.ios_secondary))
+                contentDescription = getString(R.string.menu_delete)
+                setOnClickListener {
+                    attachments.remove(stored)
+                    if (stored in addedFiles) { addedFiles.remove(stored); Attachments.delete(this@EditTaskActivity, stored) }
+                    else removedFiles += stored
+                    renderAttachments()
+                }
+            }, android.widget.LinearLayout.LayoutParams(dp(40), dp(40)))
+            box.addView(row)
+            box.addView(View(this).apply { setBackgroundColor(ContextCompat.getColor(context, R.color.ios_separator)) },
+                android.widget.LinearLayout.LayoutParams(android.widget.LinearLayout.LayoutParams.MATCH_PARENT, 1).apply { marginStart = dp(44) })
+        }
+        box.addView(TextView(this).apply {
+            text = getString(R.string.att_add)
+            setTextColor(com.google.android.material.color.MaterialColors.getColor(this, androidx.appcompat.R.attr.colorPrimary))
+            textSize = 15f
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            minHeight = dp(44)
+            setPadding(dp(14), 0, dp(12), 0)
+            val tv = android.util.TypedValue()
+            theme.resolveAttribute(android.R.attr.selectableItemBackground, tv, true)
+            setBackgroundResource(tv.resourceId)
+            setOnClickListener { pickFile.launch(arrayOf("image/*", "application/pdf", "*/*")) }
+        })
+    }
+
+    /** Cancel: files added during this edit are removed again. */
+    private fun cancelEdit() {
+        addedFiles.forEach { Attachments.delete(this, it) }
+        finish()
+    }
+
     // ---- Checklist ----
 
     private fun renderChecklist(focusLast: Boolean = false) {
@@ -500,6 +718,17 @@ class EditTaskActivity : BaseActivity() {
                 setOnEditorActionListener { _, _, _ -> items.add(CheckItem("")); renderChecklist(focusLast = true); true }
             }
             row.addView(edit, android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            // optional time of this step ("🕒" = none; tap to set, long-press to clear)
+            row.addView(TextView(this).apply {
+                text = if (item.minutes < 0) "🕒" else item.timeText()
+                textSize = if (item.minutes < 0) 15f else 12f
+                gravity = android.view.Gravity.CENTER
+                alpha = if (item.minutes < 0) 0.45f else 1f
+                setTextColor(com.google.android.material.color.MaterialColors.getColor(this, androidx.appcompat.R.attr.colorPrimary))
+                contentDescription = getString(R.string.chk_step_time)
+                setOnClickListener { pickStepTime(i) }
+                setOnLongClickListener { items[i] = items[i].copy(minutes = -1); renderChecklist(); true }
+            }, android.widget.LinearLayout.LayoutParams(dp(52), dp(40)))
             row.addView(TextView(this).apply {
                 text = "✕"
                 gravity = android.view.Gravity.CENTER
@@ -568,7 +797,7 @@ class EditTaskActivity : BaseActivity() {
         val name = title.text?.toString()?.trim().orEmpty()
         if (name.isEmpty()) { title.requestFocus(); return }
         val rep = Repeat.entries[repeatIndex]
-        val startMs = startFor(rep)
+        var startMs = startFor(rep)
         val now = System.currentTimeMillis()
 
         val rule = if (rep.usesWorkdayRule()) WorkdayRule.entries[workdayIndex] else WorkdayRule.SAME_DAY
@@ -606,9 +835,11 @@ class EditTaskActivity : BaseActivity() {
                     remindType = remindType,
                     priority = priority,
                     checklist = checklist,
+                    labels = labels.toList(), attachments = attachments.toList(), snoozeCount = 0,
                 )
             )
             AlarmScheduler.schedule(this, task)
+            commitEdit(isNew = false)
             if (markDone == true) TaskActions.done(this, task.id, task.dueAt)
             else Toast.makeText(this, getString(R.string.msg_saved), Toast.LENGTH_SHORT).show()
             finish()
@@ -629,6 +860,19 @@ class EditTaskActivity : BaseActivity() {
             due = Recurrence.nextAfter(startMs, rep, now, rule, endOffset)!!
         }
 
+        // Reminders stay apart (setting "Space reminders apart"): a new task, or one moved to another time,
+        // takes the next free slot, on the same day only.
+        var spacedTo = 0L
+        if (old == null || old.dueAt != due) {
+            val adj = AlarmPrefs.spaced(this, due, old?.id ?: -1)
+            val zone = ZoneId.systemDefault()
+            if (adj != due && Instant.ofEpochMilli(adj).atZone(zone).toLocalDate() == Instant.ofEpochMilli(due).atZone(zone).toLocalDate()) {
+                startMs += adj - due   // later repeats keep the new time of day
+                due = adj
+                spacedTo = adj
+            }
+        }
+
         val base = existing ?: Task(title = name, startAt = startMs, dueAt = due)
         val task = TaskDb.get(this).save(
             base.copy(
@@ -645,6 +889,7 @@ class EditTaskActivity : BaseActivity() {
                 snoozeUntil = 0,
                 autoRepeat = false,
                 checklist = checklist,
+                labels = labels.toList(), attachments = attachments.toList(), snoozeCount = 0,
                 rangFor = 0,
                 advanceShownFor = 0,
                 workday = rule,
@@ -653,9 +898,22 @@ class EditTaskActivity : BaseActivity() {
         )
         Notifications.cancel(this, task.id)
         AlarmScheduler.schedule(this, task)
+        commitEdit(isNew = old == null)
         if (markDone == true) TaskActions.done(this, task.id, task.dueAt)
-        else Toast.makeText(this, getString(R.string.msg_alarm_set, TaskAdapter.friendlyTime(task.dueAt)), Toast.LENGTH_SHORT).show()
+        else Toast.makeText(
+            this,
+            getString(R.string.msg_alarm_set, TaskAdapter.friendlyTime(task.dueAt)) +
+                if (spacedTo != 0L) "\n" + getString(R.string.gap_moved, AlarmPrefs.gapMinutes(this)) else "",
+            Toast.LENGTH_LONG
+        ).show()
         finish()
+    }
+
+    /** After a successful save: files taken off the task are deleted for good; a new task's choices are remembered. */
+    private fun commitEdit(isNew: Boolean) {
+        removedFiles.forEach { Attachments.delete(this, it) }
+        removedFiles.clear(); addedFiles.clear()
+        if (isNew) FormMemory.save(this, important.isChecked, priority, advances, remindType)
     }
 
     private fun confirmDelete() {

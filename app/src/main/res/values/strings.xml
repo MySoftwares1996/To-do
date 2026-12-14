@@ -532,4 +532,129 @@
     <string name="bk_time">At</string>
     <string name="bk_next">Next backup</string>
     <string name="bk_footer_timed">A new backup file is made on this schedule, even when nothing changed. Only the newest %1$d are kept; older ones are deleted automatically.</string>
+    <!-- More options -->
+    <string name="more_options_show">More options ›</string>
+    <string name="more_options_hide">Fewer options ‹</string>
+    <string name="more_sum_early">Early reminders: %1$s</string>
+    <string name="more_sum_priority">Priority: %1$s</string>
+    <string name="ch_undo">Undo after Done</string>
+    <string name="ch_undo_desc">Short notice after marking a task done, with an Undo button</string>
+    <string name="undo_title">✓ Marked done</string>
+    <string name="week_nothing">Nothing planned for %1$s</string>
+    <string name="week_has_tasks">has tasks</string>
+    <string name="cd_mark_done">Mark done: %1$s</string>
+    <string name="cd_mark_not_done">Mark not done: %1$s</string>
+    <string name="cd_select">Select %1$s</string>
+    <string name="cd_deselect">Unselect %1$s</string>
+    <!-- First-run setup -->
+    <string name="wiz_alarm_title">Alarms and notifications</string>
+    <string name="wiz_alarm_msg">My To do rings an alarm when a task is due. Android asks once to allow notifications; please tap Allow.</string>
+    <string name="wiz_allow">Allow notifications</string>
+    <string name="wiz_off_title">Your weekly off</string>
+    <string name="wiz_off_msg">Repeating tasks move to a working day, and daily tasks skip off days. You can change this later in Settings.</string>
+    <string name="wiz_next">Next</string>
+    <string name="wiz_hol_title">National holidays</string>
+    <string name="wiz_hol_msg">Add the fixed national holidays so tasks skip them. Festival holidays you can add yourself in Settings.</string>
+    <string name="wiz_added">✓ Added</string>
+    <string name="wiz_finish">Start using My To do</string>
+    <string name="wiz_skip">Skip this step</string>
+    <string name="wiz_skip_all">Skip setup</string>
+    <!-- Today widget -->
+    <string name="today_widget_label">My To do – Today</string>
+    <string name="today_widget_description">Tasks left today and the next one</string>
+    <string name="today_w_all_done">All done today</string>
+    <string name="today_w_left">left today</string>
+    <string name="today_w_left_overdue">left today · %1$d overdue</string>
+    <string name="note_action">✎ Done + note</string>
+    <!-- CSV import -->
+    <string name="csv_section">Import</string>
+    <string name="csv_import">Import tasks from CSV…</string>
+    <string name="csv_sample">Sample CSV file…</string>
+    <string name="csv_footer">Many tasks at once from Excel or Sheets (Save as CSV). Columns: Title, Date, Time, Repeat, Priority, Notes. Share the sample file to see the format.</string>
+    <string name="csv_none">No tasks found</string>
+    <string name="csv_none_msg">The first row must have the headers Title and Date.</string>
+    <string name="csv_found">Add %1$d task(s)?</string>
+    <string name="csv_skipped">%1$d row(s) skipped:</string>
+    <string name="csv_added">%1$d task(s) added, %2$d already existed</string>
+    <!-- Several reminders at the same time -->
+    <string name="q_more_due">+%1$d more due now</string>
+    <string name="q_title">Also due now (%1$d)</string>
+    <string name="q_snooze_all">Snooze all %1$s</string>
+    <string name="caught_up_title">%1$d reminders were missed</string>
+    <string name="caught_up_text">They were due while your phone was off. They are still in your list as overdue.</string>
+    <string name="clash_hint">⚠ Other tasks are also due at this time, so they will ring together. Pick a different minute to avoid this.</string>
+    <!-- Labels, attachments, step times, snooze prompt -->
+    <string name="lbl_title">Labels</string>
+    <string name="lbl_new">New label…</string>
+    <string name="lbl_hint">e.g. HDFC, GST, Audit</string>
+    <string name="att_add">＋  Attach photo or file</string>
+    <string name="att_failed">Could not attach this file (it may be larger than 25 MB)</string>
+    <string name="att_cannot_open">No app can open this file</string>
+    <string name="chk_step_time">Time of this step</string>
+    <string name="snz_title">Snoozed %1$d times</string>
+    <string name="snz_msg">You keep snoozing “%1$s”. Move it to another day?</string>
+    <string name="snz_next_day">Next working day</string>
+    <string name="snz_pick_day">Pick a day…</string>
+    <string name="snz_keep">Keep ringing</string>
+    <!-- Sound, quiet hours -->
+    <string name="snd_high">Sound for High priority</string>
+    <string name="snd_same">Same as normal</string>
+    <string name="snd_rise">Rising volume</string>
+    <string name="snd_rise_hint">Starts quietly and gets louder over 30 seconds</string>
+    <string name="quiet_section">Quiet hours</string>
+    <string name="quiet_switch">Quiet hours</string>
+    <string name="quiet_hint">Only Important tasks ring; others wait as a silent notification</string>
+    <string name="quiet_from">From</string>
+    <string name="quiet_to">Until</string>
+    <!-- Alarm log -->
+    <string name="diag_title">Alarm log</string>
+    <string name="diag_alarms">Last alarms</string>
+    <string name="diag_alarm">Alarm</string>
+    <string name="diag_late">%1$d min late</string>
+    <string name="diag_on_time">On time</string>
+    <string name="diag_phone">Phone</string>
+    <string name="diag_device">Phone</string>
+    <string name="diag_android">Android</string>
+    <string name="diag_app">App version</string>
+    <string name="diag_exact">Exact alarms allowed</string>
+    <string name="diag_errors">Saved errors</string>
+    <string name="diag_clear">Clear</string>
+    <string name="diag_share">Share log</string>
+    <string name="diag_footer">Share this log with the developer if an alarm rang late. It contains task titles but nothing else from your phone.</string>
+    <string name="test_nudge">Alarms not tested for a month. Test now?</string>
+    <string name="test_nudge_action">Test</string>
+    <string name="dbbad_title">Task data may be damaged</string>
+    <string name="dbbad_msg_backup">The daily check found a problem in the task database. You can restore your latest backup.</string>
+    <string name="dbbad_msg">The daily check found a problem in the task database. Use Settings → Backup &amp; restore → Restore from file if tasks are missing.</string>
+    <string name="dbbad_restore">Restore %1$s</string>
+    <string name="dbbad_done">Restored from the latest backup</string>
+    <!-- Password protected backup, restore preview -->
+    <string name="pw_title">Protect with a password?</string>
+    <string name="pw_msg">The file cannot be opened without it. Keep the password safe: it cannot be recovered.</string>
+    <string name="pw_hint">Password</string>
+    <string name="pw_protect">Protect</string>
+    <string name="pw_none">No password</string>
+    <string name="pw_restore_title">This backup has a password</string>
+    <string name="pw_wrong">Wrong password</string>
+    <string name="restore_preview">This file has %1$d task(s): %2$d new, %3$d already in the app.</string>
+    <!-- Quick add, change time, share, search -->
+    <string name="qa_title">Quick add</string>
+    <string name="qa_hint">e.g. GST filing 20th 11am monthly</string>
+    <string name="qa_examples">Date, time, repeat and priority are found in your sentence: “call bank tomorrow 5pm !!!”, “pay rent every 15 days”.</string>
+    <string name="chg_menu">Change time…</string>
+    <string name="chg_done">Moved to %1$s</string>
+    <string name="share_menu">Share…</string>
+    <string name="share_open_line">Open in My To do (copy the whole message):</string>
+    <string name="rng_dates">Dates</string>
+    <string name="chart_title">On time, last 6 months</string>
+    <string name="chart_late_title">Most often late (last 3 months)</string>
+    <string name="chart_times">%1$d times</string>
+    <!-- Reminder spacing -->
+    <string name="gap_section">Reminder spacing</string>
+    <string name="gap_title">Space reminders apart</string>
+    <string name="gap_footer">When one reminder comes right after another, it waits so there are always at least this many minutes between reminders. This also applies to tasks you already have, repeating tasks, snoozes and early reminders. The Important repeat of one task follows its own interval.</string>
+    <string name="gap_hint">⚠ Another reminder is close to this time, so it will be set to %1$s to keep reminders %2$d minutes apart.</string>
+    <string name="gap_moved">Moved to keep reminders %1$d minutes apart.</string>
+    <string name="bkfail_title">Backup could not be saved</string>
+    <string name="bkfail_text">Check that the phone has free space and that the backup folder still exists. Tap to open Backup &amp; restore.</string>
 </resources>

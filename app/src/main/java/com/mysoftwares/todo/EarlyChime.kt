@@ -28,7 +28,9 @@ object EarlyChime {
     }
 
     fun play(context: Context, taskId: Long, pending: BroadcastReceiver.PendingResult?) {
-        current?.second?.invoke() // only one chime at a time
+        // Several early reminders at the same time: the chime is already playing, so the others
+        // only show their (silent) notification instead of starting the sound again.
+        if (current != null) { runCatching { pending?.finish() }; return }
         val app = context.applicationContext
         val wl = app.getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "OfficeToDo:early")
@@ -69,6 +71,9 @@ object EarlyChime {
             }
         }
         current = taskId to { handler.post { finish() }; Unit }
+        // Android allows a broadcast about 10 seconds; the five chimes take longer, so the broadcast
+        // is released after 8 seconds (the wake lock keeps the phone awake until the last chime).
+        handler.postDelayed({ runCatching { pending?.finish() } }, 8_000)
         handler.post(step)
     }
 }

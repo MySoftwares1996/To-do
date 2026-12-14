@@ -20,6 +20,32 @@ object AlarmPrefs {
     fun sound(c: Context): Uri? = prefs(c).getString("sound", null)?.let(Uri::parse)
     fun setSound(c: Context, uri: Uri?) = prefs(c).edit().putString("sound", uri?.toString()).apply()
 
+    /** Another sound for High-priority tasks (null = same as the normal sound). */
+    fun soundHigh(c: Context): Uri? = prefs(c).getString("sound_high", null)?.let(Uri::parse)
+    fun setSoundHigh(c: Context, uri: Uri?) = prefs(c).edit().putString("sound_high", uri?.toString()).apply()
+
+    /** Start quietly and get louder over 30 seconds. */
+    fun riseVolume(c: Context) = prefs(c).getBoolean("rise_volume", false)
+    fun setRiseVolume(c: Context, on: Boolean) = prefs(c).edit().putBoolean("rise_volume", on).apply()
+
+    /** Quiet hours: only Important tasks ring, the rest wait as silent notifications. */
+    fun quietOn(c: Context) = prefs(c).getBoolean("quiet_on", false)
+    fun setQuietOn(c: Context, on: Boolean) = prefs(c).edit().putBoolean("quiet_on", on).apply()
+    fun quietFrom(c: Context) = prefs(c).getInt("quiet_from", 22 * 60)
+    fun quietTo(c: Context) = prefs(c).getInt("quiet_to", 7 * 60)
+    fun setQuiet(c: Context, from: Int, to: Int) = prefs(c).edit().putInt("quiet_from", from).putInt("quiet_to", to).apply()
+    fun isQuietNow(c: Context): Boolean {
+        if (!quietOn(c)) return false
+        val t = java.time.LocalTime.now()
+        return QuietHours.contains(quietFrom(c), quietTo(c), t.hour * 60 + t.minute)
+    }
+
+    /** Last time a test alarm was set (a monthly reminder to test is shown when it was long ago). */
+    fun lastTestAt(c: Context): Long = prefs(c).getLong("last_test", 0)
+    fun markTested(c: Context) = prefs(c).edit().putLong("last_test", System.currentTimeMillis()).apply()
+    fun nudgeAt(c: Context): Long = prefs(c).getLong("test_nudge", 0)
+    fun markNudged(c: Context) = prefs(c).edit().putLong("test_nudge", System.currentTimeMillis()).apply()
+
     fun vibrateOnly(c: Context) = prefs(c).getBoolean("vibrate_only", false)
     fun setVibrateOnly(c: Context, on: Boolean) = prefs(c).edit().putBoolean("vibrate_only", on).apply()
 
@@ -63,9 +89,50 @@ object AlarmPrefs {
      * When an unanswered important task rings again: in [nagMinutes] on a working day,
      * but on a weekly off, holiday or leave day it waits until the next working morning.
      */
-    fun nagAt(c: Context): Long =
+    fun nagAt(c: Context, taskId: Long = -1): Long = spaced(c,
         if (WorkDays.isWorkingDay(java.time.LocalDate.now())) System.currentTimeMillis() + nagMinutes(c) * 60_000L
-        else tomorrowMorning(c)
+        else tomorrowMorning(c), taskId)
+
+    /** Minimum gap between reminders, in minutes (0 = off). */
+    val GAP_CHOICES = listOf(0, 5, 10, 15, 20, 30, 45, 60)
+    fun gapMinutes(c: Context) = prefs(c).getInt("gap_min", 20)
+
+    /** The last reminder that was shown or rung (time and task), for the gap between reminders. */
+    fun lastReminderAt(c: Context): Long = prefs(c).getLong("last_reminder_at", 0)
+    fun lastReminderTask(c: Context): Long = prefs(c).getLong("last_reminder_task", -1)
+    fun markReminder(c: Context, taskId: Long) =
+        prefs(c).edit().putLong("last_reminder_at", System.currentTimeMillis()).putLong("last_reminder_task", taskId).apply()
+
+    /**
+     * True if this reminder comes less than the gap after a reminder of ANOTHER task: it must wait
+     * (same task = the repeat of an Important task, which follows its own interval).
+     */
+    fun tooSoon(c: Context, taskId: Long): Boolean = Spacing.tooSoon(
+        System.currentTimeMillis(), lastReminderAt(c), gapMinutes(c) * 60_000L, lastReminderTask(c) == taskId
+    )
+
+    /** An early reminder that had to wait: when it will be shown (0 = none). */
+    fun advanceDeferAt(c: Context, taskId: Long): Long = prefs(c).getLong("adv_defer_$taskId", 0)
+    fun setAdvanceDefer(c: Context, taskId: Long, at: Long) {
+        val e = prefs(c).edit()
+        if (at > 0) e.putLong("adv_defer_$taskId", at) else e.remove("adv_defer_$taskId")
+        e.apply()
+    }
+    fun setGapMinutes(c: Context, m: Int) = prefs(c).edit().putInt("gap_min", m).apply()
+
+    /**
+     * [wanted] moved forward to the next free slot so it is at least the gap away from the alarm
+     * of every other pending task. [excludeId] is the task itself. Used for new tasks, snoozes and repeats.
+     */
+    fun spaced(c: Context, wanted: Long, excludeId: Long = -1): Long {
+        val gap = gapMinutes(c) * 60_000L
+        if (gap <= 0) return wanted
+        val now = System.currentTimeMillis()
+        val others = TaskDb.get(c).all()
+            .filter { !it.done && it.id != excludeId && !it.isPaused(now) && it.alarmAt >= now - gap }
+            .map { it.alarmAt }
+        return Spacing.nextFree(wanted, others, gap)
+    }
 
     /** Next working day at the "tomorrow snooze" time, as epoch millis. */
     fun tomorrowMorning(c: Context): Long {

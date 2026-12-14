@@ -9,7 +9,9 @@ class App : Application() {
         WorkDays.load(this)
         Notifications.createChannels(this)
         Appearance.init(this)
+        CrashLog.install(this)
         AppLock.register(this)
+        checkDatabaseDaily()
         AppExecutors.io.execute { runCatching { TaskDb.get(this).pruneHistory() } }
         migrateDailyToWorkingDays()
     }
@@ -29,6 +31,18 @@ class App : Application() {
                 }
                 prefs.edit().putBoolean("daily_skip", true).apply()
             }
+        }
+    }
+
+    /** Once a day: SQLite's own quick check. A damaged database is reported on the next app start. */
+    private fun checkDatabaseDaily() {
+        val p = getSharedPreferences("main", MODE_PRIVATE)
+        if (System.currentTimeMillis() - p.getLong("dbcheck_at", 0) < 24 * 3600_000L) return
+        AppExecutors.io.execute {
+            runCatching {
+                val ok = TaskDb.get(this).integrityOk()
+                p.edit().putLong("dbcheck_at", System.currentTimeMillis()).putBoolean("db_bad", !ok).apply()
+            }.onFailure { p.edit().putBoolean("db_bad", true).apply() }
         }
     }
 }

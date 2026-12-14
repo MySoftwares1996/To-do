@@ -78,6 +78,30 @@ class TaskAdapter(
     /** Selection mode (select several tasks): taps toggle, the circle shows the selection. */
     private var selecting = false
     private var selected: Set<Long> = emptySet()
+    /** Search text to highlight in titles. */
+    private var highlight = ""
+    fun setHighlight(q: String) {
+        val t = q.trim()
+        if (t == highlight) return
+        highlight = t
+        if (itemCount > 0) notifyItemRangeChanged(0, itemCount)
+    }
+
+    /** Title with the search text highlighted. */
+    private fun highlighted(view: View, text: String): CharSequence {
+        if (highlight.isEmpty()) return text
+        val sp = android.text.SpannableString(text)
+        val color = androidx.core.graphics.ColorUtils.setAlphaComponent(
+            MaterialColors.getColor(view, androidx.appcompat.R.attr.colorPrimary), 0x44)
+        var from = 0
+        while (true) {
+            val i = text.indexOf(highlight, from, ignoreCase = true)
+            if (i < 0) break
+            sp.setSpan(android.text.style.BackgroundColorSpan(color), i, i + highlight.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            from = i + highlight.length
+        }
+        return sp
+    }
     var onSelect: (Task) -> Unit = {}
 
     @android.annotation.SuppressLint("NotifyDataSetChanged")
@@ -130,8 +154,16 @@ class TaskAdapter(
         fun buildRows(
             allTasks: List<Task>, tab: Tab, problems: Int, query: String = "", history: List<TaskDb.Done> = emptyList(),
             filter: TaskFilter = TaskFilter.ALL,
+            /** Upcoming only: show a single day picked in the week strip. */
+            onlyDay: LocalDate? = null,
+            /** Only tasks carrying this label. */
+            label: String? = null,
+            /** Only tasks due within these dates (inclusive). */
+            range: Pair<LocalDate, LocalDate>? = null,
         ): List<Row> {
-            val tasks = if (filter == TaskFilter.ALL) allTasks else allTasks.filter(filter::matches)
+            val inRange = if (range == null) allTasks else allTasks.filter { day(it.dueAt) >= range.first && day(it.dueAt) <= range.second }
+            val byFilter = if (filter == TaskFilter.ALL) inRange else inRange.filter(filter::matches)
+            val tasks = if (label == null) byFilter else byFilter.filter { t -> t.labels.any { it.equals(label, true) } }
             val now = System.currentTimeMillis()
             val today = LocalDate.now()
             val rows = mutableListOf<Row>()
@@ -182,6 +214,12 @@ class TaskAdapter(
                 }
                 Tab.UPCOMING -> {
                     val future = pending.filter { it.dueAt >= now && day(it.dueAt).isAfter(today) }
+                    if (onlyDay != null) {
+                        val list = future.filter { day(it.dueAt) == onlyDay }
+                        section("day", java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMM").format(onlyDay), null, list)
+                        if (list.isEmpty()) rows += Row.Empty(Res.f(R.string.week_nothing, java.time.format.DateTimeFormatter.ofPattern("EEE, d MMM").format(onlyDay)))
+                        return rows
+                    }
                     section("tomorrow", Res.s(R.string.sec_tomorrow), null, future.filter { day(it.dueAt) == today.plusDays(1) })
                     section("week", Res.s(R.string.sec_week), null, future.filter {
                         val d = day(it.dueAt); d.isAfter(today.plusDays(1)) && d.isBefore(today.plusDays(7))
@@ -349,7 +387,7 @@ class TaskAdapter(
         v.findViewById<View>(R.id.divider).visibility = if (grouped && !row.last) View.VISIBLE else View.GONE
 
         val title = v.findViewById<TextView>(R.id.title)
-        title.text = t.title
+        title.text = highlighted(v, t.title)
         title.paintFlags = if (t.done) title.paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
         else title.paintFlags and Paint.STRIKE_THRU_TEXT_FLAG.inv()
         title.setTextColor(ContextCompat.getColor(ctx, if (t.done) R.color.ios_secondary else R.color.ios_label))
@@ -402,6 +440,8 @@ class TaskAdapter(
             val next = java.time.format.DateTimeFormatter.ofPattern("d MMM").format(day(row.nextDue))
             tag(ctx.getString(R.string.done_next_tag, next), accent)
         }
+        t.labels.forEach { tag("● $it", Labels.color(it)) }
+        if (t.attachments.isNotEmpty()) tag("📎 ${t.attachments.size}", gray)
         if (t.checklist.isNotEmpty()) {
             val n = t.checklist.count { it.done }
             tag("☑ $n/${t.checklist.size}", if (n == t.checklist.size) ContextCompat.getColor(ctx, R.color.ios_green) else gray)
@@ -446,6 +486,7 @@ class TaskAdapter(
 
         val check = v.findViewById<ImageView>(R.id.check)
         check.setImageResource(if (t.done) R.drawable.ic_circle_checked else R.drawable.ic_circle_empty)
+        check.contentDescription = ctx.getString(if (t.done) R.string.cd_mark_not_done else R.string.cd_mark_done, t.title)
         check.isEnabled = true
         check.setOnClickListener {
             check.isEnabled = false // one tap only; re-enabled when the row is redrawn
@@ -469,6 +510,7 @@ class TaskAdapter(
             val canPick = row.history == null
             val sel = canPick && t.id in selected
             check.setImageResource(if (sel) R.drawable.ic_circle_checked else R.drawable.ic_circle_empty)
+            check.contentDescription = ctx.getString(if (sel) R.string.cd_deselect else R.string.cd_select, t.title)
             check.imageTintList = null
             val pick = View.OnClickListener { if (canPick) onSelect(t) }
             check.setOnClickListener(pick)
@@ -519,7 +561,7 @@ class TaskAdapter(
         v.findViewById<TextView>(R.id.date_num).text = day.dayOfMonth.toString()
 
         v.findViewById<TextView>(R.id.title).apply {
-            text = t.title
+            text = highlighted(v, t.title)
             paintFlags = if (t.done) paintFlags or Paint.STRIKE_THRU_TEXT_FLAG else paintFlags and Paint.STRIKE_THRU_TEXT_FLAG.inv()
             setTextColor(c(if (t.done) R.color.ios_secondary else R.color.ios_label))
         }
@@ -545,6 +587,8 @@ class TaskAdapter(
         if (t.isPaused(now) && !t.done) parts += ctx.getString(R.string.pause_tag,
             java.time.format.DateTimeFormatter.ofPattern("d MMM").format(day(t.pausedUntil)))
         if (t.checklist.isNotEmpty()) parts += "☑ ${t.checklist.count { it.done }}/${t.checklist.size}"
+        t.labels.forEach { parts += "● $it" }
+        if (t.attachments.isNotEmpty()) parts += "📎 ${t.attachments.size}"
         if (row.history != null && row.nextDue > 0)
             parts += ctx.getString(R.string.done_next_tag, java.time.format.DateTimeFormatter.ofPattern("d MMM").format(day(row.nextDue)))
         if (t.remindType == RemindType.NOTIFICATION) parts += "🔔"

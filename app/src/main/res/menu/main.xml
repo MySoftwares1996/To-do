@@ -10,4 +10,8 @@
         android:icon="@drawable/ic_plus"
         android:title="@string/new_task"
         app:showAsAction="always" />
+    <item
+        android:id="@+id/menu_quick"
+        android:title="@string/qa_title"
+        app:showAsAction="never" />
 </menu>

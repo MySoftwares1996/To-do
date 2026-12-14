@@ -61,4 +61,5 @@
     <color name="card_done_foot">#242426</color>
     <color name="card_chip">#14FFFFFF</color>
     <color name="card_bar_track">#1FFFFFFF</color>
+    <color name="ios_teal">#40C8E0</color>
 </resources>

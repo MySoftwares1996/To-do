@@ -27,13 +27,51 @@ class AlarmService : Service() {
 
     companion object {
         const val ACTION_RING = "com.mysoftwares.todo.RING"
-        private const val FG_ID = Int.MAX_VALUE - 7
+        private const val FG_ID = NotificationIds.ALARM_FOREGROUND
 
         @Volatile var ringingTaskId: Long = -1
             private set
 
+        /**
+         * Tasks that came due while another one is ringing. They are not rung one after the other
+         * with their own sound: there is one ringing session, and the next task is shown as soon as
+         * the current one is handled (Done / Snooze).
+         */
+        private val queue = AlarmQueue()
+        @Volatile private var instance: AlarmService? = null
+        /** The alarm screen listens here to refresh its "+N more due now" chip. */
+        @Volatile var onQueueChanged: (() -> Unit)? = null
+
+        fun queuedIds(): List<Long> = queue.toList()
+        fun queuedCount(): Int = queue.size()
+
+        private fun isDueNow(t: Task?, now: Long) = t != null && !t.done && t.alarmAt <= now + 60_000
+
+        /**
+         * A task was handled (done, snoozed, deleted…). If it was the ringing one, the next queued task
+         * takes over at once (the sound keeps playing); if nothing is queued the ringing stops.
+         */
         fun stopIfRinging(context: Context, id: Long) {
-            if (ringingTaskId == id) context.stopService(Intent(context, AlarmService::class.java))
+            val changed = queue.remove(id)
+            if (ringingTaskId != id) { if (changed) notifyQueueChanged(); return }
+            val db = TaskDb.get(context)
+            val now = System.currentTimeMillis()
+            val next = queue.popNext { isDueNow(db.get(it), now) }
+            if (next >= 0) {
+                ringingTaskId = next
+                instance?.showCurrent() ?: Notifications.notify(
+                    context, FG_ID, Notifications.buildAlarm(context, db.get(next) ?: return, fallback = false)
+                )
+                notifyQueueChanged()
+            } else {
+                context.stopService(Intent(context, AlarmService::class.java))
+                notifyQueueChanged()
+            }
+        }
+
+        private fun notifyQueueChanged() {
+            val cb = onQueueChanged ?: return
+            Handler(Looper.getMainLooper()).post { cb() }
         }
     }
 
@@ -54,16 +92,48 @@ class AlarmService : Service() {
         }
     }
 
+    /** Louder every second: from 15 % to 100 % in 30 seconds. */
+    private var riseStep = 0
+    private val rise = object : Runnable {
+        override fun run() {
+            riseStep++
+            val v = (0.15f + 0.85f * riseStep / 30f).coerceAtMost(1f)
+            runCatching { player?.setVolume(v, v) }
+            if (v < 1f) handler.postDelayed(this, 1000)
+        }
+    }
+    private fun startRise() { riseStep = 0; handler.removeCallbacks(rise); handler.postDelayed(rise, 1000) }
+
     override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        instance = this
+    }
+
+    /** Foreground notification for the task that rings now, with "+N more due" when others wait. */
+    fun showCurrent() {
+        handler.post {
+            val t = TaskDb.get(this).get(ringingTaskId) ?: return@post
+            Notifications.notify(this, FG_ID, Notifications.buildAlarm(this, t, fallback = false, more = queuedCount()))
+            Notifications.cancel(this, t.id)
+            handler.removeCallbacks(timeout)
+            handler.postDelayed(timeout, AlarmPrefs.ringMinutes(this) * 60_000L)
+        }
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val id = intent?.getLongExtra(AlarmScheduler.EXTRA_TASK_ID, -1) ?: -1
         val task = if (id >= 0) TaskDb.get(this).get(id) else null
 
+        // Another task is already ringing: this one waits in the queue (one session, no second sound).
+        val ringing = if (ringingTaskId >= 0 && ringingTaskId != id) TaskDb.get(this).get(ringingTaskId) else null
+        val queueing = ringing != null && !ringing.done && task != null && !task.done
+        if (queueing) queue.add(task!!.id)
+
         // Must call startForeground() promptly after startForegroundService().
-        val notification = Notifications.buildAlarm(
-            this, task ?: Task(title = "Reminder", startAt = 0, dueAt = System.currentTimeMillis()), fallback = false
-        )
+        val shown = if (queueing) ringing!! else task ?: Task(title = "Reminder", startAt = 0, dueAt = System.currentTimeMillis())
+        val notification = Notifications.buildAlarm(this, shown, fallback = false, more = if (queueing) queuedCount() else 0)
         try {
             ServiceCompat.startForeground(
                 this, FG_ID, notification,
@@ -81,10 +151,7 @@ class AlarmService : Service() {
             return START_NOT_STICKY
         }
 
-        // A second task came due while one is ringing: keep the first as a sticky reminder.
-        if (ringingTaskId >= 0 && ringingTaskId != task.id) {
-            TaskDb.get(this).get(ringingTaskId)?.let { prev -> handleUnanswered(prev) }
-        }
+        if (queueing) { notifyQueueChanged(); return START_NOT_STICKY }
         ringingTaskId = task.id
         Notifications.cancel(this, task.id)
         startRinging()
@@ -120,11 +187,17 @@ class AlarmService : Service() {
         if (!vibrateOnly) try {
             player = MediaPlayer().apply {
                 setAudioAttributes(attrs)
-                setDataSource(this@AlarmService, AlarmPrefs.sound(this@AlarmService) ?: Notifications.alarmSound()!!)
+                val high = TaskDb.get(this@AlarmService).get(ringingTaskId)
+                    ?.let { it.priority == Priority.HIGH } == true
+                val uri = (if (high) AlarmPrefs.soundHigh(this@AlarmService) else null)
+                    ?: AlarmPrefs.sound(this@AlarmService) ?: Notifications.alarmSound()!!
+                setDataSource(this@AlarmService, uri)
                 isLooping = true
                 prepare()
+                if (AlarmPrefs.riseVolume(this@AlarmService)) setVolume(0.15f, 0.15f)
                 start()
             }
+            if (AlarmPrefs.riseVolume(this)) startRise()
         } catch (e: Exception) {
             // e.g. ringtone file not readable before first unlock – use a built-in tone.
             Log.w("AlarmService", "Alarm sound failed, using beep tone", e)
@@ -146,19 +219,25 @@ class AlarmService : Service() {
     private fun handleUnanswered(task: Task) {
         val db = TaskDb.get(this)
         val updated = if (task.important) {
-            db.save(task.copy(snoozeUntil = AlarmPrefs.nagAt(this), autoRepeat = true))
+            db.save(task.copy(snoozeUntil = AlarmPrefs.nagAt(this, task.id), autoRepeat = true))
         } else task
         AlarmScheduler.schedule(this, updated)
         Notifications.showMissed(this, updated)
     }
 
+    /** Nobody answered: the ringing task and every waiting one stay as reminders (and nag if important). */
     private fun onTimeout() {
-        TaskDb.get(this).get(ringingTaskId)?.let { if (!it.done) handleUnanswered(it) }
+        val db = TaskDb.get(this)
+        val all = listOf(ringingTaskId) + queuedIds()
+        queue.clear()
+        all.forEach { id -> db.get(id)?.let { if (!it.done) handleUnanswered(it) } }
         ringingTaskId = -1
+        notifyQueueChanged()
         stopSelf()
     }
 
     override fun onDestroy() {
+        if (instance === this) instance = null
         handler.removeCallbacksAndMessages(null)
         player?.run { try { stop() } catch (_: Exception) { }; release() }
         player = null

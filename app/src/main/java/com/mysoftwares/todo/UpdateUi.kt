@@ -10,7 +10,7 @@ import java.io.File
 
 /** Over-the-air update flow (check, ask, download, verify, install), moved out of MainActivity. */
 class UpdateUi(private val a: AppCompatActivity) {
-    private val io = AppExecutors.io
+    private val io = AppExecutors.net // network: never blocks the list or Done
     /** Downloaded update waiting for the user to allow "Install unknown apps". */
     private var pendingApk: File? = null
 

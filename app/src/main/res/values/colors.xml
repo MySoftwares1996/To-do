@@ -67,4 +67,5 @@
     <color name="card_done_foot">#F2F2F5</color>
     <color name="card_chip">#BFFFFFFF</color>
     <color name="card_bar_track">#14000000</color>
+    <color name="ios_teal">#30B0C7</color>
 </resources>
