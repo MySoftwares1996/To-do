@@ -13,10 +13,10 @@ object Slots {
     const val STEP_MIN = 5
 
     /**
-     * A task at [taken] blocks the times from one slot BEFORE it up to one slot after it: with 20-minute slots and a task
-     * at 11:20, 11:00 to 11:35 are blocked, so the next task goes to 11:40 or later (or 10:55 or earlier).
+     * A task at [taken] blocks the times less than one slot from it, on either side: with 20-minute slots and a task
+     * at 11:20, the times from 11:01 to 11:39 are blocked; 11:00 and 11:40 are free.
      */
-    fun blocks(taken: Long, at: Long, slotMs: Long): Boolean = at >= taken - slotMs && at < taken + slotMs
+    fun blocks(taken: Long, at: Long, slotMs: Long): Boolean = kotlin.math.abs(taken - at) < slotMs
 
     /** True if no time in [taken] blocks [at]. */
     fun isFree(at: Long, taken: List<Long>, slotMs: Long): Boolean = taken.none { blocks(it, at, slotMs) }

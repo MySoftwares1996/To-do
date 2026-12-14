@@ -20,7 +20,7 @@ object Spacing {
      * Reminders no more than [groupMs] apart count as one group and are left together (-1 = no grouping).
      * Never moves a reminder earlier. A gap of 0 switches the feature off.
      */
-    fun nextFree(wanted: Long, others: List<Long>, gapMs: Long, groupMs: Long = -1, blockBefore: Boolean = false): Long {
+    fun nextFree(wanted: Long, others: List<Long>, gapMs: Long, groupMs: Long = -1): Long {
         if (gapMs <= 0) return wanted
         val sorted = others.sorted()
         var t = wanted
@@ -31,8 +31,7 @@ object Spacing {
             for (o in sorted) {
                 val d = kotlin.math.abs(o - t)
                 // Reminders within [groupMs] of each other ring together as ONE session, so they may share a time.
-                // [blockBefore]: the time one gap BEFORE a reminder is blocked too (11:00 next to 11:20), so the next one goes after it.
-                val tooClose = d < gapMs || (blockBefore && o - t == gapMs)
+                val tooClose = d < gapMs
                 if (tooClose && !(groupMs >= 0 && d <= groupMs)) { t = o + gapMs; changed = true }
             }
         }

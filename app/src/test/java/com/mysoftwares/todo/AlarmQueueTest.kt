@@ -103,15 +103,14 @@ class AlarmQueueTest {
         fun at(h: Int, min: Int) = day.atTime(h, min).atZone(zone).toInstant().toEpochMilli()
         val start = 10 * 60; val end = 19 * 60 + 30; val slot = 20 * m
         val weekday = { d: java.time.LocalDate -> d.dayOfWeek.value <= 5 }
-        // 11:20 is taken: 11:00 to 11:35 are blocked, so from 11:00 the next three are 11:40, 12:00, 12:20.
+        // 11:20 is taken: 20 minutes either side is kept, so from 11:00 the next three are 11:00, 11:40, 12:00.
         val got = Slots.next(day.atTime(11, 0), listOf(at(11, 20)), start, end, slot, 3, weekday, zone)
-        assertEquals(listOf(at(11, 40), at(12, 0), at(12, 20)), got)
-        assertFalse(Slots.isFree(at(11, 0), listOf(at(11, 20)), slot))   // one slot before is blocked too
-        assertTrue(Slots.isFree(at(10, 55), listOf(at(11, 20)), slot))   // earlier gaps stay open
+        assertEquals(listOf(at(11, 0), at(11, 40), at(12, 0)), got)
+        assertFalse(Slots.isFree(at(11, 10), listOf(at(11, 20)), slot))
+        assertTrue(Slots.isFree(at(11, 0), listOf(at(11, 20)), slot))
         assertTrue(Slots.isFree(at(11, 40), listOf(at(11, 20)), slot))
-        // The form's spacing: a task wanted at 11:00 next to 11:20 goes to 11:40.
-        assertEquals(at(11, 40), Spacing.nextFree(at(11, 0), listOf(at(11, 20)), slot, -1, blockBefore = true))
-        assertEquals(at(11, 35), Spacing.nextFree(at(11, 15), listOf(at(11, 15)), slot, -1, blockBefore = true))
+        // The form's spacing: a task wanted at 11:15 next to a task at 11:15 goes to 11:35.
+        assertEquals(at(11, 35), Spacing.nextFree(at(11, 15), listOf(at(11, 15)), slot, -1))
         // Before the day starts: begins at 10:00. After the day ends: next working morning.
         assertEquals(at(10, 0), Slots.next(day.atTime(7, 0), emptyList(), start, end, slot, 1, weekday, zone)[0])
         val friday = java.time.LocalDate.of(2026, 12, 18)
