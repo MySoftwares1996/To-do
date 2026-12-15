@@ -458,4 +458,6 @@
     <string name="ovd_opt_ring">ఈరోజు మళ్లీ మోగించండి (గడువు తేదీ అదే)</string>
     <string name="ovd_opt_move">గడువు తేదీని ఈరోజుకు మార్చండి</string>
     <string name="ovd_rescheduled">%1$d పనులు మళ్లీ షెడ్యూల్ చేయబడ్డాయి</string>
+    <string name="chk_over">ఇతర యాప్‌ల పైన అలారం చూపించండి</string>
+    <string name="chk_over_exp">ఫోన్ వాడుతున్నప్పుడు కూడా అలారం పూర్తి స్క్రీన్‌లో తెరుచుకుంటుంది. లేకపోతే Android చిన్న బ్యానర్ మాత్రమే చూపిస్తుంది.</string>
 </resources>

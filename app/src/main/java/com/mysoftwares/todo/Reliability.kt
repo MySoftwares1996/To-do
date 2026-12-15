@@ -54,6 +54,13 @@ object Reliability {
         }
 
         list += Check(
+            c.getString(R.string.chk_over),
+            Settings.canDrawOverlays(c),
+            c.getString(R.string.chk_over_exp),
+            c.getString(R.string.chk_allow)
+        ) { open(it, Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${it.packageName}"))) }
+
+        list += Check(
             c.getString(R.string.chk_batt),
             c.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(c.packageName),
             c.getString(R.string.chk_batt_exp),

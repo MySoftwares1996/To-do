@@ -701,4 +701,6 @@
     <string name="ovd_opt_ring">Ring again today (keep due dates)</string>
     <string name="ovd_opt_move">Move due dates to today</string>
     <string name="ovd_rescheduled">Rescheduled %1$d task(s)</string>
+    <string name="chk_over">Show alarm over other apps</string>
+    <string name="chk_over_exp">Lets the alarm open full screen even while you are using the phone. Without it, Android shows only a small banner.</string>
 </resources>

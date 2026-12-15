@@ -8,6 +8,7 @@ import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.ToneGenerator
+import android.provider.Settings
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -157,9 +158,27 @@ class AlarmService : Service() {
         ringingTaskId = task.id
         Notifications.cancel(this, task.id)
         startRinging()
+        openAlarmScreen(task.id)
         handler.removeCallbacks(timeout)
         handler.postDelayed(timeout, AlarmPrefs.ringMinutes(this) * 60_000L)
         return START_NOT_STICKY
+    }
+
+    /**
+     * While the phone is in use Android only shows a banner for a full-screen notification. With "Display over
+     * other apps" allowed, the alarm screen is opened directly, so it always fills the screen.
+     */
+    private fun openAlarmScreen(id: Long) {
+        if (!Settings.canDrawOverlays(this)) return
+        try {
+            startActivity(
+                Intent(this, AlarmActivity::class.java)
+                    .putExtra(AlarmScheduler.EXTRA_TASK_ID, id)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION)
+            )
+        } catch (e: Exception) {
+            Log.w("AlarmService", "could not open the alarm screen directly", e) // the notification still has its full-screen intent
+        }
     }
 
     private fun startRinging() {

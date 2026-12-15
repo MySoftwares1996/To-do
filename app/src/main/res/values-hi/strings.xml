@@ -627,4 +627,6 @@
     <string name="ovd_opt_ring">आज फिर बजाएँ (देय तिथि वही)</string>
     <string name="ovd_opt_move">देय तिथि आज करें</string>
     <string name="ovd_rescheduled">%1$d कार्य दोबारा तय किए</string>
+    <string name="chk_over">अलार्म दूसरे ऐप्स के ऊपर दिखाएँ</string>
+    <string name="chk_over_exp">फ़ोन इस्तेमाल करते समय भी अलार्म पूरी स्क्रीन पर खुलता है। इसके बिना Android सिर्फ़ छोटा बैनर दिखाता है।</string>
 </resources>
