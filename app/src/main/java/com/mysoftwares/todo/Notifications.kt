@@ -247,7 +247,12 @@ object Notifications {
     fun showQuietDue(context: Context) {
         val now = System.currentTimeMillis()
         val waiting = TaskDb.get(context).all()
-            .filter { !it.done && it.alarmAt <= now + 60_000 && it.alarmAt >= now - 12 * 3_600_000L && !it.important }
+            .filter {
+                // Only what actually came due inside the quiet window, not a task that was already overdue in the afternoon.
+                val at = java.time.Instant.ofEpochMilli(it.alarmAt).atZone(java.time.ZoneId.systemDefault()).toLocalTime()
+                !it.done && it.alarmAt <= now + 60_000 && it.alarmAt >= now - 12 * 3_600_000L && !it.important &&
+                    QuietHours.contains(AlarmPrefs.quietFrom(context), AlarmPrefs.quietTo(context), at.hour * 60 + at.minute)
+            }
             .sortedWith(compareByDescending<Task> { it.priority.ordinal }.thenBy { it.alarmAt })
         if (waiting.isEmpty()) return
         val style = NotificationCompat.InboxStyle()
