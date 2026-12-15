@@ -100,8 +100,12 @@ object AlarmPrefs {
     /** The last reminder that was shown or rung (time and task), for the gap between reminders. */
     fun lastReminderAt(c: Context): Long = prefs(c).getLong("last_reminder_at", 0)
     fun lastReminderTask(c: Context): Long = prefs(c).getLong("last_reminder_task", -1)
-    fun markReminder(c: Context, taskId: Long) =
-        prefs(c).edit().putLong("last_reminder_at", System.currentTimeMillis()).putLong("last_reminder_task", taskId).apply()
+    /** A reminder was shown: a task joining a group keeps the group's start time, so the gap counts from the FIRST one. */
+    fun markReminder(c: Context, taskId: Long) {
+        val now = System.currentTimeMillis()
+        val at = Spacing.groupStart(now, lastReminderAt(c), groupMinutes(c) * 60_000L, lastReminderTask(c) == taskId)
+        prefs(c).edit().putLong("last_reminder_at", at).putLong("last_reminder_task", taskId).apply()
+    }
 
     /**
      * True if this reminder comes less than the gap after a reminder of ANOTHER task: it must wait

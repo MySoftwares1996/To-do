@@ -169,4 +169,21 @@ class AlarmQueueTest {
         assertEquals(null, Spacing.stepAlarmAt(now - 60 * m, now, 0))                  // long past: stays quiet
         assertEquals(null, Spacing.stepAlarmAt(-1, now, 0))                            // no date
     }
+
+    @Test fun queueRingsMostUrgentFirstThenInOrder() {
+        val q = AlarmQueue()
+        listOf(1L, 2L, 3L, 4L).forEach { q.add(it) }
+        val rank = mapOf(1L to 0, 2L to 3, 3L to 3, 4L to 10)
+        assertEquals(4L, q.popNext({ rank[it]!! }) { true })
+        assertEquals(2L, q.popNext({ rank[it]!! }) { true })   // tie: first in, first out
+        assertEquals(3L, q.popNext({ rank[it]!! }) { it != 1L })
+        assertEquals(-1L, q.popNext({ rank[it]!! }) { it != 1L }) // 1 is no longer due: dropped
+    }
+
+    @Test fun groupGapCountsFromTheFirstReminder() {
+        val m = 60_000L
+        assertEquals(100 * m, Spacing.groupStart(103 * m, 100 * m, 5 * m, false)) // joins the group
+        assertEquals(106 * m, Spacing.groupStart(106 * m, 100 * m, 5 * m, false)) // too late: new group
+        assertEquals(103 * m, Spacing.groupStart(103 * m, 100 * m, 5 * m, true))  // same task repeat: now
+    }
 }

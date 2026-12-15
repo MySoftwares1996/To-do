@@ -13,12 +13,14 @@ class AlarmQueue {
     @Synchronized fun toList(): List<Long> = ids.toList()
     @Synchronized fun size(): Int = ids.size
 
-    /** Takes the first queued task for which [valid] is true; skipped (no longer due) ones are dropped. -1 if none. */
-    @Synchronized fun popNext(valid: (Long) -> Boolean): Long {
-        while (ids.isNotEmpty()) {
-            val first = ids.first().also { ids.remove(it) }
-            if (valid(first)) return first
-        }
-        return -1
+    /**
+     * Takes the queued task with the highest [rank] among those for which [valid] is true (first in, first out on a tie).
+     * Tasks that are no longer due are dropped. -1 if none.
+     */
+    @Synchronized fun popNext(rank: (Long) -> Int = { 0 }, valid: (Long) -> Boolean): Long {
+        ids.retainAll(valid)
+        val best = ids.maxByOrNull { rank(it) } ?: return -1 // maxBy keeps the first of equal ranks
+        ids.remove(best)
+        return best
     }
 }

@@ -21,6 +21,13 @@ object Spacing {
      * The longest a reminder may be held back, counted from its own due time. Past that it rings
      * (it joins the ringing session when another is ringing) instead of waiting behind others.
      */
+    /** The time a new reminder is counted from: the start of the group it joins, or now when it starts a new one. */
+    fun groupStart(now: Long, lastAt: Long, groupMs: Long, sameTask: Boolean): Long =
+        if (!sameTask && groupMs > 0 && lastAt > 0 && now - lastAt in 0..groupMs) lastAt else now
+
+    /** Which queued task rings first: Important before the rest, then by priority (High last = 3). */
+    fun urgency(important: Boolean, priorityOrdinal: Int): Int = (if (important) 10 else 0) + priorityOrdinal
+
     fun mustRing(now: Long, dueAt: Long, capMs: Long): Boolean = capMs > 0 && now - dueAt >= capMs
 
     /** Where a held-back reminder is re-armed: the free slot, but never later than [dueAt] + [capMs]. */
