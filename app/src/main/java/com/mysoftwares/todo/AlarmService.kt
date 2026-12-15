@@ -16,7 +16,10 @@ import android.os.Looper
 import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
+import android.graphics.PixelFormat
 import android.util.Log
+import android.view.View
+import android.view.WindowManager
 import androidx.core.app.ServiceCompat
 
 /**
@@ -170,6 +173,24 @@ class AlarmService : Service() {
      */
     private fun openAlarmScreen(id: Long) {
         if (!Settings.canDrawOverlays(this)) return
+        // Android 15 and later only let an app start a screen from the background while it has a visible
+        // overlay window, so a 1-pixel invisible one is shown for a moment around the start.
+        var overlay: View? = null
+        val wm = getSystemService(WindowManager::class.java)
+        try {
+            overlay = View(this)
+            wm.addView(
+                overlay,
+                WindowManager.LayoutParams(
+                    1, 1, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+                    PixelFormat.TRANSLUCENT
+                )
+            )
+        } catch (e: Exception) {
+            Log.w("AlarmService", "overlay window failed", e)
+            overlay = null
+        }
         try {
             startActivity(
                 Intent(this, AlarmActivity::class.java)
@@ -179,6 +200,7 @@ class AlarmService : Service() {
         } catch (e: Exception) {
             Log.w("AlarmService", "could not open the alarm screen directly", e) // the notification still has its full-screen intent
         }
+        overlay?.let { v -> handler.postDelayed({ runCatching { wm.removeView(v) } }, 3_000) }
     }
 
     private fun startRinging() {
