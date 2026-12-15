@@ -186,4 +186,14 @@ class AlarmQueueTest {
         assertEquals(106 * m, Spacing.groupStart(106 * m, 100 * m, 5 * m, false)) // too late: new group
         assertEquals(103 * m, Spacing.groupStart(103 * m, 100 * m, 5 * m, true))  // same task repeat: now
     }
+
+    @Test fun missedImportantTaskStartsNaggingAgain() {
+        // rang at 100, nothing ahead, now 200
+        assertEquals(true, Spacing.needsRevive(false, true, false, 100, 100, 200))
+        assertEquals(false, Spacing.needsRevive(false, false, false, 100, 100, 200)) // not Important
+        assertEquals(false, Spacing.needsRevive(true, true, false, 100, 100, 200))   // done
+        assertEquals(false, Spacing.needsRevive(false, true, true, 100, 100, 200))   // paused
+        assertEquals(false, Spacing.needsRevive(false, true, false, 300, 100, 200))  // alarm still ahead
+        assertEquals(false, Spacing.needsRevive(false, true, false, 150, 100, 200))  // never rang: normal catch-up rings it
+    }
 }

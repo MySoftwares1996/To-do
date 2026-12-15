@@ -66,6 +66,9 @@ object AlarmScheduler {
             val stale = db.all().filter { !it.done && !it.important && it.alarmAt != it.rangFor && it.alarmAt < staleLimit }
             stale.forEach { db.save(it.copy(rangFor = it.alarmAt, snoozeUntil = 0, autoRepeat = false)) }
             if (stale.isNotEmpty()) Notifications.showCaughtUp(context, stale)
+            // Important tasks keep nagging until Done: one whose nag was lost (phone off, update) starts again.
+            db.all().filter { Spacing.needsRevive(it.done, it.important, it.isPaused(now), it.alarmAt, it.rangFor, now) }
+                .forEach { db.save(it.copy(snoozeUntil = AlarmPrefs.nagAt(context, it.id), autoRepeat = true)) }
             db.all().forEach { schedule(context, it) }
             scheduleSummary(context)
             scheduleBackup(context)

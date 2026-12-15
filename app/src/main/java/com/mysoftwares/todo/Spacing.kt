@@ -28,6 +28,13 @@ object Spacing {
     /** Which queued task rings first: Important before the rest, then by priority (High last = 3). */
     fun urgency(important: Boolean, priorityOrdinal: Int): Int = (if (important) 10 else 0) + priorityOrdinal
 
+    /**
+     * An Important task that rang, was never handled, and has no alarm ahead (its nag was lost while the phone was off
+     * or the app was updated): it must start nagging again.
+     */
+    fun needsRevive(done: Boolean, important: Boolean, paused: Boolean, alarmAt: Long, rangFor: Long, now: Long): Boolean =
+        !done && important && !paused && alarmAt == rangFor && alarmAt <= now
+
     fun mustRing(now: Long, dueAt: Long, capMs: Long): Boolean = capMs > 0 && now - dueAt >= capMs
 
     /** Where a held-back reminder is re-armed: the free slot, but never later than [dueAt] + [capMs]. */
