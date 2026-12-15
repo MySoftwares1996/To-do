@@ -145,6 +145,7 @@ class MainActivity : BaseActivity() {
             colorCards = Appearance.listStyle(this) == Appearance.ListStyle.COLOR,
         )
         adapter.onSelect = { t -> if (!selection.remove(t.id)) selection += t.id; updateSelect() }
+        adapter.onSelectHistory = { h -> if (!histSelection.remove(h.id)) histSelection += h.id; updateSelect() }
         list.layoutManager = LinearLayoutManager(this)
         list.adapter = adapter
         list.itemAnimator?.changeDuration = 150
@@ -737,14 +738,15 @@ class MainActivity : BaseActivity() {
 
     private fun showHistoryMenu(h: TaskDb.Done) {
         haptic()
-        val items = arrayOf(getString(R.string.menu_mark_not_done), getString(R.string.done_open_task), getString(R.string.menu_delete))
+        val items = arrayOf(getString(R.string.menu_mark_not_done), getString(R.string.done_open_task), getString(R.string.menu_delete), getString(R.string.sel_select))
         AlertDialog.Builder(this)
             .setTitle(h.title)
             .setItems(items) { _, i ->
                 when (i) {
                     0 -> undoHistory(h)
                     1 -> startActivity(Intent(this, EditTaskActivity::class.java).putExtra(AlarmScheduler.EXTRA_TASK_ID, h.taskId))
-                    else -> confirmDeleteHistory(h)
+                    2 -> confirmDeleteHistory(h)
+                    else -> startSelectHistory(h)
                 }
             }
             .show()
@@ -1065,10 +1067,21 @@ class MainActivity : BaseActivity() {
 
     // ---- Select several tasks ----
 
+    /** Completed entries picked in the Done list (history ids). */
+    private val histSelection = mutableSetOf<Long>()
+
+    private fun startSelectHistory(first: TaskDb.Done) {
+        selecting = true
+        findViewById<View>(R.id.fab_add).visibility = View.GONE
+        selection.clear(); histSelection.clear(); histSelection += first.id
+        updateBackState()
+        updateSelect()
+    }
+
     private fun startSelect(first: Task) {
         selecting = true
         findViewById<View>(R.id.fab_add).visibility = View.GONE
-        selection.clear(); selection += first.id
+        selection.clear(); histSelection.clear(); selection += first.id
         updateBackState()
         updateSelect()
     }
@@ -1076,7 +1089,7 @@ class MainActivity : BaseActivity() {
     private fun stopSelect() {
         selecting = false
         if (!onSettings) findViewById<View>(R.id.fab_add).visibility = View.VISIBLE
-        selection.clear()
+        selection.clear(); histSelection.clear()
         updateBackState()
         adapter.setSelection(false, emptySet())
         setHeader(if (onSettings) getString(R.string.ui_settings) else tab.title, null)
@@ -1085,9 +1098,9 @@ class MainActivity : BaseActivity() {
     }
 
     private fun updateSelect() {
-        if (selection.isEmpty()) { stopSelect(); return }
-        adapter.setSelection(true, selection.toSet())
-        setHeader(getString(R.string.sel_count, selection.size), getString(R.string.sel_hint))
+        if (selection.isEmpty() && histSelection.isEmpty()) { stopSelect(); return }
+        adapter.setSelection(true, selection.toSet(), histSelection.toSet())
+        setHeader(getString(R.string.sel_count, selection.size + histSelection.size), getString(R.string.sel_hint))
         invalidateOptionsMenu()
     }
 
@@ -1116,6 +1129,8 @@ class MainActivity : BaseActivity() {
         menu.findItem(R.id.menu_search)?.isVisible = !onSettings && !selecting
         menu.findItem(R.id.menu_quick)?.isVisible = !onSettings && !selecting
         listOf(SEL_DONE, SEL_DELETE, SEL_SNOOZE, SEL_ALL, SEL_CANCEL).forEach { menu.findItem(it)?.isVisible = selecting }
+        // Completed entries can only be deleted (or picked); "done" and "snooze" are for open tasks.
+        if (histSelection.isNotEmpty()) listOf(SEL_DONE, SEL_SNOOZE).forEach { menu.findItem(it)?.isVisible = false }
         return super.onPrepareOptionsMenu(menu)
     }
 
@@ -1125,9 +1140,17 @@ class MainActivity : BaseActivity() {
             SEL_SNOOZE -> { forSelected(getString(R.string.sel_snoozed_msg)) { if (!it.done) TaskActions.snooze(this, it.id, 60) }; return true }
             SEL_DELETE -> {
                 AlertDialog.Builder(this)
-                    .setTitle(getString(R.string.sel_delete_q, selection.size))
+                    .setTitle(getString(R.string.sel_delete_q, selection.size + histSelection.size))
                     .setPositiveButton(getString(R.string.msg_delete)) { _, _ ->
-                        forSelected(getString(R.string.sel_deleted_msg)) { TaskActions.delete(this, it.id) }
+                        val hist = histSelection.toList()
+                        val deleteHist = { val db = TaskDb.get(this); hist.forEach { db.deleteHistory(it) } }
+                        if (selection.isNotEmpty()) {
+                            if (hist.isNotEmpty()) bg(deleteHist) { }
+                            forSelected(getString(R.string.sel_deleted_msg)) { TaskActions.delete(this, it.id) }
+                        } else bg(deleteHist) {
+                            stopSelect(); refresh()
+                            toast(String.format(getString(R.string.sel_deleted_msg), hist.size))
+                        }
                     }
                     .setNegativeButton(getString(R.string.ui_cancel), null)
                     .show()
@@ -1135,6 +1158,7 @@ class MainActivity : BaseActivity() {
             }
             SEL_ALL -> {
                 selection += adapter.selectableIds()
+                histSelection += adapter.selectableHistoryIds()
                 updateSelect(); return true
             }
             SEL_CANCEL -> { stopSelect(); return true }

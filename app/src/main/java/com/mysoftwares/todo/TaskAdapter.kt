@@ -78,6 +78,8 @@ class TaskAdapter(
     /** Selection mode (select several tasks): taps toggle, the circle shows the selection. */
     private var selecting = false
     private var selected: Set<Long> = emptySet()
+    /** Selected completed entries of repeating tasks (history ids). */
+    private var selectedHist: Set<Long> = emptySet()
     /** Search text to highlight in titles. */
     private var highlight = ""
     fun setHighlight(q: String) {
@@ -103,10 +105,11 @@ class TaskAdapter(
         return sp
     }
     var onSelect: (Task) -> Unit = {}
+    var onSelectHistory: (TaskDb.Done) -> Unit = {}
 
     @android.annotation.SuppressLint("NotifyDataSetChanged")
-    fun setSelection(on: Boolean, ids: Set<Long>) {
-        selecting = on; selected = ids
+    fun setSelection(on: Boolean, ids: Set<Long>, hist: Set<Long> = emptySet()) {
+        selecting = on; selected = ids; selectedHist = hist
         notifyDataSetChanged()
     }
 
@@ -335,6 +338,7 @@ class TaskAdapter(
 
     /** Tasks on screen that can be selected (not the completed dates of repeating tasks). */
     fun selectableIds(): List<Long> = currentList.mapNotNull { (it as? Row.Item)?.takeIf { r -> r.history == null }?.task?.id }
+    fun selectableHistoryIds(): List<Long> = currentList.mapNotNull { (it as? Row.Item)?.history?.id }
 
     fun taskAt(position: Int): Task? =
         if (position in 0 until itemCount) (getItem(position) as? Row.Item)?.task else null
@@ -539,15 +543,17 @@ class TaskAdapter(
             row.history?.let { onHistory(it, true) } ?: onLongPress(t); true
         }
         if (selecting) {
-            val canPick = row.history == null
-            val sel = canPick && t.id in selected
+            val canPick = true
+            val h = row.history
+            val sel = if (h != null) h.id in selectedHist else t.id in selected
+            val pickIt = { if (h != null) onSelectHistory(h) else onSelect(t) }
             check.setImageResource(if (sel) R.drawable.ic_circle_checked else R.drawable.ic_circle_empty)
             check.contentDescription = ctx.getString(if (sel) R.string.cd_deselect else R.string.cd_select, t.title)
             check.imageTintList = null
-            val pick = View.OnClickListener { if (canPick) onSelect(t) }
+            val pick = View.OnClickListener { pickIt() }
             check.setOnClickListener(pick)
             v.setOnClickListener(pick)
-            v.setOnLongClickListener { if (canPick) onSelect(t); true }
+            v.setOnLongClickListener { pickIt(); true }
             v.alpha = if (canPick) 1f else 0.45f
             v.foreground = if (sel) android.graphics.drawable.ColorDrawable(
                 androidx.core.graphics.ColorUtils.setAlphaComponent(
