@@ -463,4 +463,5 @@
     <string name="done_delete_title">ఈ రికార్డును తొలగించాలా?</string>
     <string name="done_delete_msg">“%1$s” పూర్తయిన జాబితా మరియు రిపోర్టుల నుండి తొలగించబడుతుంది. పని మరియు దాని పునరావృత్తులు మారవు.</string>
     <string name="done_deleted">రికార్డు తొలగించబడింది</string>
+    <string name="overlay_open">అలారం తెరవండి</string>
 </resources>

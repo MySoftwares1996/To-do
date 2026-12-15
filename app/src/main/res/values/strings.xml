@@ -706,4 +706,5 @@
     <string name="done_delete_title">Delete this record?</string>
     <string name="done_delete_msg">“%1$s” is removed from the Done list and the reports. The task itself and its repeats are not changed.</string>
     <string name="done_deleted">Record deleted</string>
+    <string name="overlay_open">Open alarm</string>
 </resources>

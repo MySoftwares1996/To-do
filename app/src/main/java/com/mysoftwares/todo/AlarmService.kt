@@ -1,6 +1,7 @@
 package com.mysoftwares.todo
 
 import android.app.Service
+import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -16,10 +17,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
-import android.graphics.PixelFormat
 import android.util.Log
-import android.view.View
-import android.view.WindowManager
 import androidx.core.app.ServiceCompat
 
 /**
@@ -121,6 +119,7 @@ class AlarmService : Service() {
     fun showCurrent() {
         handler.post {
             val t = TaskDb.get(this).get(ringingTaskId) ?: return@post
+            openAlarmScreen(t.id)
             Notifications.notify(this, FG_ID, Notifications.buildAlarm(this, t, fallback = false, more = queuedCount()))
             Notifications.cancel(this, t.id)
             handler.removeCallbacks(timeout)
@@ -168,39 +167,15 @@ class AlarmService : Service() {
     }
 
     /**
-     * While the phone is in use Android only shows a banner for a full-screen notification. With "Display over
-     * other apps" allowed, the alarm screen is opened directly, so it always fills the screen.
+     * Phone in use (unlocked, screen on): the full-screen alarm is drawn as an overlay window, which works on every
+     * phone that allows "Display over other apps". On the lock screen the notification's full-screen intent is used.
      */
     private fun openAlarmScreen(id: Long) {
         if (!Settings.canDrawOverlays(this)) return
-        // Android 15 and later only let an app start a screen from the background while it has a visible
-        // overlay window, so a 1-pixel invisible one is shown for a moment around the start.
-        var overlay: View? = null
-        val wm = getSystemService(WindowManager::class.java)
-        try {
-            overlay = View(this)
-            wm.addView(
-                overlay,
-                WindowManager.LayoutParams(
-                    1, 1, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
-                    PixelFormat.TRANSLUCENT
-                )
-            )
-        } catch (e: Exception) {
-            Log.w("AlarmService", "overlay window failed", e)
-            overlay = null
-        }
-        try {
-            startActivity(
-                Intent(this, AlarmActivity::class.java)
-                    .putExtra(AlarmScheduler.EXTRA_TASK_ID, id)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION)
-            )
-        } catch (e: Exception) {
-            Log.w("AlarmService", "could not open the alarm screen directly", e) // the notification still has its full-screen intent
-        }
-        overlay?.let { v -> handler.postDelayed({ runCatching { wm.removeView(v) } }, 3_000) }
+        val locked = getSystemService(KeyguardManager::class.java).isKeyguardLocked
+        val on = getSystemService(PowerManager::class.java).isInteractive
+        if (locked || !on) return
+        try { AlarmOverlay.show(this, id) } catch (e: Exception) { Log.w("AlarmService", "alarm overlay failed", e) }
     }
 
     private fun startRinging() {
@@ -280,6 +255,7 @@ class AlarmService : Service() {
     }
 
     override fun onDestroy() {
+        AlarmOverlay.dismiss(this)
         if (instance === this) instance = null
         handler.removeCallbacksAndMessages(null)
         player?.run { try { stop() } catch (_: Exception) { }; release() }

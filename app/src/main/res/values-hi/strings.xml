@@ -632,4 +632,5 @@
     <string name="done_delete_title">यह रिकॉर्ड हटाएँ?</string>
     <string name="done_delete_msg">“%1$s” पूर्ण सूची और रिपोर्ट से हट जाएगा। कार्य और उसकी पुनरावृत्तियाँ नहीं बदलेंगी।</string>
     <string name="done_deleted">रिकॉर्ड हटाया गया</string>
+    <string name="overlay_open">अलार्म खोलें</string>
 </resources>
