@@ -17,8 +17,8 @@ class FlowLayout @JvmOverloads constructor(
 
     override fun checkLayoutParams(p: LayoutParams?) = p is MarginLayoutParams
     override fun generateLayoutParams(attrs: AttributeSet?) = MarginLayoutParams(context, attrs)
-    override fun generateLayoutParams(p: LayoutParams?) = MarginLayoutParams(p ?: MarginLayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-    override fun generateDefaultLayoutParams() = MarginLayoutParams(WRAP_CONTENT, WRAP_CONTENT)
+    override fun generateLayoutParams(p: LayoutParams?) = MarginLayoutParams(p ?: MarginLayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+    override fun generateDefaultLayoutParams() = MarginLayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)
 
     override fun onMeasure(widthSpec: Int, heightSpec: Int) {
         val maxW = MeasureSpec.getSize(widthSpec) - paddingLeft - paddingRight
