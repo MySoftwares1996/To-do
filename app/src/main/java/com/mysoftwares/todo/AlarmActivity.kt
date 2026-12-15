@@ -44,20 +44,20 @@ class AlarmActivity : BaseActivity() {
         findViewById<View>(R.id.done).setOnClickListener {
             it.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
             val t = current
-            if (stepIdx >= 0) { TaskActions.stepDone(this, taskId, stepIdx); next(); return@setOnClickListener }
+            if (stepIdx >= 0) { val step = stepIdx; act { TaskActions.stepDone(this, taskId, step) }; return@setOnClickListener }
             // Some steps ticked but not all: the task is not finished, so ask when to ring next.
             if (t != null && partial(t)) pickNextRing()
-            else { TaskActions.done(this, taskId, shownDue.takeIf { d -> d > 0 }, offerUndo = true); next() }
+            else { val due = shownDue; act { TaskActions.done(this, taskId, due.takeIf { d -> d > 0 }, offerUndo = true) } }
         }
         val s1 = AlarmPrefs.snooze1(this)
         val s2 = AlarmPrefs.snooze2(this)
         findViewById<TextView>(R.id.snooze10).apply {
             text = AlarmPrefs.label(s1)
-            setOnClickListener { if (stepIdx >= 0) TaskActions.snoozeStep(this@AlarmActivity, taskId, stepIdx, s1) else TaskActions.snooze(this@AlarmActivity, taskId, s1); next() }
+            setOnClickListener { val step = stepIdx; act { if (step >= 0) TaskActions.snoozeStep(this@AlarmActivity, taskId, step, s1) else TaskActions.snooze(this@AlarmActivity, taskId, s1) } }
         }
         findViewById<TextView>(R.id.snooze60).apply {
             text = AlarmPrefs.label(s2)
-            setOnClickListener { if (stepIdx >= 0) TaskActions.snoozeStep(this@AlarmActivity, taskId, stepIdx, s2) else TaskActions.snooze(this@AlarmActivity, taskId, s2); next() }
+            setOnClickListener { val step = stepIdx; act { if (step >= 0) TaskActions.snoozeStep(this@AlarmActivity, taskId, step, s2) else TaskActions.snooze(this@AlarmActivity, taskId, s2) } }
         }
         findViewById<View>(R.id.snooze_more).setOnClickListener { moreSnooze() }
         show(intent)
@@ -153,13 +153,13 @@ class AlarmActivity : BaseActivity() {
         val actions = mutableListOf<() -> Unit>()
         slots.forEachIndexed { i, at ->
             labels += slotLabel(at) + if (i == 0) "  ·  " + getString(R.string.resched_next_available) else ""
-            actions += { TaskActions.snoozeUntil(this, taskId, at); next() }
+            actions += { act { TaskActions.snoozeUntil(this, taskId, at) } }
         }
         labels += getString(R.string.resched_pick)
         actions += { pickDateTime() }
-        labels += getString(R.string.snooze_5_min); actions += { TaskActions.snooze(this, taskId, 5); next() }
-        labels += getString(R.string.snooze_30_min); actions += { TaskActions.snooze(this, taskId, 30); next() }
-        labels += getString(R.string.snooze_2_hours); actions += { TaskActions.snooze(this, taskId, 120); next() }
+        labels += getString(R.string.snooze_5_min); actions += { act { TaskActions.snooze(this, taskId, 5) } }
+        labels += getString(R.string.snooze_30_min); actions += { act { TaskActions.snooze(this, taskId, 30) } }
+        labels += getString(R.string.snooze_2_hours); actions += { act { TaskActions.snooze(this, taskId, 120) } }
         androidx.appcompat.app.AlertDialog.Builder(this)
             .setTitle(getString(R.string.resched_title))
             .setItems(labels.toTypedArray()) { _, i -> actions[i]() }
@@ -181,14 +181,14 @@ class AlarmActivity : BaseActivity() {
 
     /** A picked time that is taken, or outside the working hours, is not used: the next free time is offered. */
     private fun confirmPicked(at: Long, resetCount: Boolean) {
-        if (Slots.isAvailable(this, at, taskId)) { TaskActions.snoozeUntil(this, taskId, at, resetCount); next(); return }
+        if (Slots.isAvailable(this, at, taskId)) { act { TaskActions.snoozeUntil(this, taskId, at, resetCount) }; return }
         val free = Slots.upcoming(this, taskId, 1, fromMs = at).firstOrNull()
-        if (free == null) { TaskActions.snoozeUntil(this, taskId, at, resetCount); next(); return }
+        if (free == null) { act { TaskActions.snoozeUntil(this, taskId, at, resetCount) }; return }
         val taken = Slots.takenTimes(this, taskId).any { Slots.blocks(it, at, Slots.slotMinutes(this) * 60_000L) }
         androidx.appcompat.app.AlertDialog.Builder(this)
             .setTitle(getString(if (taken) R.string.resched_taken else R.string.resched_outside, slotLabel(at)))
             .setMessage(getString(R.string.resched_use_next, slotLabel(free)))
-            .setPositiveButton(getString(R.string.resched_use)) { _, _ -> TaskActions.snoozeUntil(this, taskId, free, resetCount); next() }
+            .setPositiveButton(getString(R.string.resched_use)) { _, _ -> act { TaskActions.snoozeUntil(this, taskId, free, resetCount) } }
             .setNegativeButton(getString(R.string.resched_pick_another)) { _, _ -> pickDateTime(resetCount) }
             .show()
     }
@@ -228,6 +228,25 @@ class AlarmActivity : BaseActivity() {
     }
 
     /** The handled task is gone: show the next one that came due together with it, or close. */
+    /** True while a button press is being saved, so a double tap cannot act twice. */
+    private var busy = false
+
+    /**
+     * Runs a database change (done, snooze…) off the main thread, then moves on to the next ringing task.
+     * The single IO thread keeps the changes in order.
+     */
+    private fun act(work: () -> Unit) {
+        if (busy) return
+        busy = true
+        AppExecutors.io.execute {
+            runCatching(work).onFailure { android.util.Log.e("AlarmActivity", "action failed", it) }
+            runOnUiThread {
+                busy = false
+                if (!isFinishing && !isDestroyed) next()
+            }
+        }
+    }
+
     private fun next() {
         val nextId = AlarmService.ringingTaskId
         if (nextId >= 0 && nextId != taskId) {
@@ -284,7 +303,7 @@ class AlarmActivity : BaseActivity() {
             .setTitle(getString(R.string.snz_title, task.snoozeCount))
             .setMessage(getString(R.string.snz_msg, task.title))
             .setPositiveButton(getString(R.string.snz_next_day)) { _, _ ->
-                TaskActions.snoozeUntil(this, taskId, AlarmPrefs.tomorrowMorning(this), resetCount = true); next()
+                act { TaskActions.snoozeUntil(this, taskId, AlarmPrefs.tomorrowMorning(this), resetCount = true) }
             }
             .setNeutralButton(getString(R.string.snz_pick_day)) { _, _ -> pickDateTime(resetCount = true) }
             .setNegativeButton(getString(R.string.snz_keep), null)
@@ -370,8 +389,8 @@ class AlarmActivity : BaseActivity() {
         picker.addOnPositiveButtonClickListener {
             var at = java.time.LocalDate.now().atTime(picker.hour, picker.minute)
             if (!at.isAfter(java.time.LocalDateTime.now())) at = at.plusDays(1)
-            TaskActions.snoozeUntil(this, taskId, at.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli())
-            next()
+            val ms = at.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+            act { TaskActions.snoozeUntil(this, taskId, ms) }
         }
         picker.show(supportFragmentManager, "next_ring")
     }

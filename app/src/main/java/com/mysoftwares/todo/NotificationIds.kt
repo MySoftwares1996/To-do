@@ -7,6 +7,8 @@ package com.mysoftwares.todo
  */
 object NotificationIds {
     const val SUMMARY = Int.MAX_VALUE - 4
+    /** One silent notification for everything that came due during quiet hours. */
+    const val QUIET = Int.MAX_VALUE - 11
     const val BADGE = Int.MAX_VALUE - 5
     /** The ringing alarm's foreground notification. */
     const val ALARM_FOREGROUND = Int.MAX_VALUE - 7

@@ -106,7 +106,7 @@ class AlarmReceiver : BroadcastReceiver() {
                 AlarmLog.record(context, task.alarmAt, now, task.title) // for Alarm health → Last 7 days
                 val rang = db.save(task.copy(rangFor = task.alarmAt))
                 // Quiet hours: only Important tasks ring; the others wait as a silent notification.
-                if (AlarmPrefs.isQuietNow(context) && !task.important) Notifications.showDue(context, rang, silent = true)
+                if (AlarmPrefs.isQuietNow(context) && !task.important) Notifications.showQuietDue(context)
                 else if (task.remindType == RemindType.NOTIFICATION) notifyOnly(context, rang) else ring(context, task)
             }
         }

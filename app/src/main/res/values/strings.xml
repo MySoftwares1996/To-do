@@ -694,4 +694,5 @@
     <string name="ring_again">Rings again %1$s</string>
     <string name="ring_rang">Rang %1$s</string>
     <string name="ring_step">Step rings %1$s</string>
+    <string name="quiet_title">%1$d tasks came due in quiet hours</string>
 </resources>

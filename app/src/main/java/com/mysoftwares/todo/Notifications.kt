@@ -240,9 +240,43 @@ object Notifications {
         notify(context, NotificationIds.CAUGHT_UP, n)
     }
 
+    /**
+     * Quiet hours: tasks that come due are not shown one by one (that would be a pile of notifications by morning)
+     * but as ONE silent notification that lists them all and is refreshed each time another one comes due.
+     */
+    fun showQuietDue(context: Context) {
+        val now = System.currentTimeMillis()
+        val waiting = TaskDb.get(context).all()
+            .filter { !it.done && it.alarmAt <= now + 60_000 && it.alarmAt >= now - 12 * 3_600_000L && !it.important }
+            .sortedWith(compareByDescending<Task> { it.priority.ordinal }.thenBy { it.alarmAt })
+        if (waiting.isEmpty()) return
+        val style = NotificationCompat.InboxStyle()
+        waiting.take(6).forEach { t ->
+            val time = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(t.alarmAt))
+            style.addLine("$time  ${t.priority.marks} ${t.title}".replace("  ", " "))
+        }
+        if (waiting.size > 6) style.setSummaryText(context.getString(R.string.summary_more, waiting.size - 6))
+        val open = PendingIntent.getActivity(
+            context, 8, Intent(context, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val n = NotificationCompat.Builder(context, CH_REMINDER)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(context.getString(R.string.quiet_title, waiting.size))
+            .setContentText(waiting.first().title)
+            .setStyle(style)
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .setSilent(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .build()
+        notify(context, NotificationIds.QUIET, n)
+    }
+
     /** Morning summary: "Today: 3 tasks · 1 overdue" with the task names. Nothing if the day is empty. */
     fun showSummary(context: Context) {
         // No morning summary on weekly offs, holidays and leave days.
+        context.getSystemService(NotificationManager::class.java).cancel(NotificationIds.QUIET) // replaced by this summary
         if (!WorkDays.isWorkingDay(java.time.LocalDate.now())) return
         val now = System.currentTimeMillis()
         val endOfDay = java.time.LocalDate.now().plusDays(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()

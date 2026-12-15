@@ -620,4 +620,5 @@
     <string name="ring_again">फिर बजेगा %1$s</string>
     <string name="ring_rang">बजा %1$s</string>
     <string name="ring_step">चरण बजेगा %1$s</string>
+    <string name="quiet_title">शांत समय में %1$d कार्य देय हुए</string>
 </resources>
