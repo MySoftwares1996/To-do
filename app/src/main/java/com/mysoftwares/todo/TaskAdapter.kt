@@ -448,11 +448,12 @@ class TaskAdapter(
                 this.text = text
                 textSize = 11f
                 maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END // a very long tag still fits the card
                 setTextColor(color)
                 val d = ctx.resources.displayMetrics.density
                 setPadding((6 * d).toInt(), (1 * d).toInt(), (6 * d).toInt(), (1 * d).toInt())
-                layoutParams = android.widget.LinearLayout.LayoutParams(
-                    android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT
+                layoutParams = ViewGroup.MarginLayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { marginEnd = (5 * d).toInt() }
                 background = android.graphics.drawable.GradientDrawable().apply {
                     cornerRadius = 8 * d
@@ -485,10 +486,7 @@ class TaskAdapter(
         if (t.isPaused(now) && !t.done) tag(ctx.getString(R.string.pause_tag,
             java.time.format.DateTimeFormatter.ofPattern("d MMM").format(day(t.pausedUntil))), accent)
         if (t.remindType == RemindType.NOTIFICATION) tag("🔔", gray)
-        v.findViewById<View>(R.id.tags_scroll).apply {
-            visibility = if (tags.childCount == 0) View.GONE else View.VISIBLE
-            scrollTo(0, 0) // rows are reused
-        }
+        tags.visibility = if (tags.childCount == 0) View.GONE else View.VISIBLE
 
         // First line of the notes
         v.findViewById<TextView>(R.id.repeat).apply {
