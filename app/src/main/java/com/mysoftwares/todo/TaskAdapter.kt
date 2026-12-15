@@ -203,7 +203,7 @@ class TaskAdapter(
                     val overdue = pending.filter { it.dueAt < now }
                     val due = pending.filter { it.dueAt >= now && day(it.dueAt) == today }
                     section("overdue", Res.s(R.string.sec_overdue), R.color.ios_red, overdue,
-                        action = if (overdue.size > 1) Res.s(R.string.ovd_move_all) else null)
+                        action = if (overdue.size > 1) Res.s(R.string.ovd_resched_all) else null)
                     section("today", Res.s(R.string.ui_today), null, due)
                     if (overdue.isEmpty() && due.isEmpty()) {
                         // Celebrate when something was finished today.

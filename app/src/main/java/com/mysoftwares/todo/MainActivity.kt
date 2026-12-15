@@ -135,7 +135,7 @@ class MainActivity : BaseActivity() {
             onLongPress = { showTaskMenu(it) },
             onHistory = { h, longPress -> if (longPress) showHistoryMenu(h) else undoHistory(h) },
             onChecklist = { showChecklist(it) },
-            onHeaderAction = { key -> if (key == "overdue") moveOverdueToToday() },
+            onHeaderAction = { key -> if (key == "overdue") rescheduleMissed() },
             onBanner = { open ->
                 Reliability.markSeen(this) // don't show it again after updates
                 problemCount = 0
@@ -571,6 +571,33 @@ class MainActivity : BaseActivity() {
                 }
             }, android.widget.LinearLayout.LayoutParams(-2, -2).apply { marginEnd = (6 * d).toInt() })
         }
+    }
+
+    /** "Reschedule all missed": ask whether to only ring again, or also move the due dates to today. */
+    private fun rescheduleMissed() {
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.ovd_choose_title))
+            .setItems(arrayOf(getString(R.string.ovd_opt_ring), getString(R.string.ovd_opt_move))) { _, which ->
+                if (which == 0) ringMissedAgain() else moveOverdueToToday()
+            }
+            .setNegativeButton(getString(R.string.ui_cancel), null)
+            .show()
+    }
+
+    /** Missed tasks keep their due dates and get a new ring time: the next free working-hours slots, High priority first. */
+    private fun ringMissedAgain() {
+        bg({
+            val now = System.currentTimeMillis()
+            val list = TaskDb.get(this).all().filter { !it.done && !it.isPaused(now) && it.alarmAt < now }
+                .sortedWith(compareByDescending<Task> { it.important }.thenByDescending { it.priority.ordinal }.thenBy { it.dueAt })
+            val given = mutableListOf<Long>()
+            list.forEach { t ->
+                val at = Slots.upcoming(this, t.id, 1, extraTaken = given).firstOrNull() ?: (now + 3_600_000L)
+                given += at
+                AlarmScheduler.schedule(this, TaskDb.get(this).save(t.copy(snoozeUntil = at, autoRepeat = false)))
+            }
+            list.size
+        }) { n -> refresh(); toast(getString(R.string.ovd_rescheduled, n)) }
     }
 
     /** "Move all to today": overdue tasks get a time later today (or in an hour) and ring again. */
