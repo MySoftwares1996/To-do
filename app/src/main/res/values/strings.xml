@@ -703,4 +703,7 @@
     <string name="ovd_rescheduled">Rescheduled %1$d task(s)</string>
     <string name="chk_over">Show alarm over other apps</string>
     <string name="chk_over_exp">Lets the alarm open full screen even while you are using the phone. Without it, Android shows only a small banner.</string>
+    <string name="done_delete_title">Delete this record?</string>
+    <string name="done_delete_msg">“%1$s” is removed from the Done list and the reports. The task itself and its repeats are not changed.</string>
+    <string name="done_deleted">Record deleted</string>
 </resources>

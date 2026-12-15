@@ -737,13 +737,28 @@ class MainActivity : BaseActivity() {
 
     private fun showHistoryMenu(h: TaskDb.Done) {
         haptic()
-        val items = arrayOf(getString(R.string.menu_mark_not_done), getString(R.string.done_open_task))
+        val items = arrayOf(getString(R.string.menu_mark_not_done), getString(R.string.done_open_task), getString(R.string.menu_delete))
         AlertDialog.Builder(this)
             .setTitle(h.title)
             .setItems(items) { _, i ->
-                if (i == 0) undoHistory(h)
-                else startActivity(Intent(this, EditTaskActivity::class.java).putExtra(AlarmScheduler.EXTRA_TASK_ID, h.taskId))
+                when (i) {
+                    0 -> undoHistory(h)
+                    1 -> startActivity(Intent(this, EditTaskActivity::class.java).putExtra(AlarmScheduler.EXTRA_TASK_ID, h.taskId))
+                    else -> confirmDeleteHistory(h)
+                }
             }
+            .show()
+    }
+
+    /** Removes one completed entry from the Done list and the reports. The task itself and its repeats stay. */
+    private fun confirmDeleteHistory(h: TaskDb.Done) {
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.done_delete_title))
+            .setMessage(getString(R.string.done_delete_msg, h.title))
+            .setPositiveButton(getString(R.string.msg_delete)) { _, _ ->
+                bg({ TaskDb.get(this).deleteHistory(h.id) }) { refresh(); toast(getString(R.string.done_deleted)) }
+            }
+            .setNegativeButton(getString(R.string.ui_cancel), null)
             .show()
     }
 

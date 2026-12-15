@@ -460,4 +460,7 @@
     <string name="ovd_rescheduled">%1$d పనులు మళ్లీ షెడ్యూల్ చేయబడ్డాయి</string>
     <string name="chk_over">ఇతర యాప్‌ల పైన అలారం చూపించండి</string>
     <string name="chk_over_exp">ఫోన్ వాడుతున్నప్పుడు కూడా అలారం పూర్తి స్క్రీన్‌లో తెరుచుకుంటుంది. లేకపోతే Android చిన్న బ్యానర్ మాత్రమే చూపిస్తుంది.</string>
+    <string name="done_delete_title">ఈ రికార్డును తొలగించాలా?</string>
+    <string name="done_delete_msg">“%1$s” పూర్తయిన జాబితా మరియు రిపోర్టుల నుండి తొలగించబడుతుంది. పని మరియు దాని పునరావృత్తులు మారవు.</string>
+    <string name="done_deleted">రికార్డు తొలగించబడింది</string>
 </resources>
