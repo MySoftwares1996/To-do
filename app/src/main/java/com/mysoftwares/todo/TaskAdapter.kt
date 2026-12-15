@@ -287,6 +287,27 @@ class TaskAdapter(
         }
 
         /** "Today, 10:00 AM" / "Tomorrow, 9:30 AM" / "1 Dec 2026, 10:00 AM" */
+        /** "Today" is left out: just the time; other days get "Tomorrow" or the date. */
+        private fun whenText(ms: Long): String {
+            val t = friendlyTime(ms)
+            val today = Res.s(R.string.ui_today) + ", "
+            return if (t.startsWith(today)) t.removePrefix(today) else t
+        }
+
+        /** When a pending task rings: "⏰ Rings 11:40 am", "⟳ Rings again …" (auto repeat), or "🔔 Rang 1:15 pm" when it already did. */
+        fun ringText(t: Task, now: Long): String {
+            val at = t.alarmAt
+            return when {
+                t.snoozeUntil > 0 && t.autoRepeat && at > now -> "⟳ " + Res.f(R.string.ring_again, whenText(at))
+                at > now -> "⏰ " + Res.f(R.string.ring_rings, whenText(at))
+                else -> "🔔 " + Res.f(R.string.ring_rang, whenText(at))
+            }
+        }
+
+        /** The soonest checklist step that has its own alarm, e.g. "☑ step 3:00 pm". */
+        fun nextStepRing(t: Task, now: Long): String? =
+            t.checklist.filter { !it.done && it.at > now }.minByOrNull { it.at }?.let { "☑ " + Res.f(R.string.ring_step, whenText(it.at)) }
+
         fun friendlyTime(ms: Long): String {
             val d = day(ms)
             val today = LocalDate.now()
@@ -430,11 +451,9 @@ class TaskAdapter(
         }
         if (!t.done) {
             if (t.important) tag("⚠ Important", ContextCompat.getColor(ctx, R.color.ios_orange))
-            if (t.snoozeUntil > 0) {
-                val at = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(t.snoozeUntil))
-                // Important tasks that already rang repeat automatically until Done.
-                tag(if (t.autoRepeat) "⟳ $at" else "⏰ $at", accent) // ⟳ = automatic repeat, ⏰ = your snooze
-            }
+            // When this task rings: its next alarm (a snooze or repeat shows ⟳ / ⏰), or when it last rang.
+            tag(ringText(t, now), accent)
+            nextStepRing(t, now)?.let { tag(it, gray) }
         }
         if (row.history != null && row.nextDue > 0) {
             val next = java.time.format.DateTimeFormatter.ofPattern("d MMM").format(day(row.nextDue))
@@ -580,8 +599,7 @@ class TaskAdapter(
         if (!t.done) {
             if (t.important) parts += "⚠ " + ctx.getString(R.string.alarm_tag_important)
             if (t.priority != Priority.NONE) parts += t.priority.marks + " " + t.priority.label
-            if (t.snoozeUntil > 0) parts += (if (t.autoRepeat) "⟳ " else "⏰ ") +
-                DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(t.snoozeUntil))
+            parts += ringText(t, now)
         }
         if (t.repeat != Repeat.NONE) parts += "↻ " + t.repeatText
         if (t.isPaused(now) && !t.done) parts += ctx.getString(R.string.pause_tag,
