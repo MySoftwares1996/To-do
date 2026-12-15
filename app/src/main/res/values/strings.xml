@@ -690,7 +690,8 @@
     <string name="respace_done">%1$d tasks moved</string>
     <string name="alarm_step_done">Step done</string>
     <string name="alarm_step_of">Step of: %1$s</string>
-    <string name="ring_rings">Rings %1$s</string>
+    <string name="ring_rings">Rings today %1$s</string>
+    <string name="ring_none">No ring today</string>
     <string name="ring_again">Rings again %1$s</string>
     <string name="ring_rang">Missed %1$s</string>
     <string name="ring_step">Step rings %1$s</string>

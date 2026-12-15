@@ -299,19 +299,25 @@ class TaskAdapter(
             }
         }
 
-        /** When a pending task rings: "⏰ Rings 11:40 am", "⟳ Rings again …" (auto repeat), or "🔔 Rang 1:15 pm" when it already did. */
+        /**
+         * When a pending task rings TODAY: "⏰ Rings today 4:55 pm", "⟳ Rings again 5:10 pm" (Important, repeating),
+         * "🔕 Missed 11:40 am" when today's alarm already went by, or "🔕 No ring today" when its next alarm is on another day.
+         */
         fun ringText(t: Task, now: Long): String {
             val at = t.alarmAt
+            val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(at))
             return when {
-                t.snoozeUntil > 0 && t.autoRepeat && at > now -> "⟳ " + Res.f(R.string.ring_again, whenText(at))
-                at > now -> "⏰ " + Res.f(R.string.ring_rings, whenText(at))
-                else -> "🔕 " + Res.f(R.string.ring_rang, whenText(at))
+                day(at) != LocalDate.now() -> "🔕 " + Res.s(R.string.ring_none)
+                at <= now -> "🔕 " + Res.f(R.string.ring_rang, time)
+                t.snoozeUntil > 0 && t.autoRepeat -> "⟳ " + Res.f(R.string.ring_again, time)
+                else -> "⏰ " + Res.f(R.string.ring_rings, time)
             }
         }
 
-        /** The soonest checklist step that has its own alarm, e.g. "☑ step 3:00 pm". */
+        /** The soonest checklist step that rings today, e.g. "☑ Step rings 3:00 pm". */
         fun nextStepRing(t: Task, now: Long): String? =
-            t.checklist.filter { !it.done && it.at > now }.minByOrNull { it.at }?.let { "☑ " + Res.f(R.string.ring_step, whenText(it.at)) }
+            t.checklist.filter { !it.done && it.at > now && day(it.at) == LocalDate.now() }.minByOrNull { it.at }
+                ?.let { "☑ " + Res.f(R.string.ring_step, DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(it.at))) }
 
         fun friendlyTime(ms: Long): String {
             val d = day(ms)
@@ -457,7 +463,11 @@ class TaskAdapter(
         if (!t.done) {
             if (t.important) tag("⚠ Important", ContextCompat.getColor(ctx, R.color.ios_orange))
             // When this task rings: its next alarm (a snooze or repeat shows ⟳ / ⏰), or when it last rang.
-            tag(ringText(t, now), if (t.alarmAt > now) accent else ContextCompat.getColor(ctx, R.color.ios_red)) // red = the alarm time has passed
+            tag(ringText(t, now), when {
+                day(t.alarmAt) != LocalDate.now() -> gray // no ring today
+                t.alarmAt <= now -> ContextCompat.getColor(ctx, R.color.ios_red) // today's alarm already went by
+                else -> accent
+            })
             nextStepRing(t, now)?.let { tag(it, gray) }
         }
         if (row.history != null && row.nextDue > 0) {

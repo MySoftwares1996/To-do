@@ -447,7 +447,8 @@
     <string name="respace_done">%1$d పనులు తరలించబడ్డాయి</string>
     <string name="alarm_step_done">దశ పూర్తి</string>
     <string name="alarm_step_of">దశ: %1$s</string>
-    <string name="ring_rings">మోగుతుంది %1$s</string>
+    <string name="ring_rings">ఈరోజు మోగుతుంది %1$s</string>
+    <string name="ring_none">ఈరోజు అలారం లేదు</string>
     <string name="ring_again">మళ్లీ మోగుతుంది %1$s</string>
     <string name="ring_rang">మిస్ అయ్యింది %1$s</string>
     <string name="ring_step">దశ మోగుతుంది %1$s</string>

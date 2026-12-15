@@ -616,7 +616,8 @@
     <string name="respace_done">%1$d कार्य हटाए गए</string>
     <string name="alarm_step_done">चरण पूरा</string>
     <string name="alarm_step_of">चरण: %1$s</string>
-    <string name="ring_rings">बजेगा %1$s</string>
+    <string name="ring_rings">आज बजेगा %1$s</string>
+    <string name="ring_none">आज कोई अलार्म नहीं</string>
     <string name="ring_again">फिर बजेगा %1$s</string>
     <string name="ring_rang">छूटा %1$s</string>
     <string name="ring_step">चरण बजेगा %1$s</string>
