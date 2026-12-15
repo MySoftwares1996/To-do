@@ -289,9 +289,14 @@ class TaskAdapter(
         /** "Today, 10:00 AM" / "Tomorrow, 9:30 AM" / "1 Dec 2026, 10:00 AM" */
         /** "Today" is left out: just the time; other days get "Tomorrow" or the date. */
         private fun whenText(ms: Long): String {
-            val t = friendlyTime(ms)
-            val today = Res.s(R.string.ui_today) + ", "
-            return if (t.startsWith(today)) t.removePrefix(today) else t
+            val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(ms))
+            val d = day(ms)
+            val today = LocalDate.now()
+            return when (d) {
+                today -> time
+                today.plusDays(1) -> Res.s(R.string.sec_tomorrow) + ", " + time
+                else -> java.time.format.DateTimeFormatter.ofPattern("d MMM").format(d) + ", " + time // no year: short
+            }
         }
 
         /** When a pending task rings: "⏰ Rings 11:40 am", "⟳ Rings again …" (auto repeat), or "🔔 Rang 1:15 pm" when it already did. */
@@ -300,7 +305,7 @@ class TaskAdapter(
             return when {
                 t.snoozeUntil > 0 && t.autoRepeat && at > now -> "⟳ " + Res.f(R.string.ring_again, whenText(at))
                 at > now -> "⏰ " + Res.f(R.string.ring_rings, whenText(at))
-                else -> "🔔 " + Res.f(R.string.ring_rang, whenText(at))
+                else -> "🔕 " + Res.f(R.string.ring_rang, whenText(at))
             }
         }
 
@@ -452,7 +457,7 @@ class TaskAdapter(
         if (!t.done) {
             if (t.important) tag("⚠ Important", ContextCompat.getColor(ctx, R.color.ios_orange))
             // When this task rings: its next alarm (a snooze or repeat shows ⟳ / ⏰), or when it last rang.
-            tag(ringText(t, now), accent)
+            tag(ringText(t, now), if (t.alarmAt > now) accent else ContextCompat.getColor(ctx, R.color.ios_red)) // red = the alarm time has passed
             nextStepRing(t, now)?.let { tag(it, gray) }
         }
         if (row.history != null && row.nextDue > 0) {

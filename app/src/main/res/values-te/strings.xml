@@ -449,7 +449,7 @@
     <string name="alarm_step_of">దశ: %1$s</string>
     <string name="ring_rings">మోగుతుంది %1$s</string>
     <string name="ring_again">మళ్లీ మోగుతుంది %1$s</string>
-    <string name="ring_rang">మోగింది %1$s</string>
+    <string name="ring_rang">మిస్ అయ్యింది %1$s</string>
     <string name="ring_step">దశ మోగుతుంది %1$s</string>
     <string name="quiet_title">నిశ్శబ్ద సమయంలో %1$d పనులు గడువు తీరాయి</string>
 </resources>
