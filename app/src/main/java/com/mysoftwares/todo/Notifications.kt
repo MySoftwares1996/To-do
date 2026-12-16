@@ -130,7 +130,10 @@ object Notifications {
             b.addAction(0, context.getString(R.string.alarm_step_done), ActionReceiver.stepIntent(context, task.id, stepIdx, ActionReceiver.ACTION_STEP_DONE))
             b.addAction(0, context.getString(R.string.n_snooze, AlarmPrefs.label(AlarmPrefs.snooze1(context))), ActionReceiver.stepIntent(context, task.id, stepIdx, ActionReceiver.ACTION_STEP_SNOOZE))
         } else {
-            b.addAction(0, context.getString(R.string.msg_done), ActionReceiver.intent(context, task.id, ActionReceiver.ACTION_DONE, task.dueAt))
+            // Some steps ticked but not all: ask the next ring time on the alarm screen instead of finishing the task.
+            if (task.checklist.any { it.done } && !task.checklist.all { it.done })
+                b.addAction(0, context.getString(R.string.alarm_next_ring), fullScreen)
+            else b.addAction(0, context.getString(R.string.msg_done), ActionReceiver.intent(context, task.id, ActionReceiver.ACTION_DONE, task.dueAt))
             b.addAction(0, context.getString(R.string.n_snooze, AlarmPrefs.label(AlarmPrefs.snooze1(context))), ActionReceiver.intent(context, task.id, ActionReceiver.ACTION_SNOOZE))
             b.addAction(0, AlarmPrefs.tomorrowLabel(context), ActionReceiver.intent(context, task.id, ActionReceiver.ACTION_SNOOZE_TOMORROW))
         }

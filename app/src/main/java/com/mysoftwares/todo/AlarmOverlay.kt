@@ -62,6 +62,17 @@ object AlarmOverlay {
         val s1 = AlarmPrefs.snooze1(c)
         val s2 = AlarmPrefs.snooze2(c)
         val due = task.dueAt.takeIf { it > 0 }
+        // Some steps ticked but not all: the alarm screen asks for the next ring time instead of finishing the task.
+        val partial = step == null && task.checklist.any { it.done } && !task.checklist.all { it.done }
+        fun openScreen() {
+            dismiss(c)
+            runCatching {
+                c.startActivity(
+                    Intent(c, AlarmActivity::class.java).putExtra(AlarmScheduler.EXTRA_TASK_ID, taskId)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION)
+                )
+            }
+        }
 
         val column = LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL
@@ -82,8 +93,13 @@ object AlarmOverlay {
                 text = c.getString(R.string.q_more_due, q); textSize = 14f
                 setTextColor(Color.parseColor("#FFB04D")); gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(c, 12))
             })
-            addView(button(if (step != null) c.getString(R.string.alarm_step_done) else c.getString(R.string.msg_done), Color.parseColor("#34C759"), Color.WHITE) {
-                act { if (step != null) TaskActions.stepDone(c, taskId, stepIdx) else TaskActions.done(c, taskId, due, offerUndo = true) }
+            addView(button(when {
+                step != null -> c.getString(R.string.alarm_step_done)
+                partial -> c.getString(R.string.alarm_next_ring)
+                else -> c.getString(R.string.msg_done)
+            }, Color.parseColor("#34C759"), Color.WHITE) {
+                if (partial) openScreen()
+                else act { if (step != null) TaskActions.stepDone(c, taskId, stepIdx) else TaskActions.done(c, taskId, due, offerUndo = true) }
             })
             addView(button(c.getString(R.string.n_snooze, AlarmPrefs.label(s1)), Color.parseColor("#2C3140"), Color.WHITE) {
                 act { if (step != null) TaskActions.snoozeStep(c, taskId, stepIdx, s1) else TaskActions.snooze(c, taskId, s1) }
@@ -91,15 +107,7 @@ object AlarmOverlay {
             addView(button(c.getString(R.string.n_snooze, AlarmPrefs.label(s2)), Color.parseColor("#2C3140"), Color.WHITE) {
                 act { if (step != null) TaskActions.snoozeStep(c, taskId, stepIdx, s2) else TaskActions.snooze(c, taskId, s2) }
             })
-            addView(button(c.getString(R.string.overlay_open), Color.TRANSPARENT, Color.parseColor("#7DB2FF")) {
-                dismiss(c)
-                runCatching {
-                    c.startActivity(
-                        Intent(c, AlarmActivity::class.java).putExtra(AlarmScheduler.EXTRA_TASK_ID, taskId)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION)
-                    )
-                }
-            })
+            addView(button(c.getString(R.string.overlay_open), Color.TRANSPARENT, Color.parseColor("#7DB2FF")) { openScreen() })
         }
         val root = FrameLayout(c).apply {
             setBackgroundColor(Color.parseColor("#F2101216"))
