@@ -587,18 +587,7 @@ class MainActivity : BaseActivity() {
 
     /** Missed tasks keep their due dates and get a new ring time: the next free working-hours slots, High priority first. */
     private fun ringMissedAgain() {
-        bg({
-            val now = System.currentTimeMillis()
-            val list = TaskDb.get(this).all().filter { !it.done && !it.isPaused(now) && it.alarmAt < now }
-                .sortedWith(compareByDescending<Task> { it.important }.thenByDescending { it.priority.ordinal }.thenBy { it.dueAt })
-            val given = mutableListOf<Long>()
-            list.forEach { t ->
-                val at = Slots.upcoming(this, t.id, 1, extraTaken = given).firstOrNull() ?: (now + 3_600_000L)
-                given += at
-                AlarmScheduler.schedule(this, TaskDb.get(this).save(t.copy(snoozeUntil = at, autoRepeat = false)))
-            }
-            list.size
-        }) { n -> refresh(); toast(getString(R.string.ovd_rescheduled, n)) }
+        bg({ TaskActions.rescheduleMissed(this) }) { n -> refresh(); toast(getString(R.string.ovd_rescheduled, n)) }
     }
 
     /** "Move all to today": overdue tasks get a time later today (or in an hour) and ring again. */

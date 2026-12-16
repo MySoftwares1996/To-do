@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import androidx.core.app.NotificationCompat
@@ -304,16 +305,26 @@ object Notifications {
             context, 7, Intent(context, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val n = NotificationCompat.Builder(context, CH_REMINDER)
+        // Tasks whose alarm already went by and have nothing ahead: one tap gives them new ring times.
+        val missed = due.count { !it.isPaused(now) && it.alarmAt < now }
+        val builder = NotificationCompat.Builder(context, CH_REMINDER)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
-            .setContentText(due.first().title)
+            .setContentText(if (missed > 0) context.getString(R.string.summary_missed, missed) else due.first().title)
             .setStyle(style)
             .setContentIntent(open)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .build()
-        notify(context, NotificationIds.SUMMARY, n)
+        if (missed > 0) builder.addAction(
+            0, context.getString(R.string.summary_ring_missed),
+            PendingIntent.getBroadcast(
+                context, 10,
+                Intent(context, ActionReceiver::class.java).setAction(ActionReceiver.ACTION_RESCHED_MISSED)
+                    .setData(Uri.parse("todo://summary/missed")),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        )
+        notify(context, NotificationIds.SUMMARY, builder.build())
     }
 
     fun showAdvance(context: Context, task: Task) {

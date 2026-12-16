@@ -9,6 +9,21 @@ import android.net.Uri
 /** Handles the Done / Snooze buttons on notifications. */
 class ActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        // "Ring missed again" on the morning summary: no single task, so it is handled before the id check.
+        if (intent.action == ACTION_RESCHED_MISSED) {
+            val pending = goAsync()
+            AppExecutors.io.execute {
+                try {
+                    val n = TaskActions.rescheduleMissed(context)
+                    context.getSystemService(android.app.NotificationManager::class.java).cancel(NotificationIds.SUMMARY)
+                    Notifications.updateBadge(context)
+                    if (n > 0) android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        android.widget.Toast.makeText(context, context.getString(R.string.ovd_rescheduled, n), android.widget.Toast.LENGTH_LONG).show()
+                    }
+                } finally { runCatching { pending.finish() } }
+            }
+            return
+        }
         val id = intent.getLongExtra(AlarmScheduler.EXTRA_TASK_ID, -1)
         if (id < 0) return
         when (intent.action) {
@@ -38,6 +53,7 @@ class ActionReceiver : BroadcastReceiver() {
         const val ACTION_UNDO = "com.mysoftwares.todo.UNDO_DONE"
         const val ACTION_DONE_NOTE = "com.mysoftwares.todo.DONE_NOTE"
         const val ACTION_TICK = "com.mysoftwares.todo.TICK_STEP"
+        const val ACTION_RESCHED_MISSED = "com.mysoftwares.todo.RESCHED_MISSED"
         const val ACTION_STEP_DONE = "com.mysoftwares.todo.STEP_DONE"
         const val ACTION_STEP_SNOOZE = "com.mysoftwares.todo.STEP_SNOOZE"
         const val EXTRA_STEP = "step"

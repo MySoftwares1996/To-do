@@ -65,6 +65,24 @@ object TaskActions {
         Notifications.cancelUndo(context)
     }
 
+    /**
+     * Missed tasks (their alarm time passed, nothing ahead) keep their due dates and get a new ring time: the next
+     * free working-hours slots, Important and High priority first. Returns how many were rescheduled.
+     */
+    fun rescheduleMissed(context: Context): Int {
+        val db = TaskDb.get(context)
+        val now = System.currentTimeMillis()
+        val list = db.all().filter { !it.done && !it.isPaused(now) && it.alarmAt < now }
+            .sortedWith(compareByDescending<Task> { it.important }.thenByDescending { it.priority.ordinal }.thenBy { it.dueAt })
+        val given = mutableListOf<Long>()
+        list.forEach { t ->
+            val at = Slots.upcoming(context, t.id, 1, extraTaken = given).firstOrNull() ?: (now + 3_600_000L)
+            given += at
+            AlarmScheduler.schedule(context, db.save(t.copy(snoozeUntil = at, autoRepeat = false)))
+        }
+        return list.size
+    }
+
     /** A ringing checklist step is done: tick it, stop ringing. The task itself stays pending. */
     fun stepDone(context: Context, id: Long, index: Int) {
         val db = TaskDb.get(context)

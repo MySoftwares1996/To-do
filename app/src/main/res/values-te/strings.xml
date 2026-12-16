@@ -464,4 +464,6 @@
     <string name="done_delete_msg">“%1$s” పూర్తయిన జాబితా మరియు రిపోర్టుల నుండి తొలగించబడుతుంది. పని మరియు దాని పునరావృత్తులు మారవు.</string>
     <string name="done_deleted">రికార్డు తొలగించబడింది</string>
     <string name="overlay_open">అలారం తెరవండి</string>
+    <string name="summary_missed">%1$d మిస్ అయ్యాయి, ముందు అలారం లేదు</string>
+    <string name="summary_ring_missed">మిస్ అయినవి మళ్లీ మోగించండి</string>
 </resources>
