@@ -39,6 +39,14 @@ object TaskActions {
         db.save(t.copy(checklist = t.checklist.mapIndexed { i, c -> if (i == index) c.copy(done = true) else c }))
     }
 
+    /** Alarm overlay: ticks or unticks one checklist step. The task keeps ringing. */
+    fun toggleStep(context: Context, id: Long, index: Int) {
+        val db = TaskDb.get(context)
+        val t = db.get(id) ?: return
+        if (t.done || index !in t.checklist.indices) return
+        db.save(t.copy(checklist = t.checklist.mapIndexed { i, c -> if (i == index) c.copy(done = !c.done) else c }))
+    }
+
     // ---- Undo after Done (alarm screen / notification buttons) ----
 
     private fun undoPrefs(c: Context) = c.applicationContext.createDeviceProtectedStorageContext()
