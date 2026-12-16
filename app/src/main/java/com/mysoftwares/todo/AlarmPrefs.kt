@@ -17,6 +17,10 @@ object AlarmPrefs {
     private fun prefs(c: Context) =
         c.applicationContext.createDeviceProtectedStorageContext().getSharedPreferences("alarm", Context.MODE_PRIVATE)
 
+    /** The result of the last full-screen alarm attempt, for Diagnostics. */
+    fun overlayNote(c: Context): String = prefs(c).getString("overlay_last", null) ?: ""
+    fun setOverlayNote(c: Context, text: String) = prefs(c).edit().putString("overlay_last", text).apply()
+
     fun sound(c: Context): Uri? = prefs(c).getString("sound", null)?.let(Uri::parse)
     fun setSound(c: Context, uri: Uri?) = prefs(c).edit().putString("sound", uri?.toString()).apply()
 
