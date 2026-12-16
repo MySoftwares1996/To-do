@@ -29,6 +29,9 @@ object AlarmPrefs {
     fun setSoundHigh(c: Context, uri: Uri?) = prefs(c).edit().putString("sound_high", uri?.toString()).apply()
 
     /** Start quietly and get louder over 30 seconds. */
+    /** Loudness of this app's alarm, 10-100 %, on top of the phone's alarm volume. Other apps are not affected. */
+    fun ringVolume(c: Context) = prefs(c).getInt("ring_volume", 100).coerceIn(10, 100)
+    fun setRingVolume(c: Context, pct: Int) = prefs(c).edit().putInt("ring_volume", pct.coerceIn(10, 100)).apply()
     fun riseVolume(c: Context) = prefs(c).getBoolean("rise_volume", false)
     fun setRiseVolume(c: Context, on: Boolean) = prefs(c).edit().putBoolean("rise_volume", on).apply()
 

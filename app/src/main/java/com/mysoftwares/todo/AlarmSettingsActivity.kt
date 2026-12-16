@@ -54,6 +54,14 @@ class AlarmSettingsActivity : BaseActivity() {
         sound.switchRow(getString(R.string.snd_rise), getString(R.string.snd_rise_hint), AlarmPrefs.riseVolume(this)) { on ->
             AlarmPrefs.setRiseVolume(this, on)
         }
+        sound.row(getString(R.string.snd_volume), "${AlarmPrefs.ringVolume(this)} % ›") {
+            val choices = intArrayOf(10, 25, 50, 75, 100)
+            val cur = AlarmPrefs.ringVolume(this)
+            androidx.appcompat.app.AlertDialog.Builder(this).setTitle(R.string.snd_volume)
+                .setSingleChoiceItems(choices.map { "$it %" }.toTypedArray(), choices.indexOfFirst { it >= cur }.coerceAtLeast(0)) { d, i ->
+                    AlarmPrefs.setRingVolume(this, choices[i]); d.dismiss(); render()
+                }.setNegativeButton(R.string.msg_later, null).show()
+        }
         sound.row(getString(R.string.msg_ring_for), "${AlarmPrefs.ringMinutes(this)} min ›") {
             pickMinutes(getString(R.string.msg_ring_for), AlarmPrefs.RING_CHOICES, AlarmPrefs.ringMinutes(this)) {
                 AlarmPrefs.setRingMinutes(this, it); render()

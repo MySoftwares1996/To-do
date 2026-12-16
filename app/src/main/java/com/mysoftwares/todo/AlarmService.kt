@@ -101,9 +101,10 @@ class AlarmService : Service() {
     private val rise = object : Runnable {
         override fun run() {
             riseStep++
-            val v = (0.15f + 0.85f * riseStep / 30f).coerceAtMost(1f)
+            val top = AlarmPrefs.ringVolume(this@AlarmService) / 100f
+            val v = ((0.15f + 0.85f * riseStep / 30f) * top).coerceAtMost(top)
             runCatching { player?.setVolume(v, v) }
-            if (v < 1f) handler.postDelayed(this, 1000)
+            if (v < top) handler.postDelayed(this, 1000)
         }
     }
     private fun startRise() { riseStep = 0; handler.removeCallbacks(rise); handler.postDelayed(rise, 1000) }
@@ -215,7 +216,8 @@ class AlarmService : Service() {
                 setDataSource(this@AlarmService, uri)
                 isLooping = true
                 prepare()
-                if (AlarmPrefs.riseVolume(this@AlarmService)) setVolume(0.15f, 0.15f)
+                val top = AlarmPrefs.ringVolume(this@AlarmService) / 100f
+                if (AlarmPrefs.riseVolume(this@AlarmService)) setVolume(0.15f * top, 0.15f * top) else setVolume(top, top)
                 start()
             }
             if (AlarmPrefs.riseVolume(this)) startRise()

@@ -711,4 +711,5 @@
     <string name="summary_ring_missed">Ring missed again</string>
     <string name="diag_overlay">Full-screen alarm (last try)</string>
     <string name="diag_overlay_none">No alarm has rung yet</string>
+    <string name="snd_volume">Alarm volume (this app only)</string>
 </resources>
