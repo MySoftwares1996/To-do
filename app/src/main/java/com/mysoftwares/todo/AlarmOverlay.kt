@@ -112,7 +112,12 @@ object AlarmOverlay {
         val root = FrameLayout(c).apply {
             setBackgroundColor(Color.parseColor("#F2101216"))
             isClickable = true // swallows taps so nothing underneath is pressed
-            addView(column, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL))
+            // Scrolls on small phones when the title is long or many alarms are waiting.
+            addView(android.widget.ScrollView(c).apply {
+                isFillViewport = true
+                addView(column.apply { gravity = Gravity.CENTER_HORIZONTAL or Gravity.CENTER_VERTICAL },
+                    FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            }, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
