@@ -171,11 +171,14 @@ class AlarmService : Service() {
      * phone that allows "Display over other apps". On the lock screen the notification's full-screen intent is used.
      */
     private fun openAlarmScreen(id: Long) {
-        if (!Settings.canDrawOverlays(this)) return
+        if (!Settings.canDrawOverlays(this)) { AlarmOverlay.note(this, "skipped: Display over other apps is off"); return }
         val locked = getSystemService(KeyguardManager::class.java).isKeyguardLocked
         val on = getSystemService(PowerManager::class.java).isInteractive
-        if (locked || !on) return
-        try { AlarmOverlay.show(this, id) } catch (e: Exception) { Log.w("AlarmService", "alarm overlay failed", e) }
+        if (locked || !on) { AlarmOverlay.note(this, "skipped: phone locked or screen off (lock-screen alarm used)"); return }
+        try { AlarmOverlay.show(this, id) } catch (e: Exception) {
+            Log.w("AlarmService", "alarm overlay failed", e)
+            AlarmOverlay.note(this, "failed: ${e.javaClass.simpleName} ${e.message}")
+        }
     }
 
     private fun startRinging() {

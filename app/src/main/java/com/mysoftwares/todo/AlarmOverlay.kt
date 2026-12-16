@@ -25,6 +25,14 @@ object AlarmOverlay {
 
     private fun dp(c: Context, v: Int) = (v * c.resources.displayMetrics.density).toInt()
 
+    /** The result of the last try, for Diagnostics: shows why a full-screen alarm did not appear. */
+    fun note(c: Context, result: String) {
+        val time = java.text.DateFormat.getTimeInstance(java.text.DateFormat.MEDIUM).format(java.util.Date())
+        AlarmPrefs.prefs(c).edit().putString("overlay_last", "$time · $result").apply()
+    }
+
+    fun lastNote(c: Context): String = AlarmPrefs.prefs(c).getString("overlay_last", null) ?: ""
+
     fun dismiss(c: Context) {
         val v = view ?: return
         view = null
@@ -129,6 +137,9 @@ object AlarmOverlay {
         try {
             c.getSystemService(WindowManager::class.java).addView(root, lp)
             view = root
-        } catch (_: Exception) { }
+            note(c, "shown")
+        } catch (e: Exception) {
+            note(c, "failed: ${e.javaClass.simpleName} ${e.message}")
+        }
     }
 }

@@ -709,4 +709,6 @@
     <string name="overlay_open">Open alarm</string>
     <string name="summary_missed">%1$d missed, no alarm ahead</string>
     <string name="summary_ring_missed">Ring missed again</string>
+    <string name="diag_overlay">Full-screen alarm (last try)</string>
+    <string name="diag_overlay_none">No alarm has rung yet</string>
 </resources>

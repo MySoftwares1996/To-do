@@ -50,6 +50,7 @@ class DiagnosticsActivity : BaseActivity() {
         p.row(getString(R.string.diag_device), "${Build.MANUFACTURER} ${Build.MODEL}")
         p.row(getString(R.string.diag_android), "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
         p.row(getString(R.string.diag_app), BuildConfig.VERSION_NAME)
+        p.row(getString(R.string.diag_overlay), AlarmOverlay.lastNote(this).ifEmpty { getString(R.string.diag_overlay_none) })
         p.row(getString(R.string.diag_exact), if (AlarmScheduler.canScheduleExact(this)) getString(R.string.rep_yes) else getString(R.string.rep_no))
         val crashes = CrashLog.all(this)
         p.row(getString(R.string.diag_errors), crashes.size.toString()) {

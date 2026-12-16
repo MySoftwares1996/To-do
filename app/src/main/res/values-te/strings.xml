@@ -466,4 +466,6 @@
     <string name="overlay_open">అలారం తెరవండి</string>
     <string name="summary_missed">%1$d మిస్ అయ్యాయి, ముందు అలారం లేదు</string>
     <string name="summary_ring_missed">మిస్ అయినవి మళ్లీ మోగించండి</string>
+    <string name="diag_overlay">ఫుల్-స్క్రీన్ అలారం (చివరి ప్రయత్నం)</string>
+    <string name="diag_overlay_none">ఇంకా ఏ అలారం మోగలేదు</string>
 </resources>
