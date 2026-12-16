@@ -34,6 +34,9 @@ class AlarmService : Service() {
         @Volatile var ringingTaskId: Long = -1
             private set
 
+        /** Applies the app's alarm volume to the sound that is playing now (the overlay's slider). */
+        fun applyVolume() { instance?.let { s -> s.handler.post { s.applyRingVolume() } } }
+
         /**
          * Tasks that came due while another one is ringing. They are not rung one after the other
          * with their own sound: there is one ringing session, and the next task is shown as soon as
@@ -106,6 +109,11 @@ class AlarmService : Service() {
             runCatching { player?.setVolume(v, v) }
             if (v < top) handler.postDelayed(this, 1000)
         }
+    }
+    private fun applyRingVolume() {
+        handler.removeCallbacks(rise)
+        val top = AlarmPrefs.ringVolume(this) / 100f
+        runCatching { player?.setVolume(top, top) }
     }
     private fun startRise() { riseStep = 0; handler.removeCallbacks(rise); handler.postDelayed(rise, 1000) }
 
