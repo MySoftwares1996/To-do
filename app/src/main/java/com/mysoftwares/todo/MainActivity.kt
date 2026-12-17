@@ -227,7 +227,13 @@ class MainActivity : BaseActivity() {
         val accent = com.google.android.material.color.MaterialColors.getColor(list.root, androidx.appcompat.R.attr.colorPrimary)
         val problems = Reliability.problemCount(this)
 
-        // Alarm check stays on top so problems are seen at once
+        // "Clear completed" is a button right at the top
+        list.spacer()
+        list.group().row(getString(R.string.msg_clear_completed), titleColor = ContextCompat.getColor(this, R.color.ios_red), centered = true) {
+            clearCompleted()
+        }
+
+        // Alarm check stays near the top so problems are seen at once
         list.spacer()
         list.group().row(
             getString(R.string.set_alarm_check), if (problems == 0) getString(R.string.set_all_set) else getString(R.string.set_to_fix, problems),
@@ -267,11 +273,6 @@ class MainActivity : BaseActivity() {
         }
         data.row(getString(R.string.msg_check_for_updates), Updater.currentVersionName + " ›",
             dot = ContextCompat.getColor(this, R.color.ios_gray)) { updates.checkForUpdate(manual = true) }
-
-        list.spacer()
-        list.group().row(getString(R.string.msg_clear_completed), titleColor = ContextCompat.getColor(this, R.color.ios_red), centered = true) {
-            clearCompleted()
-        }
     }
 
     /** Turning the lock on or off asks for the fingerprint / PIN first. */
