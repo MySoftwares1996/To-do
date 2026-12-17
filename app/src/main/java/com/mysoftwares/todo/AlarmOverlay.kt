@@ -32,6 +32,7 @@ import java.util.Date
  */
 object AlarmOverlay {
     private var view: FrameLayout? = null
+    private var expandedFor = -1L
     private val main = Handler(Looper.getMainLooper())
 
     private const val BG = "#F2101216"
@@ -151,19 +152,115 @@ object AlarmOverlay {
             root.addView(holder, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
 
+        // One panel for everything about "when next": snooze-count nudge, free times, own day and time, short snoozes.
         fun rescheduleSheet() {
-            val slots = Slots.upcoming(c, taskId, 3)
-            val rows = mutableListOf<Triple<String, String?, (() -> Unit)?>>()
-            slots.forEachIndexed { i, at ->
-                rows += Triple(slotLabel(c, at), if (i == 0) c.getString(R.string.resched_next_available) else null) {
+            val themed = android.view.ContextThemeWrapper(c, android.R.style.Theme_DeviceDefault)
+            val box = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(c, 18), dp(c, 8), dp(c, 18), dp(c, 8)) }
+            fun lp(top: Int = 0) = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(c, top) }
+            fun chipBg(on: Boolean) = GradientDrawable().apply { cornerRadius = dp(c, 14).toFloat(); setColor(Color.parseColor(if (on) "#FFFFFFFF" else "#29FFFFFF")) }
+            fun label(t: String) = box.addView(text(c, t.uppercase(), 12f, "#A6FFFFFF", bold = true).apply { letterSpacing = 0.05f }, lp(16))
+            fun rowBtn(t: String, sub: String?, click: () -> Unit) = LinearLayout(c).apply {
+                setPadding(dp(c, 14), dp(c, 13), dp(c, 14), dp(c, 13)); background = chipBg(false)
+                addView(text(c, t, 16f, "#FFFFFF").apply { layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f) })
+                if (sub != null) addView(text(c, sub, 13f, GREEN, bold = true))
+                setOnClickListener { click() }
+            }
+
+            // Snoozed many times: offer another day, here, not in a separate dialog.
+            if (step == null && task.snoozeCount >= 3) {
+                box.addView(LinearLayout(c).apply {
+                    orientation = LinearLayout.VERTICAL; setPadding(dp(c, 14), dp(c, 12), dp(c, 14), dp(c, 12))
+                    background = GradientDrawable().apply { cornerRadius = dp(c, 16).toFloat(); setColor(Color.parseColor("#4DFFB04D")) }
+                    addView(text(c, c.getString(R.string.snz_title, task.snoozeCount), 16f, "#FFFFFF", bold = true))
+                    addView(text(c, c.getString(R.string.snz_msg, task.title), 14f, "#E6FFFFFF"))
+                    addView(button(c, c.getString(R.string.snz_next_day) + "  ·  " + AlarmPrefs.tomorrowLabel(c), "#FFFFFF", "#1B1A33", 15f) {
+                        act { TaskActions.snoozeUntil(c, taskId, AlarmPrefs.tomorrowMorning(c), resetCount = true) }
+                    }, lp(10))
+                }, lp(8))
+            }
+
+            label(c.getString(R.string.resched_next_available))
+            Slots.upcoming(c, taskId, 3).forEachIndexed { i, at ->
+                box.addView(rowBtn(slotLabel(c, at), if (i == 0) c.getString(R.string.resched_next_available) else null) {
                     act { TaskActions.snoozeUntil(c, taskId, at) }
+                }, lp(8))
+            }
+
+            // Own day and time
+            label(c.getString(R.string.resched_pick))
+            val zone = java.time.ZoneId.systemDefault()
+            val days = (0..13).map { LocalDate.now().plusDays(it.toLong()) }
+            var dayIdx = 0
+            val dayRow = LinearLayout(c)
+            val chips = days.mapIndexed { i, d ->
+                val title = when (i) { 0 -> c.getString(R.string.resched_today); 1 -> c.getString(R.string.resched_tomorrow)
+                    else -> java.time.format.DateTimeFormatter.ofPattern("EEE d", java.util.Locale.getDefault()).format(d) }
+                text(c, title, 14f, "#FFFFFF", bold = true, center = true).apply {
+                    setPadding(dp(c, 14), dp(c, 10), dp(c, 14), dp(c, 10)); background = chipBg(i == 0)
+                    if (i == 0) setTextColor(Color.parseColor("#1B1A33"))
                 }
             }
-            rows += Triple(c.getString(R.string.resched_pick), null) { openScreen() }
-            rows += Triple(c.getString(R.string.snooze_5_min), null) { act { TaskActions.snooze(c, taskId, 5) } }
-            rows += Triple(c.getString(R.string.snooze_30_min), null) { act { TaskActions.snooze(c, taskId, 30) } }
-            rows += Triple(c.getString(R.string.snooze_2_hours), null) { act { TaskActions.snooze(c, taskId, 120) } }
-            sheet(c.getString(R.string.ui_more), rows)
+            fun markDay() = chips.forEachIndexed { i, v ->
+                v.background = chipBg(i == dayIdx); v.setTextColor(Color.parseColor(if (i == dayIdx) "#1B1A33" else "#FFFFFF"))
+            }
+            chips.forEachIndexed { i, v ->
+                v.setOnClickListener { dayIdx = i; markDay() }
+                dayRow.addView(v, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(c, 8) })
+            }
+            box.addView(android.widget.HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; addView(dayRow) }, lp(8))
+
+            val is24 = android.text.format.DateFormat.is24HourFormat(c)
+            val start = java.time.LocalDateTime.now().plusHours(1)
+            fun picker(min: Int, max: Int, v: Int, fmt: android.widget.NumberPicker.Formatter? = null, names: Array<String>? = null) =
+                android.widget.NumberPicker(themed).apply {
+                    minValue = min; maxValue = max; value = v; wrapSelectorWheel = true
+                    if (fmt != null) setFormatter(fmt)
+                    if (names != null) displayedValues = names
+                    descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+                }
+            val hourP = if (is24) picker(0, 23, start.hour, { "%02d".format(it) }) else picker(1, 12, (start.hour + 11) % 12 + 1)
+            val minP = picker(0, 11, start.minute / 5, { "%02d".format(it * 5) }, Array(12) { "%02d".format(it * 5) })
+            val ampmP = picker(0, 1, if (start.hour >= 12) 1 else 0, names = arrayOf("AM", "PM"))
+            box.addView(LinearLayout(c).apply {
+                gravity = Gravity.CENTER; background = GradientDrawable().apply { cornerRadius = dp(c, 16).toFloat(); setColor(Color.parseColor("#29FFFFFF")) }
+                addView(hourP); addView(text(c, ":", 22f, "#FFFFFF", bold = true).apply { setPadding(dp(c, 6), 0, dp(c, 6), 0) }); addView(minP)
+                if (!is24) addView(ampmP, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(c, 12) })
+            }, lp(8))
+            val hint = text(c, "", 13f, WARN)
+            box.addView(hint, lp(6))
+            box.addView(button(c, c.getString(R.string.msg_ok), GREEN, "#04210F", 17f) {
+                val h = if (is24) hourP.value else (hourP.value % 12) + if (ampmP.value == 1) 12 else 0
+                val at = days[dayIdx].atTime(h, minP.value * 5).atZone(zone).toInstant().toEpochMilli()
+                if (at <= System.currentTimeMillis()) { hint.text = c.getString(R.string.resched_past); return@button }
+                val free = if (Slots.isAvailable(c, at, taskId)) at else Slots.upcoming(c, taskId, 1, fromMs = at).firstOrNull() ?: at
+                act { TaskActions.snoozeUntil(c, taskId, free, resetCount = task.snoozeCount >= 3) }
+            }, lp(10))
+
+            label(c.getString(R.string.msg_later))
+            val quick = LinearLayout(c)
+            listOf(5 to R.string.snooze_5_min, 30 to R.string.snooze_30_min, 120 to R.string.snooze_2_hours).forEachIndexed { i, (m, r) ->
+                quick.addView(button(c, c.getString(r), "#29FFFFFF", "#FFFFFF", 14f) { act { TaskActions.snooze(c, taskId, m) } },
+                    LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (i > 0) marginStart = dp(c, 8) })
+            }
+            box.addView(quick, lp(8))
+
+            val panel = LinearLayout(c).apply {
+                orientation = LinearLayout.VERTICAL
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#F01E1B3A"))
+                    cornerRadii = floatArrayOf(dp(c, 26).toFloat(), dp(c, 26).toFloat(), dp(c, 26).toFloat(), dp(c, 26).toFloat(), 0f, 0f, 0f, 0f)
+                }
+                isClickable = true
+                addView(text(c, c.getString(R.string.ui_more), 18f, "#FFFFFF", bold = true, center = true).apply { setPadding(0, dp(c, 16), 0, dp(c, 4)) })
+                addView(ScrollView(c).apply { addView(box) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+                addView(button(c, c.getString(R.string.ui_cancel), null, BLUE, 16f) { root.removeView(parent as View) }.apply { setPadding(0, dp(c, 10), 0, dp(c, 22)) })
+            }
+            val holder = FrameLayout(c).apply {
+                setBackgroundColor(Color.parseColor("#99000000")); isClickable = true
+                setOnClickListener { root.removeView(this) }
+                addView(panel, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (c.resources.displayMetrics.heightPixels * 0.86f).toInt(), Gravity.BOTTOM))
+            }
+            root.addView(holder, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
 
         fun queueSheet() {
@@ -229,7 +326,7 @@ object AlarmOverlay {
         if (step == null && task.notes.isNotBlank()) inCard(text(c, task.notes, 15f, "#E6FFFFFF").apply { maxLines = 4; ellipsize = TextUtils.TruncateAt.END }, 8)
 
         val items = task.checklist
-        val shown = if (items.size <= 4) items.size else 3
+        val shown = if (items.size <= 4 || expandedFor == taskId) items.size else 3
         if (items.isNotEmpty()) {
             val list = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; background = glass(16, "#1AFFFFFF") }
             items.take(shown).forEachIndexed { i, it ->
@@ -255,7 +352,7 @@ object AlarmOverlay {
                 })
             }
             if (items.size > shown) list.addView(text(c, "+${items.size - shown} …", 15f, BLUE).apply {
-                setPadding(dp(c, 14), dp(c, 12), dp(c, 14), dp(c, 12)); setOnClickListener { openScreen() }
+                setPadding(dp(c, 14), dp(c, 12), dp(c, 14), dp(c, 12)); setOnClickListener { expandedFor = taskId; refresh() }
             })
             inCard(list, 12, 12)
         }
@@ -299,7 +396,7 @@ object AlarmOverlay {
             partial -> c.getString(R.string.alarm_next_ring)
             else -> c.getString(R.string.msg_done)
         }, null, GREEN, "#04210F", true) {
-            if (partial) openScreen()
+            if (partial) rescheduleSheet()
             else act { if (step != null) TaskActions.stepDone(c, taskId, stepIdx) else TaskActions.done(c, taskId, due, offerUndo = true) }
         }, 8, dp(c, 58))
         val row = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL }
