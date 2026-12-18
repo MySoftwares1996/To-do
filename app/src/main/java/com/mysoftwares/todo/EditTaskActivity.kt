@@ -52,7 +52,7 @@ class EditTaskActivity : BaseActivity() {
     private val pickFile = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@registerForActivityResult
         val stored = Attachments.import(this, uri)
-        if (stored == null) Toast.makeText(this, getString(R.string.att_failed), Toast.LENGTH_LONG).show()
+        if (stored == null) TopToast.show(this, getString(R.string.att_failed), long = true)
         else { attachments += stored; addedFiles += stored; renderAttachments() }
     }
     /** Month-end / quarter-end: days before the last day (0 = last day). */
@@ -142,7 +142,7 @@ class EditTaskActivity : BaseActivity() {
             // Opened from the "Use a template" app shortcut
             if (savedInstanceState == null && (intent.getBooleanExtra("use_template", false) || intent.getStringExtra("use_template") == "true")) {
                 if (Templates.all(this).isNotEmpty()) window.decorView.post { chooseTemplate() }
-                else Toast.makeText(this, getString(R.string.sc_no_templates), Toast.LENGTH_LONG).show()
+                else TopToast.show(this, getString(R.string.sc_no_templates), long = true)
             }
             title.requestFocus()
         }
@@ -451,7 +451,7 @@ class EditTaskActivity : BaseActivity() {
             checklist = items.map { it.text.trim() }.filter { it.isNotEmpty() },
             minutes = whenAt.hour * 60 + whenAt.minute,
         ))
-        Toast.makeText(this, getString(R.string.tpl_saved, name), Toast.LENGTH_SHORT).show()
+        TopToast.show(this, getString(R.string.tpl_saved, name))
     }
 
     /** One-tap template chips above the title (new tasks); the last chip opens the full list. */
@@ -638,7 +638,7 @@ class EditTaskActivity : BaseActivity() {
                 theme.resolveAttribute(android.R.attr.selectableItemBackground, tv, true)
                 setBackgroundResource(tv.resourceId)
                 setOnClickListener {
-                    if (!Attachments.open(this@EditTaskActivity, stored)) Toast.makeText(context, getString(R.string.att_cannot_open), Toast.LENGTH_SHORT).show()
+                    if (!Attachments.open(this@EditTaskActivity, stored)) TopToast.show(this@EditTaskActivity, getString(R.string.att_cannot_open))
                 }
             }
             row.addView(TextView(this).apply { text = "📎"; textSize = 16f })
@@ -868,7 +868,7 @@ class EditTaskActivity : BaseActivity() {
             AlarmScheduler.schedule(this, task)
             commitEdit(isNew = false)
             if (markDone == true) TaskActions.done(this, task.id, task.dueAt)
-            else Toast.makeText(this, getString(R.string.msg_saved), Toast.LENGTH_SHORT).show()
+            else TopToast.show(this, getString(R.string.msg_saved))
             finish()
             return
         }
@@ -927,12 +927,12 @@ class EditTaskActivity : BaseActivity() {
         AlarmScheduler.schedule(this, task)
         commitEdit(isNew = old == null)
         if (markDone == true) TaskActions.done(this, task.id, task.dueAt)
-        else Toast.makeText(
+        else TopToast.show(
             this,
             getString(R.string.msg_alarm_set, TaskAdapter.friendlyTime(task.dueAt)) +
                 if (spacedTo != 0L) "\n" + getString(R.string.gap_moved, AlarmPrefs.gapMinutes(this)) else "",
-            Toast.LENGTH_LONG
-        ).show()
+            long = true
+        )
         finish()
     }
 

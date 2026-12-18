@@ -79,7 +79,7 @@ class SetupActivity : BaseActivity() {
             val at = System.currentTimeMillis() + 60_000
             val t = TaskDb.get(this).save(Task(title = getString(R.string.msg_test_alarm), notes = getString(R.string.health_test_note), startAt = at, dueAt = at))
             AlarmScheduler.schedule(this, t)
-            Toast.makeText(this, getString(R.string.msg_test_alarm_in_1_minute_lock_the_phone_), Toast.LENGTH_LONG).show()
+            TopToast.show(this, getString(R.string.msg_test_alarm_in_1_minute_lock_the_phone_), long = true)
         }
         list.footer(getString(R.string.health_force_stop))
     }

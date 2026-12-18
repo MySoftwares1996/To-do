@@ -252,7 +252,7 @@ class AlarmSettingsActivity : BaseActivity() {
             .setMessage(lines)
             .setPositiveButton(getString(R.string.respace_move)) { _, _ ->
                 Slots.applyRespace(this, plan)
-                android.widget.Toast.makeText(this, getString(R.string.respace_done, plan.size), android.widget.Toast.LENGTH_LONG).show()
+                TopToast.show(this, getString(R.string.respace_done, plan.size), long = true)
             }
             .setNegativeButton(getString(R.string.ui_cancel), null)
             .show()
@@ -274,7 +274,7 @@ class AlarmSettingsActivity : BaseActivity() {
             val e0 = if (start) AlarmPrefs.workEndMinutes(this) else v
             // The day must have some length: the end stays at least an hour after the start.
             if (e0 - s0 >= 60) AlarmPrefs.setWorkHours(this, s0, e0)
-            else android.widget.Toast.makeText(this, getString(R.string.work_too_short), android.widget.Toast.LENGTH_LONG).show()
+            else TopToast.show(this, getString(R.string.work_too_short), long = true)
             render()
         }
         picker.show(supportFragmentManager, "work_time")

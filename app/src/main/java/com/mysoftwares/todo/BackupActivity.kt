@@ -40,7 +40,7 @@ class BackupActivity : BaseActivity() {
             val r = runCatching { Backup.writeTo(this, uri, pendingPassword) }
             pendingPassword = null
             runOnUiThread {
-                Toast.makeText(this, if (r.isSuccess) getString(R.string.backup_copy_saved) else getString(R.string.backup_failed, r.exceptionOrNull()?.message), Toast.LENGTH_SHORT).show()
+                TopToast.show(this, if (r.isSuccess) getString(R.string.backup_copy_saved) else getString(R.string.backup_failed, r.exceptionOrNull()?.message))
             }
         }
     }
@@ -165,7 +165,7 @@ class BackupActivity : BaseActivity() {
                 CsvImport.parse(text)
             }
             runOnUiThread {
-                r.onFailure { Toast.makeText(this, getString(R.string.backup_failed, it.message), Toast.LENGTH_LONG).show() }
+                r.onFailure { TopToast.show(this, getString(R.string.backup_failed, it.message), long = true) }
                 r.onSuccess { res ->
                     if (res.tasks.isEmpty()) {
                         AlertDialog.Builder(this).setTitle(getString(R.string.csv_none))
@@ -195,7 +195,7 @@ class BackupActivity : BaseActivity() {
             val saved = TaskDb.get(this).inTransaction { fresh.map { TaskDb.get(this).save(it) } }
             saved.forEach { AlarmScheduler.schedule(this, it) }
             runOnUiThread {
-                Toast.makeText(this, getString(R.string.csv_added, fresh.size, tasks.size - fresh.size), Toast.LENGTH_LONG).show()
+                TopToast.show(this, getString(R.string.csv_added, fresh.size, tasks.size - fresh.size), long = true)
                 render()
             }
         }
@@ -216,7 +216,7 @@ class BackupActivity : BaseActivity() {
                             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
                         getString(R.string.csv_sample)
                     ))
-                }.onFailure { Toast.makeText(this, getString(R.string.backup_failed, it.message), Toast.LENGTH_LONG).show() }
+                }.onFailure { TopToast.show(this, getString(R.string.backup_failed, it.message), long = true) }
             }
         }
     }
@@ -238,7 +238,7 @@ class BackupActivity : BaseActivity() {
                             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
                         getString(R.string.backup_share)
                     ))
-                }.onFailure { Toast.makeText(this, getString(R.string.backup_failed, it.message), Toast.LENGTH_LONG).show() }
+                }.onFailure { TopToast.show(this, getString(R.string.backup_failed, it.message), long = true) }
             }
         }
     }
@@ -249,9 +249,9 @@ class BackupActivity : BaseActivity() {
             runOnUiThread {
                 result.onSuccess { name ->
                     Backup.markDone(this)
-                    Toast.makeText(this, getString(R.string.backup_saved_as, name), Toast.LENGTH_SHORT).show()
+                    TopToast.show(this, getString(R.string.backup_saved_as, name))
                 }.onFailure {
-                    Toast.makeText(this, getString(R.string.backup_failed, it.message), Toast.LENGTH_LONG).show()
+                    TopToast.show(this, getString(R.string.backup_failed, it.message), long = true)
                 }
                 render()
             }
@@ -296,7 +296,7 @@ class BackupActivity : BaseActivity() {
                 io.execute {
                     val n = runCatching { Backup.prune(this, tree) }.getOrDefault(0)
                     runOnUiThread {
-                        if (n > 0) Toast.makeText(this, getString(R.string.backup_deleted_old, n), Toast.LENGTH_SHORT).show()
+                        if (n > 0) TopToast.show(this, getString(R.string.backup_deleted_old, n))
                         render()
                     }
                 }
@@ -308,7 +308,7 @@ class BackupActivity : BaseActivity() {
         io.execute {
             val result = runCatching { Backup.readText(this, uri) }
             runOnUiThread {
-                result.onFailure { Toast.makeText(this, it.message ?: getString(R.string.msg_could_not_read_the_file), Toast.LENGTH_LONG).show() }
+                result.onFailure { TopToast.show(this, it.message ?: getString(R.string.msg_could_not_read_the_file), long = true) }
                 result.onSuccess { text ->
                     if (BackupCrypto.isEncrypted(text)) askRestorePassword(text) else openParsed(text)
                 }
@@ -321,7 +321,7 @@ class BackupActivity : BaseActivity() {
             val r = runCatching { Backup.parseText(text) }
             runOnUiThread {
                 r.onSuccess { p -> confirmRestore(p.tasks, p.at, p.text) }
-                    .onFailure { Toast.makeText(this, it.message ?: getString(R.string.msg_could_not_read_the_file), Toast.LENGTH_LONG).show() }
+                    .onFailure { TopToast.show(this, it.message ?: getString(R.string.msg_could_not_read_the_file), long = true) }
             }
         }
     }
@@ -344,7 +344,7 @@ class BackupActivity : BaseActivity() {
                     val plain = BackupCrypto.decrypt(text, pw)
                     runOnUiThread {
                         if (plain == null) {
-                            Toast.makeText(this, getString(R.string.pw_wrong), Toast.LENGTH_LONG).show()
+                            TopToast.show(this, getString(R.string.pw_wrong), long = true)
                             askRestorePassword(text)
                         } else openParsed(plain)
                     }
@@ -356,7 +356,7 @@ class BackupActivity : BaseActivity() {
 
     private fun confirmRestore(tasks: List<Task>, backupAt: Long = 0, text: String = "") {
         if (tasks.isEmpty()) {
-            Toast.makeText(this, getString(R.string.msg_this_backup_has_no_tasks), Toast.LENGTH_LONG).show(); return
+            TopToast.show(this, getString(R.string.msg_this_backup_has_no_tasks), long = true); return
         }
         val have = TaskDb.get(this).all()
         val haveKeys = have.map { it.title.trim().lowercase() to it.startAt }.toSet()
@@ -391,8 +391,8 @@ class BackupActivity : BaseActivity() {
             }
             runOnUiThread {
                 result.onSuccess { n ->
-                    Toast.makeText(this, getString(R.string.restore_done, n), Toast.LENGTH_LONG).show()
-                }.onFailure { Toast.makeText(this, getString(R.string.restore_failed, it.message), Toast.LENGTH_LONG).show() }
+                    TopToast.show(this, getString(R.string.restore_done, n), long = true)
+                }.onFailure { TopToast.show(this, getString(R.string.restore_failed, it.message), long = true) }
             }
         }
     }

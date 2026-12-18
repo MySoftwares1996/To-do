@@ -115,7 +115,7 @@ class HolidaysActivity : BaseActivity() {
      */
     private fun addNational() {
         val items = WorkDays.nationalHolidays()
-        if (items.isEmpty()) { android.widget.Toast.makeText(this, getString(R.string.hol_national_none), android.widget.Toast.LENGTH_SHORT).show(); return }
+        if (items.isEmpty()) { TopToast.show(this, getString(R.string.hol_national_none)); return }
         val fmt = DateTimeFormatter.ofPattern("d MMM yyyy")
         val checked = BooleanArray(items.size) { true }
         AlertDialog.Builder(this)
@@ -123,7 +123,7 @@ class HolidaysActivity : BaseActivity() {
             .setMultiChoiceItems(items.map { "${it.second} – ${fmt.format(it.first)}" }.toTypedArray(), checked) { _, i, on -> checked[i] = on }
             .setPositiveButton(getString(R.string.ui_add)) { _, _ ->
                 update(days + items.filterIndexed { i, _ -> checked[i] }.toMap())
-                android.widget.Toast.makeText(this, getString(R.string.hol_national_tip), android.widget.Toast.LENGTH_LONG).show()
+                TopToast.show(this, getString(R.string.hol_national_tip), long = true)
             }
             .setNegativeButton(getString(R.string.ui_cancel), null)
             .show()

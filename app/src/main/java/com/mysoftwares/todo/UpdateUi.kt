@@ -25,7 +25,7 @@ class UpdateUi(private val a: AppCompatActivity) {
         if (Updater.autoCheckDue(a)) checkForUpdate(manual = false)
     }
 
-    fun toast(msg: String) = Toast.makeText(a, msg, Toast.LENGTH_LONG).show()
+    fun toast(msg: String) = TopToast.show(a, msg, long = true)
 
     fun checkForUpdate(manual: Boolean): Unit = a.run<AppCompatActivity, Unit> {
         if (manual) toast(a.getString(R.string.msg_checking_for_updates))

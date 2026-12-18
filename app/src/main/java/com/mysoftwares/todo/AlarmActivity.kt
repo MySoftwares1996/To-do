@@ -217,7 +217,7 @@ class AlarmActivity : BaseActivity() {
             tp.addOnPositiveButtonClickListener {
                 val at = date.atTime(tp.hour, tp.minute).atZone(zone).toInstant().toEpochMilli()
                 if (at <= System.currentTimeMillis()) {
-                    android.widget.Toast.makeText(this, getString(R.string.resched_past), android.widget.Toast.LENGTH_LONG).show()
+                    TopToast.show(this, getString(R.string.resched_past), long = true)
                 } else {
                     confirmPicked(at, resetCount)
                 }
