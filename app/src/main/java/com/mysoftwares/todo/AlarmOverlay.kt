@@ -89,8 +89,9 @@ object AlarmOverlay {
 
     /** Shows (or rebuilds) the overlay for [taskId]. Must run on the main thread. */
     fun show(c: Context, taskId: Long) {
-        val task = TaskDb.get(c).get(taskId) ?: return
-        if (task.done) return
+        val task = TaskDb.get(c).get(taskId)
+        // Deleted or finished while the screen was up (e.g. from the widget): take the stale screen down.
+        if (task == null || task.done) { dismiss(c); return }
         dismiss(c)
 
         val stepIdx = AlarmPrefs.stepDue(c, taskId)
@@ -106,7 +107,9 @@ object AlarmOverlay {
         // Runs a change off the main thread and closes the overlay; the service moves on to the next alarm.
         fun act(work: () -> Unit) {
             dismiss(c)
-            AppExecutors.io.execute { runCatching(work) }
+            expandedFor = -1L
+            // If saving fails the alarm must not be left ringing with no screen: show it again.
+            AppExecutors.io.execute { runCatching(work).onFailure { main.post { show(c, taskId) } } }
         }
         fun openScreen() {
             dismiss(c)

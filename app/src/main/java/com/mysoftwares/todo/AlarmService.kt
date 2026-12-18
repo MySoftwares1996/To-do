@@ -234,7 +234,7 @@ class AlarmService : Service() {
             Log.w("AlarmService", "Alarm sound failed, using beep tone", e)
             player?.release(); player = null
             try {
-                tone = ToneGenerator(AudioManager.STREAM_ALARM, 100)
+                tone = ToneGenerator(AudioManager.STREAM_ALARM, AlarmPrefs.ringVolume(this))
                 handler.post(beep)
             } catch (_: Exception) { }
         }
