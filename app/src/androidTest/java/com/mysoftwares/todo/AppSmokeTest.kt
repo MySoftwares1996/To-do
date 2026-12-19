@@ -9,7 +9,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import androidx.test.rules.GrantPermissionRule
+import androidx.test.rule.GrantPermissionRule
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -65,7 +65,7 @@ class AppSmokeTest {
     @Test fun everyTabOpens() {
         ActivityScenario.launch(MainActivity::class.java).use { sc ->
             for (id in listOf(R.id.tab_upcoming, R.id.tab_done, R.id.tab_settings, R.id.tab_today)) {
-                sc.onActivity { a -> assertNotNull(a.findViewById<View>(id)).performClick() }
+                sc.onActivity { a -> val v = a.findViewById<View>(id); assertNotNull(v); v.performClick() }
                 inst.waitForIdleSync()
             }
         }
