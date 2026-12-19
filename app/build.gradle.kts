@@ -16,6 +16,7 @@ android {
         val buildNumber = System.getenv("VERSION_CODE")?.toIntOrNull() ?: 1
         versionCode = buildNumber
         versionName = "1.0.$buildNumber"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Repository the updater checks; CI passes the repository that built the app.
         val repo = System.getenv("GITHUB_REPOSITORY") ?: "MySoftwares1996/To-do"
         buildConfigField("String", "UPDATE_REPO", "\"$repo\"")
@@ -83,5 +84,9 @@ dependencies {
     implementation("androidx.biometric:biometric:1.1.0")
 
     testImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test:core-ktx:1.6.1")
+    androidTestImplementation("androidx.test:runner:1.6.1")
+    androidTestImplementation("androidx.test:rules:1.6.1")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
     testImplementation("org.json:json:20231013") // real JSON for backup tests (Android's is a stub on the JVM)
 }
