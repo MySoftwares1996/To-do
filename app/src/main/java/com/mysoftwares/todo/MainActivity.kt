@@ -288,12 +288,11 @@ class MainActivity : BaseActivity() {
 
     private fun testAlarm() {
         val at = System.currentTimeMillis() + 60_000
-        val t = TaskDb.get(this).save(
-            Task(title = getString(R.string.msg_test_alarm), notes = getString(R.string.main_test_notes), startAt = at, dueAt = at)
-        )
-        AlarmScheduler.schedule(this, t)
-        AlarmPrefs.markTested(this)
-        toast(getString(R.string.msg_test_alarm_in_1_minute_lock_the_phone_))
+        val task = Task(title = getString(R.string.msg_test_alarm), notes = getString(R.string.main_test_notes), startAt = at, dueAt = at)
+        bg({
+            AlarmScheduler.schedule(this, TaskDb.get(this).save(task))
+            AlarmPrefs.markTested(this)
+        }) { toast(getString(R.string.msg_test_alarm_in_1_minute_lock_the_phone_)) }
     }
 
     /** Full-screen cover while the app is locked. */

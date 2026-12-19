@@ -469,4 +469,5 @@
     <string name="diag_overlay">ఫుల్-స్క్రీన్ అలారం (చివరి ప్రయత్నం)</string>
     <string name="diag_overlay_none">ఇంకా ఏ అలారం మోగలేదు</string>
     <string name="snd_volume">అలారం వాల్యూమ్ (ఈ యాప్‌కు మాత్రమే)</string>
+    <string name="snd_volume_low">తక్కువ వాల్యూమ్: ముఖ్యమైన అలారాలు వినిపించకపోతే పెంచండి.</string>
 </resources>

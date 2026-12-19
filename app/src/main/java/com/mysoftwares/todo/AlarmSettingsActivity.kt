@@ -60,6 +60,7 @@ class AlarmSettingsActivity : BaseActivity() {
             androidx.appcompat.app.AlertDialog.Builder(this).setTitle(R.string.snd_volume)
                 .setSingleChoiceItems(choices.map { "$it %" }.toTypedArray(), choices.indexOfFirst { it >= cur }.coerceAtLeast(0)) { d, i ->
                     AlarmPrefs.setRingVolume(this, choices[i]); d.dismiss(); render()
+                    if (choices[i] < 50) TopToast.show(this, getString(R.string.snd_volume_low), long = true)
                 }.setNegativeButton(R.string.msg_later, null).show()
         }
         sound.row(getString(R.string.msg_ring_for), "${AlarmPrefs.ringMinutes(this)} min ›") {

@@ -638,4 +638,5 @@
     <string name="diag_overlay">फ़ुल-स्क्रीन अलार्म (पिछला प्रयास)</string>
     <string name="diag_overlay_none">अभी तक कोई अलार्म नहीं बजा</string>
     <string name="snd_volume">अलार्म की आवाज़ (सिर्फ़ इस ऐप की)</string>
+    <string name="snd_volume_low">धीमी आवाज़: ज़रूरी अलार्म सुनाई न दें तो इसे बढ़ाएँ।</string>
 </resources>

@@ -39,6 +39,13 @@ object AlarmScheduler {
             setAlarm(context, at, alarmIntent(context, task.id, ACTION_ALARM))
         }
 
+        // Checklist steps that have their own date and time ring on their own (first MAX_STEPS steps).
+        task.checklist.take(MAX_STEPS).forEachIndexed { i, step ->
+            if (step.done || step.at < 0) return@forEachIndexed
+            val at = Spacing.stepAlarmAt(step.at, now, AlarmPrefs.stepRangAt(context, task.id, i)) ?: return@forEachIndexed
+            setAlarm(context, at, stepIntent(context, task.id, i))
+        }
+
         // Advance ("due tomorrow") reminder, only if still in the future, or the time an early
         // reminder was moved to so that reminders keep their gap.
         val deferred = AlarmPrefs.advanceDeferAt(context, task.id).takeIf { it > now }

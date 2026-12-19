@@ -712,4 +712,5 @@
     <string name="diag_overlay">Full-screen alarm (last try)</string>
     <string name="diag_overlay_none">No alarm has rung yet</string>
     <string name="snd_volume">Alarm volume (this app only)</string>
+    <string name="snd_volume_low">Quiet setting: you may not hear important alarms. Raise it if you miss one.</string>
 </resources>
