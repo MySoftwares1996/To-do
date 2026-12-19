@@ -291,6 +291,7 @@ class AlarmActivity : BaseActivity() {
     }
 
     override fun onDestroy() {
+        if (visibleFor == taskId) visibleFor = -1L
         animators.forEach { it.cancel() }
         animators.clear()
         super.onDestroy()
@@ -395,11 +396,19 @@ class AlarmActivity : BaseActivity() {
         picker.show(supportFragmentManager, "next_ring")
     }
 
+    companion object {
+        /** The task whose alarm screen is open right now (so the overlay is not drawn on top of it). */
+        @Volatile var visibleFor = -1L
+    }
+
     private fun show(intent: Intent) {
         updateQueueChip()
         taskId = intent.getLongExtra(AlarmScheduler.EXTRA_TASK_ID, -1)
         val task = TaskDb.get(this).get(taskId)
         if (task == null || task.done) { finish(); return }
+        // One alarm, one screen: the overlay is already showing this task, so do not open a second one.
+        if (AlarmOverlay.isShowingFor(taskId)) { finish(); return }
+        visibleFor = taskId
         shownDue = task.dueAt
         val si = AlarmPrefs.stepDue(this, taskId)
         val ringingStep = task.checklist.getOrNull(si)?.takeIf { si >= 0 && !it.done }

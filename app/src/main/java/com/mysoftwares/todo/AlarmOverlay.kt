@@ -33,6 +33,10 @@ import java.util.Date
 object AlarmOverlay {
     private var view: FrameLayout? = null
     private var expandedFor = -1L
+    @Volatile private var shownFor = -1L
+
+    /** True while this task's alarm is drawn as the overlay (the lock-screen alarm must not open a second screen). */
+    fun isShowingFor(taskId: Long) = view != null && shownFor == taskId
     private val main = Handler(Looper.getMainLooper())
 
     private const val BG = "#F2101216"
@@ -57,6 +61,7 @@ object AlarmOverlay {
     fun dismiss(c: Context) {
         val v = view ?: return
         view = null
+        shownFor = -1L
         runCatching { c.getSystemService(WindowManager::class.java).removeView(v) }
     }
 
@@ -441,6 +446,7 @@ object AlarmOverlay {
         try {
             c.getSystemService(WindowManager::class.java).addView(root, lp)
             view = root
+            shownFor = taskId
             note(c, "shown")
         } catch (e: Exception) {
             note(c, "failed: ${e.javaClass.simpleName} ${e.message}")

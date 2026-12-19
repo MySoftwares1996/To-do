@@ -184,6 +184,7 @@ class AlarmService : Service() {
         val locked = getSystemService(KeyguardManager::class.java).isKeyguardLocked
         val on = getSystemService(PowerManager::class.java).isInteractive
         if (locked || !on) { AlarmOverlay.note(this, "skipped: phone locked or screen off (lock-screen alarm used)"); return }
+        if (AlarmActivity.visibleFor == id) { AlarmOverlay.note(this, "skipped: alarm screen already open"); return }
         try { AlarmOverlay.show(this, id) } catch (e: Exception) {
             Log.w("AlarmService", "alarm overlay failed", e)
             AlarmOverlay.note(this, "failed: ${e.javaClass.simpleName} ${e.message}")
