@@ -5,6 +5,8 @@ name: Emulator tests
 on:
   workflow_dispatch:
   pull_request:
+  push:
+    branches: ["ccr-b8ae574a-evfjyn"]
 
 jobs:
   emulator:
