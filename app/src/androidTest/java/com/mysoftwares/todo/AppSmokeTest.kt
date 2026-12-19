@@ -65,7 +65,7 @@ class AppSmokeTest {
     @Test fun everyTabOpens() {
         ActivityScenario.launch(MainActivity::class.java).use { sc ->
             for (id in listOf(R.id.tab_upcoming, R.id.tab_done, R.id.tab_settings, R.id.tab_today)) {
-                sc.onActivity { a -> val v = a.findViewById<View>(id); assertNotNull(v); v.performClick() }
+                sc.onActivity { a -> val bar = a.findViewById<PillTabBar>(R.id.bottom_nav); assertNotNull(bar); bar.select(id) }
                 inst.waitForIdleSync()
             }
         }
@@ -73,7 +73,7 @@ class AppSmokeTest {
 
     @Test fun settingsShowsClearCompletedFirst() {
         ActivityScenario.launch(MainActivity::class.java).use { sc ->
-            sc.onActivity { a -> a.findViewById<View>(R.id.tab_settings).performClick() }
+            sc.onActivity { a -> a.findViewById<PillTabBar>(R.id.bottom_nav).select(R.id.tab_settings) }
             var all = emptyList<String>()
             assertTrue(waitFor { sc.onActivity { a -> all = texts(a.window.decorView) }; all.contains(ctx.getString(R.string.msg_clear_completed)) })
             val clear = all.indexOf(ctx.getString(R.string.msg_clear_completed))
