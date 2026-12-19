@@ -92,12 +92,54 @@ object AlarmOverlay {
         return "$day, $time"
     }
 
+    /** What the hosting screen (overlay window or lock-screen activity) does for the alarm view. */
+    interface Host {
+        /** Saves a change off the main thread, then moves on (closes, or shows the next ringing task). */
+        fun act(work: () -> Unit)
+        /** Draw the view again (a step was ticked, the list was expanded...). */
+        fun rebuild()
+        /** "Open in the app". */
+        fun openApp()
+    }
+
     /** Shows (or rebuilds) the overlay for [taskId]. Must run on the main thread. */
     fun show(c: Context, taskId: Long) {
-        val task = TaskDb.get(c).get(taskId)
-        // Deleted or finished while the screen was up (e.g. from the widget): take the stale screen down.
-        if (task == null || task.done) { dismiss(c); return }
         dismiss(c)
+        val host = object : Host {
+            override fun act(work: () -> Unit) {
+                dismiss(c)
+                // If saving fails the alarm must not be left ringing with no screen: show it again.
+                AppExecutors.io.execute { runCatching(work).onFailure { main.post { show(c, taskId) } } }
+            }
+            override fun rebuild() { main.post { if (view != null) show(c, taskId) } }
+            override fun openApp() {
+                dismiss(c)
+                runCatching { c.startActivity(Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            }
+        }
+        val root = build(c, taskId, host)
+        if (root == null) return
+        val lp = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
+            PixelFormat.TRANSLUCENT
+        )
+        try {
+            c.getSystemService(WindowManager::class.java).addView(root, lp)
+            view = root
+            shownFor = taskId
+            note(c, "shown")
+        } catch (e: Exception) {
+            note(c, "failed: ${e.javaClass.simpleName} ${e.message}")
+        }
+    }
+
+    /** The alarm view itself (iPhone lock-screen look). Used by the overlay window and by the lock-screen activity. */
+    fun build(c: Context, taskId: Long, host: Host): FrameLayout? {
+        val task = TaskDb.get(c).get(taskId)
+        if (task == null || task.done) return null
 
         val stepIdx = AlarmPrefs.stepDue(c, taskId)
         val step = task.checklist.getOrNull(stepIdx)?.takeIf { stepIdx >= 0 && !it.done }
@@ -107,24 +149,10 @@ object AlarmOverlay {
         val due = task.dueAt.takeIf { it > 0 }
 
         lateinit var root: FrameLayout
-        fun refresh() = main.post { if (view === root) show(c, taskId) }
+        fun refresh() = host.rebuild()
 
-        // Runs a change off the main thread and closes the overlay; the service moves on to the next alarm.
-        fun act(work: () -> Unit) {
-            dismiss(c)
-            expandedFor = -1L
-            // If saving fails the alarm must not be left ringing with no screen: show it again.
-            AppExecutors.io.execute { runCatching(work).onFailure { main.post { show(c, taskId) } } }
-        }
-        fun openScreen() {
-            dismiss(c)
-            runCatching {
-                c.startActivity(
-                    Intent(c, AlarmActivity::class.java).putExtra(AlarmScheduler.EXTRA_TASK_ID, taskId)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION)
-                )
-            }
-        }
+        fun act(work: () -> Unit) { expandedFor = -1L; host.act(work) }
+        fun openScreen() = host.openApp()
 
         // A bottom sheet with rows (Reschedule times, the queued tasks).
         fun sheet(title: String, rows: List<Triple<String, String?, (() -> Unit)?>>) {
@@ -278,10 +306,9 @@ object AlarmOverlay {
             val rows = mutableListOf<Triple<String, String?, (() -> Unit)?>>()
             queued.forEach { rows += Triple(it.title, null, null) }
             rows += Triple(c.getString(R.string.q_snooze_all, AlarmPrefs.label(s2)), null) {
-                dismiss(c)
                 AppExecutors.io.execute {
                     runCatching { queued.forEach { TaskActions.snooze(c, it.id, s2) } }
-                    refresh2(c, taskId)
+                    refresh()
                 }
             }
             sheet(c.getString(R.string.q_title, queued.size), rows)
@@ -436,25 +463,6 @@ object AlarmOverlay {
             isClickable = true // swallows taps so nothing underneath is pressed
             addView(body, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         }
-        val lp = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
-            PixelFormat.TRANSLUCENT
-        )
-        try {
-            c.getSystemService(WindowManager::class.java).addView(root, lp)
-            view = root
-            shownFor = taskId
-            note(c, "shown")
-        } catch (e: Exception) {
-            note(c, "failed: ${e.javaClass.simpleName} ${e.message}")
-        }
-    }
-
-    /** Rebuilds the overlay from the main thread after a background change. */
-    private fun refresh2(c: Context, taskId: Long) {
-        main.post { show(c, taskId) }
+        return root
     }
 }
