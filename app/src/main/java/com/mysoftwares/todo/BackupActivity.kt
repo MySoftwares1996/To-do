@@ -74,7 +74,13 @@ class BackupActivity : BaseActivity() {
         setTitle(R.string.backup_title)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
         list = IosList(this, findViewById(R.id.content))
+        // From the welcome screen ("Restore from backup"): go straight to choosing the file.
+        if (savedInstanceState == null && intent.getBooleanExtra(EXTRA_RESTORE_NOW, false)) {
+            openFile.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*"))
+        }
     }
+
+    companion object { const val EXTRA_RESTORE_NOW = "restore_now" }
 
     override fun onResume() {
         super.onResume()

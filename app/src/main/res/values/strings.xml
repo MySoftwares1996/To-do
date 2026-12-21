@@ -713,4 +713,11 @@
     <string name="diag_overlay_none">No alarm has rung yet</string>
     <string name="snd_volume">Alarm volume (this app only)</string>
     <string name="snd_volume_low">Quiet setting: you may not hear important alarms. Raise it if you miss one.</string>
+    <string name="wel_title">Welcome</string>
+    <string name="wel_sub">Office alarms for bank dues, KYC, reports and month-end. How would you like to begin?</string>
+    <string name="wel_fresh_title">Start fresh</string>
+    <string name="wel_fresh_msg">New setup: allow alarms, choose your weekly off and national holidays.</string>
+    <string name="wel_restore_title">Restore from backup</string>
+    <string name="wel_restore_msg">Pick your backup file (for example from Google Drive). Your tasks, history and settings come back as they were.</string>
+    <string name="wel_note">You will still be asked to allow notifications afterwards. Android never restores permissions from a backup.</string>
 </resources>

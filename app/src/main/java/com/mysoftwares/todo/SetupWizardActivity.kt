@@ -32,7 +32,7 @@ class SetupWizardActivity : BaseActivity() {
             setPadding(p, p * 2, p, p)
         }
         setContentView(content)
-        step = savedInstanceState?.getInt("step") ?: 0
+        step = savedInstanceState?.getInt("step") ?: -1 // -1 = the welcome screen
         // The notification question is asked here, so the main screen does not ask again.
         getSharedPreferences("main", MODE_PRIVATE).edit().putBoolean("asked_notifications", true).apply()
         render()
@@ -50,7 +50,39 @@ class SetupWizardActivity : BaseActivity() {
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
+    /** First screen: start a new setup, or bring everything back from a backup file. */
+    private fun renderWelcome() {
+        content.removeAllViews()
+        content.gravity = Gravity.START
+        fun label(t: String, size: Float, bold: Boolean, color: Int, top: Int) = content.addView(TextView(this).apply {
+            text = t; textSize = size; setTextColor(ContextCompat.getColor(context, color))
+            if (bold) typeface = android.graphics.Typeface.DEFAULT_BOLD
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(top) })
+        label(getString(R.string.wel_title) + " 👋", 34f, true, R.color.ios_label, 8)
+        label(getString(R.string.wel_sub), 17f, false, R.color.ios_secondary, 14)
+        fun card(emoji: String, title: String, msg: String, onClick: () -> Unit) = content.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(18), dp(20), dp(18))
+            background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = dp(28).toFloat(); setColor(0xFFFFFFFF.toInt()) }
+            elevation = dp(2).toFloat()
+            isClickable = true
+            setOnClickListener { onClick() }
+            addView(TextView(context).apply { text = "$emoji  $title"; textSize = 22f; setTextColor(ContextCompat.getColor(context, R.color.ios_label)) })
+            addView(TextView(context).apply { text = msg; textSize = 15f; setTextColor(ContextCompat.getColor(context, R.color.ios_secondary)); setPadding(0, dp(6), 0, 0) })
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18) })
+        card("✨", getString(R.string.wel_fresh_title), getString(R.string.wel_fresh_msg)) { step = 0; render() }
+        card("♻️", getString(R.string.wel_restore_title), getString(R.string.wel_restore_msg)) {
+            // The wizard is done once a backup is restored: the app already has its settings and tasks.
+            getSharedPreferences("main", MODE_PRIVATE).edit().putBoolean("setup_done", true).apply()
+            startActivity(Intent(this, BackupActivity::class.java).putExtra(BackupActivity.EXTRA_RESTORE_NOW, true))
+            finish()
+        }
+        label(getString(R.string.wel_note), 14f, false, R.color.ios_secondary, 18)
+    }
+
     private fun render() {
+        if (step < 0) { renderWelcome(); return }
+        content.gravity = Gravity.CENTER_HORIZONTAL
         content.removeAllViews()
         // progress dots
         content.addView(LinearLayout(this).apply {

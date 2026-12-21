@@ -639,4 +639,11 @@
     <string name="diag_overlay_none">अभी तक कोई अलार्म नहीं बजा</string>
     <string name="snd_volume">अलार्म की आवाज़ (सिर्फ़ इस ऐप की)</string>
     <string name="snd_volume_low">धीमी आवाज़: ज़रूरी अलार्म सुनाई न दें तो इसे बढ़ाएँ।</string>
+    <string name="wel_title">स्वागत है</string>
+    <string name="wel_sub">बैंक की देय तिथियों, KYC, रिपोर्ट और माह-अंत के लिए ऑफिस अलार्म। आप कैसे शुरू करना चाहेंगे?</string>
+    <string name="wel_fresh_title">नए सिरे से शुरू करें</string>
+    <string name="wel_fresh_msg">नई सेटिंग: अलार्म की अनुमति दें, साप्ताहिक छुट्टी और राष्ट्रीय अवकाश चुनें।</string>
+    <string name="wel_restore_title">बैकअप से बहाल करें</string>
+    <string name="wel_restore_msg">अपनी बैकअप फ़ाइल चुनें (जैसे Google Drive से)। आपके कार्य, इतिहास और सेटिंग जैसे थे वैसे वापस आ जाएँगे।</string>
+    <string name="wel_note">बाद में आपसे नोटिफ़िकेशन की अनुमति माँगी जाएगी। Android बैकअप से अनुमतियाँ बहाल नहीं करता।</string>
 </resources>

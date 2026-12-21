@@ -470,4 +470,11 @@
     <string name="diag_overlay_none">ఇంకా ఏ అలారం మోగలేదు</string>
     <string name="snd_volume">అలారం వాల్యూమ్ (ఈ యాప్‌కు మాత్రమే)</string>
     <string name="snd_volume_low">తక్కువ వాల్యూమ్: ముఖ్యమైన అలారాలు వినిపించకపోతే పెంచండి.</string>
+    <string name="wel_title">స్వాగతం</string>
+    <string name="wel_sub">బ్యాంక్ గడువులు, KYC, రిపోర్టులు, నెలాఖరు పనులకు ఆఫీస్ అలారాలు. ఎలా ప్రారంభించాలనుకుంటున్నారు?</string>
+    <string name="wel_fresh_title">కొత్తగా ప్రారంభించండి</string>
+    <string name="wel_fresh_msg">కొత్త సెటప్: అలారాలకు అనుమతి ఇవ్వండి, వారపు సెలవు మరియు జాతీయ సెలవులను ఎంచుకోండి.</string>
+    <string name="wel_restore_title">బ్యాకప్ నుండి పునరుద్ధరించండి</string>
+    <string name="wel_restore_msg">మీ బ్యాకప్ ఫైల్‌ను ఎంచుకోండి (ఉదా. Google Drive నుండి). మీ పనులు, చరిత్ర, సెట్టింగ్‌లు యథాతథంగా తిరిగి వస్తాయి.</string>
+    <string name="wel_note">తర్వాత నోటిఫికేషన్ అనుమతి అడుగుతాము. బ్యాకప్ నుండి Android అనుమతులను పునరుద్ధరించదు.</string>
 </resources>
