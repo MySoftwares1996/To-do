@@ -539,7 +539,7 @@ class MainActivity : BaseActivity() {
             cell.addView(android.widget.TextView(this).apply {
                 text = date.dayOfMonth.toString(); textSize = 16f; typeface = android.graphics.Typeface.DEFAULT_BOLD
                 gravity = android.view.Gravity.CENTER
-                setTextColor(if (on) android.graphics.Color.WHITE else if (off) ContextCompat.getColor(this, R.color.ios_gray) else txt)
+                setTextColor(if (on) android.graphics.Color.WHITE else if (off) ContextCompat.getColor(context, R.color.ios_gray) else txt)
             })
             cell.addView(View(this).apply {
                 background = android.graphics.drawable.GradientDrawable().apply {
