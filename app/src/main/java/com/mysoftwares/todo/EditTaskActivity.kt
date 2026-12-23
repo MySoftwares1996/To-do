@@ -163,6 +163,7 @@ class EditTaskActivity : BaseActivity() {
         }
         findViewById<View>(R.id.bar_cancel).setOnClickListener { cancelEdit() }
         findViewById<View>(R.id.bar_save).setOnClickListener { save() }
+        findViewById<View>(R.id.save_big).setOnClickListener { save() }
         updateSaveEnabled()
         renderChecklist()
         renderAttachments()
@@ -238,6 +239,7 @@ class EditTaskActivity : BaseActivity() {
     private fun updateSaveEnabled() {
         val ok = !title.text.isNullOrBlank()
         findViewById<TextView>(R.id.bar_save).apply { isEnabled = ok; alpha = if (ok) 1f else 0.35f }
+        findViewById<View>(R.id.save_big).apply { isEnabled = ok; alpha = if (ok) 1f else 0.5f }
     }
 
     private fun setupRow(row: View, icon: Int, color: Int, label: String, chevron: Boolean) {
@@ -371,8 +373,48 @@ class EditTaskActivity : BaseActivity() {
             .show() // tap a choice to pick it, tap outside to close
     }
 
+    /** Today / Tomorrow / Next working day / Pick date, plus the big save button text. */
+    private fun updateQuickDates() {
+        val box = findViewById<android.widget.LinearLayout>(R.id.quick_dates)
+        box.removeAllViews()
+        val d = resources.displayMetrics.density
+        val today = LocalDate.now()
+        val day = whenAt.toLocalDate()
+        val next = AlarmPrefs.nextWorkingDay()
+        val opts = listOf(
+            Triple(getString(R.string.qd_today), today, true),
+            Triple(getString(R.string.qd_tomorrow), today.plusDays(1), true),
+            Triple(getString(R.string.qd_next_work), next, next != today.plusDays(1)),
+        ).filter { it.third }
+        var matched = false
+        opts.forEach { (label, date, _) ->
+            val on = day == date; if (on) matched = true
+            box.addView(quickChip(label, on, d) { whenAt = LocalDateTime.of(date, whenAt.toLocalTime()); showSelections() })
+        }
+        box.addView(quickChip(getString(R.string.qd_pick), !matched, d) { pickDate() })
+    }
+
+    private fun quickChip(label: String, on: Boolean, d: Float, onTap: () -> Unit) = TextView(this).apply {
+        text = label
+        textSize = 14f
+        typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+        setPadding((16 * d).toInt(), (11 * d).toInt(), (16 * d).toInt(), (11 * d).toInt())
+        setTextColor(if (on) android.graphics.Color.WHITE else ContextCompat.getColor(context, R.color.ios_label))
+        background = android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = 20 * d
+            setColor(if (on) MaterialColors.getColor(this@EditTaskActivity, androidx.appcompat.R.attr.colorPrimary, 0) else ContextCompat.getColor(context, R.color.ios_cell))
+        }
+        layoutParams = android.widget.LinearLayout.LayoutParams(-2, -2).apply { marginEnd = (8 * d).toInt() }
+        setOnClickListener { onTap() }
+    }
+
     private fun showSelections() {
         val ms = whenAt.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        updateQuickDates()
+        val when0 = java.text.SimpleDateFormat("EEE d MMM, ", java.util.Locale.getDefault()).format(java.util.Date(ms)) +
+            java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(ms))
+        findViewById<com.google.android.material.button.MaterialButton>(R.id.save_big).text =
+            if (existing != null) getString(R.string.qd_save_changes) else getString(R.string.qd_set_alarm, when0)
         // Short date; the year is shown only when it is not this year.
         val pattern = if (whenAt.year == LocalDate.now().year) "EEE, d MMM" else "EEE, d MMM yyyy"
         val rep0 = Repeat.entries[repeatIndex]

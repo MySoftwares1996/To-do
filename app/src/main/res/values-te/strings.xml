@@ -479,4 +479,10 @@
     <string name="wel_note">తర్వాత నోటిఫికేషన్ అనుమతి అడుగుతాము. బ్యాకప్ నుండి Android అనుమతులను పునరుద్ధరించదు.</string>
     <string name="flt_overdue">గడువు దాటినవి</string>
     <string name="ring_desc">ఈరోజు: %2$d లో %1$d పూర్తయ్యాయి</string>
+    <string name="qd_today">ఈరోజు</string>
+    <string name="qd_tomorrow">రేపు</string>
+    <string name="qd_next_work">తదుపరి పని దినం</string>
+    <string name="qd_pick">తేదీ ఎంచుకోండి…</string>
+    <string name="qd_save_changes">మార్పులు సేవ్ చేయండి</string>
+    <string name="qd_set_alarm">%1$s కి అలారం పెట్టండి</string>
 </resources>

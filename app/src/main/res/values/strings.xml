@@ -722,4 +722,10 @@
     <string name="wel_note">You will still be asked to allow notifications afterwards. Android never restores permissions from a backup.</string>
     <string name="flt_overdue">Overdue</string>
     <string name="ring_desc">Today: %1$d of %2$d done</string>
+    <string name="qd_today">Today</string>
+    <string name="qd_tomorrow">Tomorrow</string>
+    <string name="qd_next_work">Next working day</string>
+    <string name="qd_pick">Pick date…</string>
+    <string name="qd_save_changes">Save changes</string>
+    <string name="qd_set_alarm">Set alarm for %1$s</string>
 </resources>

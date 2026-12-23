@@ -648,4 +648,10 @@
     <string name="wel_note">बाद में आपसे नोटिफ़िकेशन की अनुमति माँगी जाएगी। Android बैकअप से अनुमतियाँ बहाल नहीं करता।</string>
     <string name="flt_overdue">बीते हुए</string>
     <string name="ring_desc">आज: %1$d में से %2$d पूरे</string>
+    <string name="qd_today">आज</string>
+    <string name="qd_tomorrow">कल</string>
+    <string name="qd_next_work">अगला कार्य दिवस</string>
+    <string name="qd_pick">तारीख चुनें…</string>
+    <string name="qd_save_changes">बदलाव सहेजें</string>
+    <string name="qd_set_alarm">%1$s के लिए अलार्म लगाएँ</string>
 </resources>

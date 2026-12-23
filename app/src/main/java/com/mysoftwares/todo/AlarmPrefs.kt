@@ -85,7 +85,7 @@ object AlarmPrefs {
     fun setBadgeOn(c: Context, on: Boolean) = prefs(c).edit().putBoolean("badge_on", on).apply()
 
     /** The next working day (skips weekly offs, holidays, leave), e.g. Friday → Monday. */
-    private fun nextWorkingDay(): java.time.LocalDate {
+    fun nextWorkingDay(): java.time.LocalDate {
         var d = java.time.LocalDate.now().plusDays(1)
         var guard = 0
         while (!WorkDays.isWorkingDay(d) && guard++ < 60) d = d.plusDays(1)
