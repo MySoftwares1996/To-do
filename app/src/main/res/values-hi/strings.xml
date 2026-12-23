@@ -661,4 +661,5 @@
     <string name="del_all_none">हटाने के लिए कोई टास्क नहीं</string>
     <string name="del_all_msg">सभी %1$d टास्क हटाएँ? हर अलार्म बंद हो जाएगा। पूरे किए गए कामों का इतिहास मासिक रिपोर्ट में रहेगा। जुड़ी फ़ोटो और फ़ाइलें भी हट जाएँगी।</string>
     <string name="del_all_done">%1$d टास्क हटाए गए</string>
+    <string name="ch_alarm_quiet">स्क्रीन पर अलार्म (शांत)</string>
 </resources>

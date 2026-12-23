@@ -735,4 +735,5 @@
     <string name="del_all_none">No tasks to delete</string>
     <string name="del_all_msg">Delete all %1$d tasks? Every alarm will stop. Completed history stays in the monthly report. Attached photos and files are deleted too.</string>
     <string name="del_all_done">%1$d tasks deleted</string>
+    <string name="ch_alarm_quiet">Alarm on screen (silent)</string>
 </resources>

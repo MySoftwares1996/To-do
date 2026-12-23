@@ -18,6 +18,8 @@ object Notifications {
     const val CH_ALARM = "alarm_ringing_v1"
     /** Used if the ringing service could not start: the notification itself loops the alarm sound. */
     const val CH_ALARM_FALLBACK = "alarm_fallback_v1"
+    /** Same alarm notification, but silent and without a pop-up banner: used while the full-screen alarm is already on screen. */
+    const val CH_ALARM_QUIET = "alarm_quiet_v1"
     /** Advance reminders and "you missed this" reminders. */
     const val CH_REMINDER = "reminder_v1"
     /** Early reminders: silent channel, the app plays the sound 5 times itself (EarlyChime). */
@@ -44,6 +46,14 @@ object Notifications {
                 enableVibration(false)
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
                 setBypassDnd(true)
+            }
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(CH_ALARM_QUIET, context.getString(R.string.ch_alarm_quiet), NotificationManager.IMPORTANCE_LOW).apply {
+                setSound(null, null)
+                enableVibration(false)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                setShowBadge(false)
             }
         )
         nm.createNotificationChannel(
@@ -101,7 +111,7 @@ object Notifications {
         else Res.f(R.string.n_due, formatTime(task.dueAt))
 
     /** The ringing notification: full-screen alarm over the lock screen + Done/Snooze buttons. */
-    fun buildAlarm(context: Context, task: Task, fallback: Boolean, more: Int = 0): Notification {
+    fun buildAlarm(context: Context, task: Task, fallback: Boolean, more: Int = 0, quiet: Boolean = false): Notification {
         val fullScreen = PendingIntent.getActivity(
             context, task.id.toInt(),
             Intent(context, AlarmActivity::class.java)
@@ -112,7 +122,7 @@ object Notifications {
         // A checklist step is ringing: its text is the title and the buttons act on that step only.
         val stepIdx = AlarmPrefs.stepDue(context, task.id)
         val step = task.checklist.getOrNull(stepIdx)?.takeIf { stepIdx >= 0 && !it.done }
-        val b = NotificationCompat.Builder(context, if (fallback) CH_ALARM_FALLBACK else CH_ALARM)
+        val b = NotificationCompat.Builder(context, if (fallback) CH_ALARM_FALLBACK else if (quiet) CH_ALARM_QUIET else CH_ALARM)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle((if (task.important) "⚠ " else "⏰ ") + (step?.text ?: task.title))
             .setContentText((if (step != null) context.getString(R.string.alarm_step_of, task.title) else alarmText(task)) +
@@ -121,11 +131,11 @@ object Notifications {
                 alarmText(task) + (if (more > 0) "\n" + context.getString(R.string.q_more_due, more) else "") +
                     if (task.notes.isNotBlank()) "\n${task.notes}" else ""))
             .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setPriority(if (quiet) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_MAX)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setAutoCancel(false)
-            .setFullScreenIntent(fullScreen, true)
+            .apply { if (!quiet) setFullScreenIntent(fullScreen, true) else setSilent(true) }
             .setContentIntent(fullScreen)
         if (step != null) {
             b.addAction(0, context.getString(R.string.alarm_step_done), ActionReceiver.stepIntent(context, task.id, stepIdx, ActionReceiver.ACTION_STEP_DONE))

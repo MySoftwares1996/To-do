@@ -37,6 +37,7 @@ object AlarmOverlay {
 
     /** True while this task's alarm is drawn as the overlay (the lock-screen alarm must not open a second screen). */
     fun isShowingFor(taskId: Long) = view != null && shownFor == taskId
+    fun isShowing() = view != null
     private val main = Handler(Looper.getMainLooper())
 
     private const val BG = "#F2101216"

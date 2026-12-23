@@ -67,7 +67,7 @@ class AlarmService : Service() {
             if (next >= 0) {
                 ringingTaskId = next
                 instance?.showCurrent() ?: Notifications.notify(
-                    context, FG_ID, Notifications.buildAlarm(context, db.get(next) ?: return, fallback = false)
+                    context, FG_ID, Notifications.buildAlarm(context, db.get(next) ?: return, fallback = false, quiet = AlarmActivity.visibleFor >= 0 || AlarmOverlay.isShowing())
                 )
                 notifyQueueChanged()
             } else {
@@ -124,12 +124,24 @@ class AlarmService : Service() {
         instance = this
     }
 
+    /**
+     * True when the full-screen alarm is (or is about to be) drawn on top of the phone in use. The notification is then
+     * kept quiet so there is no second pop-up banner over the alarm screen.
+     */
+    private fun screenWillShow(): Boolean {
+        if (AlarmActivity.visibleFor >= 0 || AlarmOverlay.isShowing()) return true
+        if (!Settings.canDrawOverlays(this)) return false
+        val locked = getSystemService(KeyguardManager::class.java).isKeyguardLocked
+        val on = getSystemService(PowerManager::class.java).isInteractive
+        return !locked && on
+    }
+
     /** Foreground notification for the task that rings now, with "+N more due" when others wait. */
     fun showCurrent() {
         handler.post {
             val t = TaskDb.get(this).get(ringingTaskId) ?: return@post
             openAlarmScreen(t.id)
-            Notifications.notify(this, FG_ID, Notifications.buildAlarm(this, t, fallback = false, more = queuedCount()))
+            Notifications.notify(this, FG_ID, Notifications.buildAlarm(this, t, fallback = false, more = queuedCount(), quiet = screenWillShow()))
             Notifications.cancel(this, t.id)
             handler.removeCallbacks(timeout)
             handler.postDelayed(timeout, AlarmPrefs.ringMinutes(this) * 60_000L)
@@ -147,7 +159,7 @@ class AlarmService : Service() {
 
         // Must call startForeground() promptly after startForegroundService().
         val shown = if (queueing) ringing!! else task ?: Task(title = "Reminder", startAt = 0, dueAt = System.currentTimeMillis())
-        val notification = Notifications.buildAlarm(this, shown, fallback = false, more = if (queueing) queuedCount() else 0)
+        val notification = Notifications.buildAlarm(this, shown, fallback = false, more = if (queueing) queuedCount() else 0, quiet = screenWillShow())
         try {
             ServiceCompat.startForeground(
                 this, FG_ID, notification,
