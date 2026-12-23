@@ -117,7 +117,7 @@
     <string name="backup_restore_from">ఫైల్ నుండి రీస్టోర్…</string>
     <string name="backup_failed">బ్యాకప్ విఫలమైంది: %1$s</string>
     <string name="set_alarm_check">అలారం స్థితి</string>
-    <string name="set_all_set">అన్నీ సరి ›</string>
+    <string name="set_all_set">అన్నీ సరి</string>
     <string name="set_to_fix">%1$d సరిచేయాలి ›</string>
     <string name="set_sec_alarms">అలారాలు</string>
     <string name="set_sec_days_off">సెలవు రోజులు</string>
@@ -486,4 +486,5 @@
     <string name="qd_save_changes">మార్పులు సేవ్ చేయండి</string>
     <string name="qd_set_alarm">%1$s కి అలారం పెట్టండి</string>
     <string name="set_test_short">🔔 అలారం పరీక్ష</string>
+    <string name="qd_need_title">కొనసాగడానికి శీర్షిక టైప్ చేయండి</string>
 </resources>

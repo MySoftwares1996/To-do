@@ -136,7 +136,7 @@
     <string name="backup_failed">बैकअप विफल: %1$s</string>
     <string name="backup_footer">सुझाव: फ़ाइल को Google Drive में रखें ताकि फ़ोन बदलने या खोने पर भी आपके कार्य सुरक्षित रहें।</string>
     <string name="set_alarm_check">अलार्म की स्थिति</string>
-    <string name="set_all_set">सब ठीक ›</string>
+    <string name="set_all_set">सब ठीक</string>
     <string name="set_to_fix">%1$d ठीक करना है ›</string>
     <string name="set_sec_alarms">अलार्म</string>
     <string name="set_sec_days_off">छुट्टी के दिन</string>
@@ -655,4 +655,5 @@
     <string name="qd_save_changes">बदलाव सहेजें</string>
     <string name="qd_set_alarm">%1$s के लिए अलार्म लगाएँ</string>
     <string name="set_test_short">🔔 अलार्म जाँचें</string>
+    <string name="qd_need_title">जारी रखने के लिए शीर्षक लिखें</string>
 </resources>

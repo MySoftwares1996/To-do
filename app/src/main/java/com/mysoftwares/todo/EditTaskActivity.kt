@@ -240,6 +240,7 @@ class EditTaskActivity : BaseActivity() {
         val ok = !title.text.isNullOrBlank()
         findViewById<TextView>(R.id.bar_save).apply { isEnabled = ok; alpha = if (ok) 1f else 0.35f }
         findViewById<View>(R.id.save_big).apply { isEnabled = ok; alpha = if (ok) 1f else 0.5f }
+        updateBigSave()
     }
 
     private fun setupRow(row: View, icon: Int, color: Int, label: String, chevron: Boolean) {
@@ -394,6 +395,15 @@ class EditTaskActivity : BaseActivity() {
         box.addView(quickChip(getString(R.string.qd_pick), !matched, d) { pickDate() })
     }
 
+    private fun updateBigSave() {
+        val btn = findViewById<com.google.android.material.button.MaterialButton>(R.id.save_big)
+        if (title.text.isNullOrBlank()) { btn.text = getString(R.string.qd_need_title); return }
+        val ms = whenAt.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val when0 = java.text.SimpleDateFormat("EEE d MMM, ", java.util.Locale.getDefault()).format(java.util.Date(ms)) +
+            java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(ms))
+        btn.text = if (existing != null) getString(R.string.qd_save_changes) else getString(R.string.qd_set_alarm, when0)
+    }
+
     private fun quickChip(label: String, on: Boolean, d: Float, onTap: () -> Unit) = TextView(this).apply {
         text = label
         textSize = 14f
@@ -411,10 +421,7 @@ class EditTaskActivity : BaseActivity() {
     private fun showSelections() {
         val ms = whenAt.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
         updateQuickDates()
-        val when0 = java.text.SimpleDateFormat("EEE d MMM, ", java.util.Locale.getDefault()).format(java.util.Date(ms)) +
-            java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(ms))
-        findViewById<com.google.android.material.button.MaterialButton>(R.id.save_big).text =
-            if (existing != null) getString(R.string.qd_save_changes) else getString(R.string.qd_set_alarm, when0)
+        updateBigSave()
         // Short date; the year is shown only when it is not this year.
         val pattern = if (whenAt.year == LocalDate.now().year) "EEE, d MMM" else "EEE, d MMM yyyy"
         val rep0 = Repeat.entries[repeatIndex]

@@ -150,7 +150,7 @@
     <string name="backup_footer">Tip: save the file in Google Drive so your tasks are safe if you change or lose your phone.</string>
     <!-- Settings tab -->
     <string name="set_alarm_check">Alarm health</string>
-    <string name="set_all_set">All set ›</string>
+    <string name="set_all_set">All set</string>
     <string name="set_to_fix">%1$d to fix ›</string>
     <string name="set_sec_alarms">Alarms</string>
     <string name="set_sec_days_off">Days off</string>
@@ -729,4 +729,5 @@
     <string name="qd_save_changes">Save changes</string>
     <string name="qd_set_alarm">Set alarm for %1$s</string>
     <string name="set_test_short">🔔 Test alarm</string>
+    <string name="qd_need_title">Type a title to continue</string>
 </resources>

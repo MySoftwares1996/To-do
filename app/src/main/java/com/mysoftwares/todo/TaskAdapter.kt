@@ -469,8 +469,7 @@ class TaskAdapter(
         if (!t.done) {
             if (t.important) tag("⚠ Important", ContextCompat.getColor(ctx, R.color.ios_orange))
             // When this task rings: its next alarm (a snooze or repeat shows ⟳ / ⏰), or when it last rang.
-            tag(ringText(t, now), when {
-                day(t.alarmAt) != LocalDate.now() -> gray // no ring today
+            if (day(t.alarmAt) == LocalDate.now()) tag(ringText(t, now), when {
                 t.alarmAt <= now -> ContextCompat.getColor(ctx, R.color.ios_red) // today's alarm already went by
                 else -> accent
             })
@@ -619,7 +618,7 @@ class TaskAdapter(
         if (!t.done) {
             if (t.important) parts += "⚠ " + ctx.getString(R.string.alarm_tag_important)
             if (t.priority != Priority.NONE) parts += t.priority.marks + " " + t.priority.label
-            parts += ringText(t, now)
+            if (day(t.alarmAt) == LocalDate.now()) parts += ringText(t, now)
         }
         if (t.repeat != Repeat.NONE) parts += "↻ " + t.repeatText
         if (t.isPaused(now) && !t.done) parts += ctx.getString(R.string.pause_tag,

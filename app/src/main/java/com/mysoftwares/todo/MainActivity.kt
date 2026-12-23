@@ -95,6 +95,11 @@ class MainActivity : BaseActivity() {
         setContentView(R.layout.activity_main)
         val bar = findViewById<MaterialToolbar>(R.id.toolbar)
         setSupportActionBar(bar)
+        run {
+            val maxW = resources.displayMetrics.widthPixels - (resources.displayMetrics.density * 215).toInt()
+            findViewById<android.widget.TextView>(R.id.header_title).maxWidth = maxW
+            findViewById<android.widget.TextView>(R.id.header_subtitle).maxWidth = maxW
+        }
         supportActionBar?.setDisplayShowTitleEnabled(false) // own title + summary views (never cut off)
         list = findViewById(R.id.list)
         listBox = findViewById(R.id.list_box)
@@ -186,7 +191,9 @@ class MainActivity : BaseActivity() {
     private fun showTab(t: Tab) {
         if (selecting) stopSelect()
         if (t != Tab.UPCOMING) onlyDay = null
+        if (t != Tab.TODAY && filter == TaskFilter.OVERDUE) filter = TaskFilter.ALL
         tab = t
+        buildFilterChips()
         onSettings = false
         setHeader(t.title, null)
         listBox.visibility = View.VISIBLE
@@ -233,14 +240,15 @@ class MainActivity : BaseActivity() {
             typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
             setTextColor(fg); backgroundTintList = android.content.res.ColorStateList.valueOf(bg)
             cornerRadius = (16 * dd).toInt(); insetTop = 0; insetBottom = 0; elevation = 0f; stateListAnimator = null
+            minHeight = (48 * dd).toInt(); minimumHeight = (48 * dd).toInt(); setPadding((8 * dd).toInt(), (10 * dd).toInt(), (8 * dd).toInt(), (10 * dd).toInt())
             setOnClickListener { onTap() }
         }
         // Two quick buttons at the top: Clear completed, Test alarm
         val buttons = android.widget.LinearLayout(this).apply { orientation = android.widget.LinearLayout.HORIZONTAL }
         buttons.addView(pill(getString(R.string.msg_clear_completed), ContextCompat.getColor(this, R.color.card_hi_text), ContextCompat.getColor(this, R.color.card_hi)) { clearCompleted() },
-            android.widget.LinearLayout.LayoutParams(0, (48 * dd).toInt(), 1f).apply { marginEnd = (5 * dd).toInt() })
+            android.widget.LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = (5 * dd).toInt() })
         buttons.addView(pill(getString(R.string.set_test_short), ContextCompat.getColor(this, R.color.card_no_text), ContextCompat.getColor(this, R.color.accent_blue_container)) { testAlarm() },
-            android.widget.LinearLayout.LayoutParams(0, (48 * dd).toInt(), 1f).apply { marginStart = (5 * dd).toInt() })
+            android.widget.LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = (5 * dd).toInt() })
         list.root.addView(buttons, android.widget.LinearLayout.LayoutParams(-1, -2).apply { topMargin = (8 * dd).toInt() })
 
         // Alarm health: a coloured card, green when all is well, amber when something needs fixing
@@ -559,7 +567,7 @@ class MainActivity : BaseActivity() {
         box.removeAllViews()
         val d = resources.displayMetrics.density
         val accent = com.google.android.material.color.MaterialColors.getColor(box, androidx.appcompat.R.attr.colorPrimary)
-        TaskFilter.entries.forEach { f ->
+        TaskFilter.entries.filter { it != TaskFilter.OVERDUE || tab == Tab.TODAY }.forEach { f ->
             val on = f == filter
             box.addView(android.widget.TextView(this).apply {
                 text = f.label
