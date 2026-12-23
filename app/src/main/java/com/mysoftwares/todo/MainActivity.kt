@@ -518,9 +518,10 @@ class MainActivity : BaseActivity() {
                 orientation = android.widget.LinearLayout.VERTICAL
                 gravity = android.view.Gravity.CENTER_HORIZONTAL
                 setPadding(0, (6 * d).toInt(), 0, (6 * d).toInt())
-                minimumHeight = (56 * d).toInt()
-                if (on) background = android.graphics.drawable.GradientDrawable().apply {
-                    cornerRadius = 12 * d; setColor(accent)
+                minimumHeight = (64 * d).toInt()
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = 16 * d
+                    setColor(if (on) accent else ContextCompat.getColor(context, R.color.ios_cell))
                 }
                 contentDescription = java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMMM").format(date) +
                     (if (date in busy) ", " + getString(R.string.week_has_tasks) else "")
@@ -538,7 +539,7 @@ class MainActivity : BaseActivity() {
             cell.addView(android.widget.TextView(this).apply {
                 text = date.dayOfMonth.toString(); textSize = 16f; typeface = android.graphics.Typeface.DEFAULT_BOLD
                 gravity = android.view.Gravity.CENTER
-                setTextColor(if (on) android.graphics.Color.WHITE else if (off) 0xFFC7C7CC.toInt() else txt)
+                setTextColor(if (on) android.graphics.Color.WHITE else if (off) ContextCompat.getColor(this, R.color.ios_gray) else txt)
             })
             cell.addView(View(this).apply {
                 background = android.graphics.drawable.GradientDrawable().apply {
@@ -546,7 +547,9 @@ class MainActivity : BaseActivity() {
                     setColor(if (date in busy) (if (on) android.graphics.Color.WHITE else accent) else 0)
                 }
             }, android.widget.LinearLayout.LayoutParams((5 * d).toInt(), (5 * d).toInt()).apply { topMargin = (3 * d).toInt() })
-            strip.addView(cell, android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            strip.addView(cell, android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = (3 * d).toInt(); marginEnd = (3 * d).toInt()
+            })
         }
     }
 
