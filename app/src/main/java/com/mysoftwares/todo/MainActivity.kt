@@ -227,18 +227,55 @@ class MainActivity : BaseActivity() {
         val accent = com.google.android.material.color.MaterialColors.getColor(list.root, androidx.appcompat.R.attr.colorPrimary)
         val problems = Reliability.problemCount(this)
 
-        // "Clear completed" is a button right at the top
-        list.spacer()
-        list.group().row(getString(R.string.msg_clear_completed), titleColor = ContextCompat.getColor(this, R.color.ios_red), centered = true) {
-            clearCompleted()
+        val dd = resources.displayMetrics.density
+        fun pill(text: String, fg: Int, bg: Int, onTap: () -> Unit) = com.google.android.material.button.MaterialButton(this).apply {
+            this.text = text; isAllCaps = false; textSize = 15f
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
+            setTextColor(fg); backgroundTintList = android.content.res.ColorStateList.valueOf(bg)
+            cornerRadius = (16 * dd).toInt(); insetTop = 0; insetBottom = 0; elevation = 0f; stateListAnimator = null
+            setOnClickListener { onTap() }
         }
+        // Two quick buttons at the top: Clear completed, Test alarm
+        val buttons = android.widget.LinearLayout(this).apply { orientation = android.widget.LinearLayout.HORIZONTAL }
+        buttons.addView(pill(getString(R.string.msg_clear_completed), ContextCompat.getColor(this, R.color.card_hi_text), ContextCompat.getColor(this, R.color.card_hi)) { clearCompleted() },
+            android.widget.LinearLayout.LayoutParams(0, (48 * dd).toInt(), 1f).apply { marginEnd = (5 * dd).toInt() })
+        buttons.addView(pill(getString(R.string.set_test_short), ContextCompat.getColor(this, R.color.card_no_text), ContextCompat.getColor(this, R.color.accent_blue_container)) { testAlarm() },
+            android.widget.LinearLayout.LayoutParams(0, (48 * dd).toInt(), 1f).apply { marginStart = (5 * dd).toInt() })
+        list.root.addView(buttons, android.widget.LinearLayout.LayoutParams(-1, -2).apply { topMargin = (8 * dd).toInt() })
 
-        // Alarm check stays near the top so problems are seen at once
-        list.spacer()
-        list.group().row(
-            getString(R.string.set_alarm_check), if (problems == 0) getString(R.string.set_all_set) else getString(R.string.set_to_fix, problems),
-            dot = ContextCompat.getColor(this, if (problems == 0) R.color.ios_green else R.color.ios_red),
-        ) { startActivity(Intent(this, SetupActivity::class.java)) }
+        // Alarm health: a coloured card, green when all is well, amber when something needs fixing
+        val ok = problems == 0
+        val card = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding((16 * dd).toInt(), (14 * dd).toInt(), (16 * dd).toInt(), (14 * dd).toInt())
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = 18 * dd
+                setColor(ContextCompat.getColor(context, if (ok) R.color.ios_cell else R.color.card_md))
+            }
+            isClickable = true; isFocusable = true
+            foreground = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22000000), null, android.graphics.drawable.GradientDrawable().apply { cornerRadius = 18 * dd; setColor(android.graphics.Color.WHITE) })
+            setOnClickListener { startActivity(Intent(this@MainActivity, SetupActivity::class.java)) }
+            addView(View(context).apply {
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.OVAL
+                    setColor(ContextCompat.getColor(context, if (ok) R.color.ios_green else R.color.ios_orange))
+                }
+            }, android.widget.LinearLayout.LayoutParams((10 * dd).toInt(), (10 * dd).toInt()).apply { marginEnd = (12 * dd).toInt() })
+            addView(android.widget.LinearLayout(context).apply {
+                orientation = android.widget.LinearLayout.VERTICAL
+                addView(android.widget.TextView(context).apply {
+                    text = getString(R.string.set_alarm_check); textSize = 16f
+                    typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
+                    setTextColor(ContextCompat.getColor(context, R.color.ios_label))
+                })
+                addView(android.widget.TextView(context).apply {
+                    text = if (ok) getString(R.string.set_all_set) else getString(R.string.set_to_fix, problems); textSize = 13f
+                    setTextColor(ContextCompat.getColor(context, if (ok) R.color.ios_secondary else R.color.card_md_text))
+                })
+            }, android.widget.LinearLayout.LayoutParams(0, -2, 1f))
+            addView(android.widget.TextView(context).apply { text = "›"; textSize = 22f; setTextColor(ContextCompat.getColor(context, R.color.ios_secondary)) })
+        }
+        list.root.addView(card, android.widget.LinearLayout.LayoutParams(-1, -2).apply { topMargin = (12 * dd).toInt() })
         list.spacer()
         list.group().row(getString(R.string.diag_title), "›", dot = ContextCompat.getColor(this, R.color.ios_gray)) {
             startActivity(Intent(this, DiagnosticsActivity::class.java))
@@ -249,7 +286,6 @@ class MainActivity : BaseActivity() {
         alarms.row(getString(R.string.set_alarms_snooze), "›", dot = ContextCompat.getColor(this, R.color.ios_red)) {
             startActivity(Intent(this, AlarmSettingsActivity::class.java))
         }
-        alarms.row(getString(R.string.set_test_alarm_button), titleColor = accent) { testAlarm() }
 
         list.label(getString(R.string.set_sec_days_off))
         list.group().row(getString(R.string.set_workdays), "›", dot = ContextCompat.getColor(this, R.color.ios_orange)) {

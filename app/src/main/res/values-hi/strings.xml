@@ -654,4 +654,5 @@
     <string name="qd_pick">तारीख चुनें…</string>
     <string name="qd_save_changes">बदलाव सहेजें</string>
     <string name="qd_set_alarm">%1$s के लिए अलार्म लगाएँ</string>
+    <string name="set_test_short">🔔 अलार्म जाँचें</string>
 </resources>
