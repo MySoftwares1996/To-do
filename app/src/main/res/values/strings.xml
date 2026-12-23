@@ -736,4 +736,6 @@
     <string name="del_all_msg">Delete all %1$d tasks? Every alarm will stop. Completed history stays in the monthly report. Attached photos and files are deleted too.</string>
     <string name="del_all_done">%1$d tasks deleted</string>
     <string name="ch_alarm_quiet">Alarm on screen (silent)</string>
+    <string name="upd_fs_title">Allow full-screen alarms again</string>
+    <string name="upd_fs_msg">Your phone switched off ‘full-screen alarm’ during the update. Switch it back on so alarms show over the lock screen.</string>
 </resources>

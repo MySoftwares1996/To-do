@@ -426,6 +426,26 @@ class MainActivity : BaseActivity() {
     /** A damaged database, and the monthly "test your alarms" reminder. */
     private fun gentleChecks() {
         val main = getSharedPreferences("main", MODE_PRIVATE)
+        // After an update some phones switch "full-screen alarm" off again: ask once, with a one-tap shortcut.
+        val lastCode = main.getInt("last_code", 0)
+        if (lastCode != Updater.currentVersionCode) {
+            main.edit().putInt("last_code", Updater.currentVersionCode).apply()
+            if (lastCode != 0 && android.os.Build.VERSION.SDK_INT >= 34 &&
+                !getSystemService(android.app.NotificationManager::class.java).canUseFullScreenIntent()) {
+                AlertDialog.Builder(this)
+                    .setTitle(getString(R.string.upd_fs_title))
+                    .setMessage(getString(R.string.upd_fs_msg))
+                    .setPositiveButton(getString(R.string.chk_allow)) { _, _ ->
+                        runCatching {
+                            startActivity(Intent(android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+                                android.net.Uri.parse("package:$packageName")))
+                        }
+                    }
+                    .setNegativeButton(getString(R.string.ui_cancel), null)
+                    .show()
+                return
+            }
+        }
         if (main.getBoolean("db_bad", false)) { askRestoreFromBackup(); return }
         val now = System.currentTimeMillis()
         if (AlarmPrefs.lastTestAt(this) == 0L) { AlarmPrefs.markTested(this); return } // counts from the first start
