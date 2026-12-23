@@ -27,13 +27,14 @@ enum class Tab(private val titleRes: Int) {
 
 /** Filter chips above the list. */
 enum class TaskFilter(private val labelRes: Int) {
-    ALL(R.string.flt_all), IMPORTANT(R.string.flt_important), HIGH(R.string.flt_high),
+    ALL(R.string.flt_all), OVERDUE(R.string.flt_overdue), IMPORTANT(R.string.flt_important), HIGH(R.string.flt_high),
     CHECKLIST(R.string.flt_checklist), REPEATING(R.string.flt_repeating);
 
     val label: String get() = Res.s(labelRes)
 
     fun matches(t: Task) = when (this) {
         ALL -> true
+        OVERDUE -> !t.done && t.dueAt < System.currentTimeMillis()
         IMPORTANT -> t.important
         HIGH -> t.priority == Priority.HIGH
         CHECKLIST -> t.checklist.isNotEmpty()

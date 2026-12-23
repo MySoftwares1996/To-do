@@ -646,4 +646,6 @@
     <string name="wel_restore_title">बैकअप से बहाल करें</string>
     <string name="wel_restore_msg">अपनी बैकअप फ़ाइल चुनें (जैसे Google Drive से)। आपके कार्य, इतिहास और सेटिंग जैसे थे वैसे वापस आ जाएँगे।</string>
     <string name="wel_note">बाद में आपसे नोटिफ़िकेशन की अनुमति माँगी जाएगी। Android बैकअप से अनुमतियाँ बहाल नहीं करता।</string>
+    <string name="flt_overdue">बीते हुए</string>
+    <string name="ring_desc">आज: %1$d में से %2$d पूरे</string>
 </resources>

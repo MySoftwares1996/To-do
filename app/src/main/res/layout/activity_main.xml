@@ -39,7 +39,7 @@
                     android:layout_height="wrap_content"
                     android:maxLines="1"
                     android:textColor="@color/ios_label"
-                    android:textSize="20sp"
+                    android:textSize="24sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -51,6 +51,13 @@
                     android:textColor="@color/ios_secondary"
                     android:textSize="13sp" />
             </LinearLayout>
+            <com.mysoftwares.todo.ProgressRing
+                android:id="@+id/progress_ring"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="end|center_vertical"
+                android:layout_marginEnd="8dp"
+                android:visibility="gone" />
         </com.google.android.material.appbar.MaterialToolbar>
 
         <!-- Hairline under the title bar so scrolled content never looks cut -->

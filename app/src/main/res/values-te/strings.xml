@@ -477,4 +477,6 @@
     <string name="wel_restore_title">బ్యాకప్ నుండి పునరుద్ధరించండి</string>
     <string name="wel_restore_msg">మీ బ్యాకప్ ఫైల్‌ను ఎంచుకోండి (ఉదా. Google Drive నుండి). మీ పనులు, చరిత్ర, సెట్టింగ్‌లు యథాతథంగా తిరిగి వస్తాయి.</string>
     <string name="wel_note">తర్వాత నోటిఫికేషన్ అనుమతి అడుగుతాము. బ్యాకప్ నుండి Android అనుమతులను పునరుద్ధరించదు.</string>
+    <string name="flt_overdue">గడువు దాటినవి</string>
+    <string name="ring_desc">ఈరోజు: %2$d లో %1$d పూర్తయ్యాయి</string>
 </resources>

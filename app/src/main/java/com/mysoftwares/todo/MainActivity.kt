@@ -439,6 +439,12 @@ class MainActivity : BaseActivity() {
             val summary = TaskAdapter.summary(tasks, t, q, history)
             val now = System.currentTimeMillis()
             val overdue = tasks.count { !it.done && it.dueAt < now }
+            // Today's progress: done today / (done today + still to do today or overdue)
+            val zoneId = java.time.ZoneId.systemDefault()
+            val startToday = java.time.LocalDate.now().atStartOfDay(zoneId).toInstant().toEpochMilli()
+            val endToday = startToday + 24 * 3600_000L
+            val doneToday = db.recentHistory(startToday).count { it.doneAt >= startToday }
+            val leftToday = tasks.count { !it.done && it.dueAt < endToday }
             runOnUiThread {
                 if (gen != refreshGen || isFinishing || isDestroyed) return@runOnUiThread
                 if (lbl != null && labelNames.none { it.equals(lbl, true) } && labelFilter == lbl) { labelFilter = null; refresh() }
@@ -449,6 +455,10 @@ class MainActivity : BaseActivity() {
                 buildWeekStrip(busy)
                 // Red badge on the Today tab = number of overdue tasks.
                 bottomNav.setBadge(R.id.tab_today, overdue)
+                findViewById<ProgressRing>(R.id.progress_ring).apply {
+                    visibility = if (!onSettings && t == Tab.TODAY && q.isBlank() && doneToday + leftToday > 0) View.VISIBLE else View.GONE
+                    set(doneToday, doneToday + leftToday)
+                }
             }
         }
         if (onSettings) refreshSettings()
@@ -516,10 +526,20 @@ class MainActivity : BaseActivity() {
                 text = f.label
                 textSize = 13f
                 setPadding((14 * d).toInt(), (9 * d).toInt(), (14 * d).toInt(), (9 * d).toInt()) // 40 dp touch height
-                setTextColor(if (on) android.graphics.Color.WHITE else ContextCompat.getColor(context, R.color.ios_label))
+                typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+                val overdueChip = f == TaskFilter.OVERDUE
+                setTextColor(when {
+                    on -> ContextCompat.getColor(context, R.color.ios_bg)
+                    overdueChip -> ContextCompat.getColor(context, R.color.card_hi_text)
+                    else -> ContextCompat.getColor(context, R.color.ios_label)
+                })
                 background = android.graphics.drawable.GradientDrawable().apply {
-                    cornerRadius = 16 * d
-                    setColor(if (on) accent else ContextCompat.getColor(context, R.color.ios_cell))
+                    cornerRadius = 18 * d
+                    setColor(when {
+                        on -> ContextCompat.getColor(context, R.color.ios_label)
+                        overdueChip -> ContextCompat.getColor(context, R.color.card_hi)
+                        else -> ContextCompat.getColor(context, R.color.ios_cell)
+                    })
                 }
                 setOnClickListener {
                     filter = if (filter == f) TaskFilter.ALL else f

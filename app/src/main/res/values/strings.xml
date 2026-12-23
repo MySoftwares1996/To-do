@@ -720,4 +720,6 @@
     <string name="wel_restore_title">Restore from backup</string>
     <string name="wel_restore_msg">Pick your backup file (for example from Google Drive). Your tasks, history and settings come back as they were.</string>
     <string name="wel_note">You will still be asked to allow notifications afterwards. Android never restores permissions from a backup.</string>
+    <string name="flt_overdue">Overdue</string>
+    <string name="ring_desc">Today: %1$d of %2$d done</string>
 </resources>
