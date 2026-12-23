@@ -317,6 +317,38 @@ class MainActivity : BaseActivity() {
         }
         data.row(getString(R.string.msg_check_for_updates), Updater.currentVersionName + " ›",
             dot = ContextCompat.getColor(this, R.color.ios_gray)) { updates.checkForUpdate(manual = true) }
+
+        list.spacer()
+        list.group().row(getString(R.string.del_all_title), titleColor = ContextCompat.getColor(this, R.color.ios_red), centered = true) {
+            deleteAllTasks()
+        }
+        list.footer(getString(R.string.del_all_footer))
+    }
+
+    /** Settings: removes every task and its alarms, after one clear warning. Undo brings them all back. */
+    private fun deleteAllTasks() {
+        val tasks = TaskDb.get(this).all()
+        if (tasks.isEmpty()) { toast(getString(R.string.del_all_none)); return }
+        AlertDialog.Builder(this)
+            .setTitle(getString(R.string.del_all_title))
+            .setMessage(getString(R.string.del_all_msg, tasks.size))
+            .setPositiveButton(getString(R.string.del_all_title)) { _, _ ->
+                bg({
+                    TaskDb.get(this).inTransaction { tasks.forEach { TaskActions.delete(this, it.id) } }
+                }) {
+                    refresh()
+                    Snackbar.make(findViewById(R.id.root), getString(R.string.del_all_done, tasks.size), Snackbar.LENGTH_LONG)
+                        .setAnchorView(R.id.bottom_nav)
+                        .setAction(getString(R.string.main_undo)) {
+                            bg({
+                                tasks.forEach { t -> TaskDb.get(this).restore(t); TaskDb.get(this).get(t.id)?.let { AlarmScheduler.schedule(this, it) } }
+                            }) { refresh() }
+                        }
+                        .show()
+                }
+            }
+            .setNegativeButton(getString(R.string.ui_cancel), null)
+            .show()
     }
 
     /** Turning the lock on or off asks for the fingerprint / PIN first. */

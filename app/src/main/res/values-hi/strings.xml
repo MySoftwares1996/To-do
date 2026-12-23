@@ -656,4 +656,9 @@
     <string name="qd_set_alarm">%1$s के लिए अलार्म लगाएँ</string>
     <string name="set_test_short">🔔 अलार्म जाँचें</string>
     <string name="qd_need_title">जारी रखने के लिए शीर्षक लिखें</string>
+    <string name="del_all_title">सभी टास्क हटाएँ</string>
+    <string name="del_all_footer">हर टास्क हटेगा और सभी अलार्म बंद होंगे। हटाने के तुरंत बाद कुछ सेकंड तक पूर्ववत कर सकते हैं।</string>
+    <string name="del_all_none">हटाने के लिए कोई टास्क नहीं</string>
+    <string name="del_all_msg">सभी %1$d टास्क हटाएँ? हर अलार्म बंद हो जाएगा। पूरे किए गए कामों का इतिहास मासिक रिपोर्ट में रहेगा। जुड़ी फ़ोटो और फ़ाइलें भी हट जाएँगी।</string>
+    <string name="del_all_done">%1$d टास्क हटाए गए</string>
 </resources>
