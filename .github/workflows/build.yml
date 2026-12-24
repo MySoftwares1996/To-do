@@ -71,6 +71,19 @@ jobs:
             echo "Lint issues by severity:"; grep -o 'severity="[A-Za-z]*"' "$X" | sort | uniq -c
             echo "Most frequent lint issues:"; grep -o ' id="[A-Za-z0-9]*"' "$X" | sort | uniq -c | sort -rn | head -20
           else echo "No lint xml report found"; fi
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          try:
+              root = ET.parse("app/build/reports/lint-results-release.xml").getroot()
+              print("Fatal and Error issues other than translations:")
+              for i in root.iter("issue"):
+                  if i.get("severity") in ("Fatal", "Error") and i.get("id") not in ("MissingTranslation", "ExtraTranslation"):
+                      loc = i.find("location")
+                      where = (loc.get("file", "") + ":" + loc.get("line", "")) if loc is not None else ""
+                      print(" -", i.get("severity"), i.get("id"), where.split("/app/")[-1], "|", (i.get("message") or "")[:160])
+          except Exception as e:
+              print("could not read lint xml:", e)
+          PY
       - name: Upload lint report
         if: always()
         uses: actions/upload-artifact@v4
