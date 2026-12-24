@@ -495,4 +495,5 @@
     <string name="ch_alarm_quiet">స్క్రీన్‌పై అలారం (నిశ్శబ్దం)</string>
     <string name="upd_fs_title">ఫుల్-స్క్రీన్ అలారాలను మళ్లీ అనుమతించండి</string>
     <string name="upd_fs_msg">అప్‌డేట్ సమయంలో మీ ఫోన్ ‘ఫుల్-స్క్రీన్ అలారం’ను ఆపివేసింది. లాక్ స్క్రీన్‌పై అలారాలు కనిపించడానికి దాన్ని మళ్లీ ఆన్ చేయండి.</string>
+    <string name="today_w_more">+%1$d మరిన్ని</string>
 </resources>

@@ -7,7 +7,7 @@
     android:minResizeWidth="110dp"
     android:minResizeHeight="40dp"
     android:previewLayout="@layout/widget_today"
-    android:resizeMode="horizontal"
+    android:resizeMode="horizontal|vertical"
     android:targetCellHeight="1"
     android:targetCellWidth="3"
     android:updatePeriodMillis="1800000"

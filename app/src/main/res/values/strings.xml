@@ -738,4 +738,5 @@
     <string name="ch_alarm_quiet">Alarm on screen (silent)</string>
     <string name="upd_fs_title">Allow full-screen alarms again</string>
     <string name="upd_fs_msg">Your phone switched off ‘full-screen alarm’ during the update. Switch it back on so alarms show over the lock screen.</string>
+    <string name="today_w_more">+%1$d more</string>
 </resources>
