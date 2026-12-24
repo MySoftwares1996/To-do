@@ -143,24 +143,36 @@ object AlarmScheduler {
         am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, op)
     }
 
-    private fun stepIntent(context: Context, id: Long, step: Int): PendingIntent {
+    /** True when the main alarm of this task is armed in the system (used by tests and the diagnostics). */
+    fun isArmed(context: Context, id: Long): Boolean = alarmIntent(context, id, ACTION_ALARM, create = false) != null
+
+    /** True when checklist step [step] of this task has its own alarm armed. */
+    fun isStepArmed(context: Context, id: Long, step: Int): Boolean = stepIntent(context, id, step, create = false) != null
+
+    private fun stepIntent(context: Context, id: Long, step: Int): PendingIntent = stepIntent(context, id, step, true)!!
+
+    private fun stepIntent(context: Context, id: Long, step: Int, create: Boolean): PendingIntent? {
         val i = Intent(context, AlarmReceiver::class.java)
             .setAction(ACTION_STEP)
             .setData(Uri.parse("todo://task/$id/step/$step"))
             .putExtra(EXTRA_TASK_ID, id)
             .putExtra(EXTRA_STEP, step)
         val code = 1_000_000_000 + (id % 30_000).toInt() * 32 + step
-        return PendingIntent.getBroadcast(context, code, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        return PendingIntent.getBroadcast(context, code, i,
+            (if (create) PendingIntent.FLAG_UPDATE_CURRENT else PendingIntent.FLAG_NO_CREATE) or PendingIntent.FLAG_IMMUTABLE)
     }
 
-    private fun alarmIntent(context: Context, id: Long, action: String): PendingIntent {
+    private fun alarmIntent(context: Context, id: Long, action: String): PendingIntent = alarmIntent(context, id, action, true)!!
+
+    private fun alarmIntent(context: Context, id: Long, action: String, create: Boolean): PendingIntent? {
         val i = Intent(context, AlarmReceiver::class.java)
             .setAction(action)
             .setData(Uri.parse("todo://task/$id/$action")) // unique per task + type
             .putExtra(EXTRA_TASK_ID, id)
         val code = (id * 2 + if (action == ACTION_ADVANCE) 1 else 0).toInt()
         return PendingIntent.getBroadcast(
-            context, code, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            context, code, i,
+            (if (create) PendingIntent.FLAG_UPDATE_CURRENT else PendingIntent.FLAG_NO_CREATE) or PendingIntent.FLAG_IMMUTABLE
         )
     }
 }

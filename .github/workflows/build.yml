@@ -43,6 +43,20 @@ jobs:
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
         run: gradle --no-daemon testReleaseUnitTest assembleRelease
+      # Safeguard: an update only installs over the old app when it is signed with the SAME key. If the key
+      # ever changes by accident (a new or wrong secret), this stops the release instead of breaking every phone.
+      # To change the key on purpose, update .github/signing-fingerprint.txt in the same commit.
+      - name: Verify signing key (update safety)
+        run: |
+          APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          ACTUAL=$("$APKSIGNER" verify --print-certs app/build/outputs/apk/release/app-release.apk \
+            | grep -m1 "certificate SHA-256 digest" | sed 's/.*: //' | tr 'a-f' 'A-F' | sed 's/../&:/g; s/:$//')
+          EXPECTED=$(tr -d ' \n' < .github/signing-fingerprint.txt | tr 'a-f' 'A-F')
+          echo "APK signing certificate: $ACTUAL"
+          if [ "$ACTUAL" != "$EXPECTED" ]; then
+            echo "::error::The APK is signed with a different key than .github/signing-fingerprint.txt. Phones with the app installed could not update. Fix the signing secrets, or (only if you really mean to change the key) update the fingerprint file."
+            exit 1
+          fi
       - name: Rename APK
         run: cp app/build/outputs/apk/release/app-release.apk OfficeToDo.apk
       - name: Lint report (does not block the release)
