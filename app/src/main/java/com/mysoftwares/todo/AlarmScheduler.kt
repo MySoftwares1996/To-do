@@ -57,9 +57,11 @@ object AlarmScheduler {
 
     fun cancel(context: Context, id: Long) {
         val am = context.getSystemService(AlarmManager::class.java)
-        am.cancel(alarmIntent(context, id, ACTION_ALARM))
-        am.cancel(alarmIntent(context, id, ACTION_ADVANCE))
-        for (i in 0 until MAX_STEPS) am.cancel(stepIntent(context, id, i))
+        // Cancel the alarm and also drop the system's record of the PendingIntent, so nothing is left behind.
+        fun drop(pi: PendingIntent) { am.cancel(pi); pi.cancel() }
+        drop(alarmIntent(context, id, ACTION_ALARM))
+        drop(alarmIntent(context, id, ACTION_ADVANCE))
+        for (i in 0 until MAX_STEPS) drop(stepIntent(context, id, i))
     }
 
     /** Re-arm every pending task. Safe to call any time (app start, boot, time change). */
