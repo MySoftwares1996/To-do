@@ -113,7 +113,7 @@ class MainActivity : BaseActivity() {
                     problemCount = n
                     refresh()
                     listBox.isRefreshing = false
-                    toast(getString(R.string.main_refreshed))
+                    TopToast.show(this, getString(R.string.main_refreshed), extraTopDp = 72) // below the title, never over it
                 }
             }
         }

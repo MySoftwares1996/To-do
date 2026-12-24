@@ -158,7 +158,7 @@ class AlarmService : Service() {
         if (queueing) queue.add(task!!.id)
 
         // Must call startForeground() promptly after startForegroundService().
-        val shown = if (queueing) ringing!! else task ?: Task(title = "Reminder", startAt = 0, dueAt = System.currentTimeMillis())
+        val shown = if (queueing) ringing!! else task ?: Task(title = getString(R.string.n_reminder_fallback), startAt = 0, dueAt = System.currentTimeMillis())
         val notification = Notifications.buildAlarm(this, shown, fallback = false, more = if (queueing) queuedCount() else 0, quiet = screenWillShow())
         try {
             ServiceCompat.startForeground(

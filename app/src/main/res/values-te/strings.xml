@@ -496,4 +496,6 @@
     <string name="upd_fs_title">ఫుల్-స్క్రీన్ అలారాలను మళ్లీ అనుమతించండి</string>
     <string name="upd_fs_msg">అప్‌డేట్ సమయంలో మీ ఫోన్ ‘ఫుల్-స్క్రీన్ అలారం’ను ఆపివేసింది. లాక్ స్క్రీన్‌పై అలారాలు కనిపించడానికి దాన్ని మళ్లీ ఆన్ చేయండి.</string>
     <string name="today_w_more">+%1$d మరిన్ని</string>
+    <string name="n_reminder_fallback">రిమైండర్</string>
+    <string name="task_widget_label">నా టు-డు టాస్క్‌లు</string>
 </resources>

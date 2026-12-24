@@ -24,7 +24,7 @@ object TopToast {
     private var current: View? = null
     private var hide: Runnable? = null
 
-    fun show(c: Context, msg: String, long: Boolean = false) {
+    fun show(c: Context, msg: String, long: Boolean = false, extraTopDp: Int = 0) {
         val a = c as? Activity
         if (a == null || a.isFinishing || a.isDestroyed) {
             Toast.makeText(c.applicationContext, msg, if (long) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show(); return
@@ -45,7 +45,7 @@ object TopToast {
                 setOnClickListener { remove() }
             }
             val lp = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL)
-                .apply { topMargin = bar + (8 * d).toInt(); marginStart = (16 * d).toInt(); marginEnd = (16 * d).toInt() }
+                .apply { topMargin = bar + ((8 + extraTopDp) * d).toInt(); marginStart = (16 * d).toInt(); marginEnd = (16 * d).toInt() }
             (a.window.decorView as ViewGroup).addView(tv, lp)
             tv.alpha = 0f; tv.translationY = -20 * d
             tv.animate().alpha(1f).translationY(0f).setDuration(180).start()

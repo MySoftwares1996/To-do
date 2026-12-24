@@ -62,12 +62,23 @@ jobs:
       - name: Lint report (does not block the release)
         continue-on-error: true
         run: gradle --no-daemon lintRelease
+      - name: Lint summary (counts in this log)
+        if: always()
+        continue-on-error: true
+        run: |
+          X=app/build/reports/lint-results-release.xml
+          if [ -f "$X" ]; then
+            echo "Lint issues by severity:"; grep -o 'severity="[A-Za-z]*"' "$X" | sort | uniq -c
+            echo "Most frequent lint issues:"; grep -o ' id="[A-Za-z0-9]*"' "$X" | sort | uniq -c | sort -rn | head -20
+          else echo "No lint xml report found"; fi
       - name: Upload lint report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: lint-report
-          path: app/build/reports/lint-results-release.html
+          path: |
+            app/build/reports/lint-results-release.html
+            app/build/reports/lint-results-release.xml
           if-no-files-found: ignore
       - name: Remove signing key
         if: always()

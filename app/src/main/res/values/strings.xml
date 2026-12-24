@@ -739,4 +739,6 @@
     <string name="upd_fs_title">Allow full-screen alarms again</string>
     <string name="upd_fs_msg">Your phone switched off ‘full-screen alarm’ during the update. Switch it back on so alarms show over the lock screen.</string>
     <string name="today_w_more">+%1$d more</string>
+    <string name="n_reminder_fallback">Reminder</string>
+    <string name="task_widget_label">My To do tasks</string>
 </resources>

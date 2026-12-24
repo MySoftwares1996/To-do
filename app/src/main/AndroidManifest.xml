@@ -141,7 +141,7 @@
             android:name=".TaskWidget"
             android:directBootAware="true"
             android:exported="true"
-            android:label="My To do tasks">
+            android:label="@string/task_widget_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>

@@ -665,4 +665,6 @@
     <string name="upd_fs_title">फ़ुल-स्क्रीन अलार्म फिर से चालू करें</string>
     <string name="upd_fs_msg">अपडेट के दौरान आपके फ़ोन ने ‘फ़ुल-स्क्रीन अलार्म’ बंद कर दिया। लॉक स्क्रीन पर अलार्म दिखाने के लिए इसे फिर चालू करें।</string>
     <string name="today_w_more">+%1$d और</string>
+    <string name="n_reminder_fallback">रिमाइंडर</string>
+    <string name="task_widget_label">मेरे टू-डू टास्क</string>
 </resources>

@@ -467,7 +467,7 @@ class TaskAdapter(
             })
         }
         if (!t.done) {
-            if (t.important) tag("⚠ Important", ContextCompat.getColor(ctx, R.color.ios_orange))
+            if (t.important) tag("⚠ " + ctx.getString(R.string.alarm_tag_important), ContextCompat.getColor(ctx, R.color.ios_orange))
             // When this task rings: its next alarm (a snooze or repeat shows ⟳ / ⏰), or when it last rang.
             if (day(t.alarmAt) == LocalDate.now()) tag(ringText(t, now), when {
                 t.alarmAt <= now -> ContextCompat.getColor(ctx, R.color.ios_red) // today's alarm already went by
