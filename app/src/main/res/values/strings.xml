@@ -730,11 +730,6 @@
     <string name="qd_set_alarm">Set alarm for %1$s</string>
     <string name="set_test_short">🔔 Test alarm</string>
     <string name="qd_need_title">Type a title to continue</string>
-    <string name="del_all_title">Delete all tasks</string>
-    <string name="del_all_footer">Removes every task and stops all alarms. You can undo for a few seconds right after.</string>
-    <string name="del_all_none">No tasks to delete</string>
-    <string name="del_all_msg">Delete all %1$d tasks? Every alarm will stop. Completed history stays in the monthly report. Attached photos and files are deleted too.</string>
-    <string name="del_all_done">%1$d tasks deleted</string>
     <string name="ch_alarm_quiet">Alarm on screen (silent)</string>
     <string name="upd_fs_title">Allow full-screen alarms again</string>
     <string name="upd_fs_msg">Your phone switched off ‘full-screen alarm’ during the update. Switch it back on so alarms show over the lock screen.</string>

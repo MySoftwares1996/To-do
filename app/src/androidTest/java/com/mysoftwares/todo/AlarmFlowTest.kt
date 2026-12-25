@@ -110,7 +110,7 @@ class AlarmFlowTest {
         assertTrue("Done must stop the ringing", waitFor { AlarmService.ringingTaskId != t.id })
     }
 
-    @Test fun deleteAllRemovesEveryAlarm() {
+    @Test fun deletingEveryTaskRemovesEveryAlarm() {
         val ids = (1..3).map { task("Task $it").id }
         ids.forEach { assertTrue(AlarmScheduler.isArmed(ctx, it)) }
         db.all().forEach { TaskActions.delete(ctx, it.id) }
