@@ -31,6 +31,18 @@ object TaskActions {
         finishAlarm(context, id)
     }
 
+    /** Finishes a repeating task completely: logged as done now, and it never rings again. Undo brings it back. */
+    fun finishForGood(context: Context, id: Long, expectedDue: Long? = null) {
+        val db = TaskDb.get(context)
+        val t = db.get(id)
+        if (t != null && !t.done && (expectedDue == null || expectedDue == t.dueAt)) {
+            rememberForUndo(context, t)
+            db.logDone(t, System.currentTimeMillis(), "")
+            AlarmScheduler.schedule(context, db.save(t.copy(done = true, snoozeUntil = 0, autoRepeat = false)))
+        }
+        finishAlarm(context, id)
+    }
+
     /** Widget: ticks one checklist step (ignored if the task has changed since the widget was drawn). */
     fun tickStep(context: Context, id: Long, index: Int, expectedDue: Long) {
         val db = TaskDb.get(context)

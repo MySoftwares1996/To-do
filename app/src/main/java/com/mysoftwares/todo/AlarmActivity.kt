@@ -10,7 +10,7 @@ import android.widget.FrameLayout
 
 /**
  * The alarm shown over the lock screen. It hosts the SAME view as the over-other-apps overlay
- * ([AlarmOverlay.build]), so the alarm looks and works identically whether the phone is locked or in use.
+ * ([AlarmScreen.build]), so the alarm looks and works identically whether the phone is locked or in use.
  */
 class AlarmActivity : BaseActivity() {
     override val wrapWithToolbar = false
@@ -21,7 +21,7 @@ class AlarmActivity : BaseActivity() {
     /** True while a button press is being saved, so a double tap cannot act twice. */
     private var busy = false
 
-    private val host = object : AlarmOverlay.Host {
+    private val host = object : AlarmScreen.Host {
         /** Runs a database change off the main thread, then moves on to the next ringing task (or closes). */
         override fun act(work: () -> Unit) {
             if (busy) return
@@ -70,7 +70,7 @@ class AlarmActivity : BaseActivity() {
     }
 
     private fun render() {
-        val v: View? = AlarmOverlay.build(this, taskId, host)
+        val v: View? = AlarmScreen.build(this, taskId, host)
         if (v == null) { next(); return }
         frame.removeAllViews()
         frame.addView(v, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))

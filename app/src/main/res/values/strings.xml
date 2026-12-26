@@ -47,11 +47,6 @@
     <string name="ui_bigger_task_titles_and_times">Bigger task titles and times</string>
     <string name="ui_10_min">10 min</string>
     <string name="ui_1_hour">1 hour</string>
-    <string name="ui_more">Reschedule…</string>
-    <string name="resched_title">Do it…</string>
-    <string name="resched_tonight">Tonight, %1$s</string>
-    <string name="resched_pick">Pick date and time…</string>
-    <string name="resched_pick_date">Do it on</string>
     <string name="resched_pick_time">At what time</string>
     <string name="resched_past">That time has passed. Pick a later time.</string>
     <string name="ui_your_phone_brand">Your phone brand</string>
@@ -67,9 +62,6 @@
     <string name="ui_when">When</string>
     <string name="ui_notification_short">Notification</string>
     <!-- Alarm screen: more snooze choices -->
-    <string name="snooze_5_min">5 minutes</string>
-    <string name="snooze_30_min">30 minutes</string>
-    <string name="snooze_2_hours">2 hours</string>
     <string name="snooze_tomorrow">Tomorrow, %1$s</string>
     <string name="snooze_pick_time">Pick a time…</string>
     <string name="set_morning">Tomorrow snooze at</string>
@@ -376,7 +368,6 @@
     <string name="celebrate_text">All done for today!</string>
     <string name="alarm_more_steps">+%1$d more</string>
     <string name="alarm_next_ring">Set next ring time</string>
-    <string name="alarm_next_ring_title">Ring again at</string>
     <string name="rep_custom">Custom…</string>
     <string name="chk_dialog_save">Save</string>
     <!-- Templates -->
@@ -591,11 +582,6 @@
     <string name="att_failed">Could not attach this file (it may be larger than 25 MB)</string>
     <string name="att_cannot_open">No app can open this file</string>
     <string name="chk_step_time">Time of this step</string>
-    <string name="snz_title">Snoozed %1$d times</string>
-    <string name="snz_msg">You keep snoozing “%1$s”. Move it to another day?</string>
-    <string name="snz_next_day">Next working day</string>
-    <string name="snz_pick_day">Pick a day…</string>
-    <string name="snz_keep">Keep ringing</string>
     <!-- Sound, quiet hours -->
     <string name="snd_high">Sound for High priority</string>
     <string name="snd_same">Same as normal</string>
@@ -661,14 +647,8 @@
     <string name="hold_title">Longest wait behind others</string>
     <string name="hold_no_limit">No limit</string>
     <string name="group_footer">Tasks due within this time of each other ring as one alarm: the others wait in the same screen (+N more) and nothing is delayed. A task held back by the spacing never waits longer than the limit (High and Important: 5 minutes), then it rings or joins the one that is ringing.</string>
-    <string name="resched_next_available">Next available</string>
     <string name="resched_today">Today</string>
     <string name="resched_tomorrow">Tomorrow</string>
-    <string name="resched_taken">%1$s is already taken</string>
-    <string name="resched_outside">%1$s is outside your working hours</string>
-    <string name="resched_use_next">The next available time is %1$s.</string>
-    <string name="resched_use">Use it</string>
-    <string name="resched_pick_another">Pick another</string>
     <string name="work_section">Working hours</string>
     <string name="work_start">Start of the day</string>
     <string name="work_end">End of the day</string>
@@ -706,7 +686,6 @@
     <string name="done_delete_title">Delete this record?</string>
     <string name="done_delete_msg">“%1$s” is removed from the Done list and the reports. The task itself and its repeats are not changed.</string>
     <string name="done_deleted">Record deleted</string>
-    <string name="overlay_open">Open alarm</string>
     <string name="summary_missed">%1$d missed, no alarm ahead</string>
     <string name="summary_ring_missed">Ring missed again</string>
     <string name="diag_overlay">Full-screen alarm (last try)</string>
@@ -736,4 +715,24 @@
     <string name="today_w_more">+%1$d more</string>
     <string name="n_reminder_fallback">Reminder</string>
     <string name="task_widget_label">My To do tasks</string>
+    <string name="later_button">⏳ Later…</string>
+    <string name="later_title">Remind me…</string>
+    <string name="later_in">In %1$s</string>
+    <string name="later_today">Later today</string>
+    <string name="later_tomorrow">Tomorrow morning</string>
+    <string name="later_next_workday">Next working day</string>
+    <string name="later_pick">Pick a day and time…</string>
+    <string name="later_ring_at">Ring: %1$s</string>
+    <string name="done_today">✔ Done for today</string>
+    <string name="done_this_time">✔ Done this time</string>
+    <string name="done_rings_again">Rings again: %1$s</string>
+    <string name="done_anyway">✔ Done, all of it</string>
+    <string name="finish_good">🏁 Finish for good</string>
+    <string name="finish_good_sub">Stops repeating</string>
+    <string name="finish_ask">Stop this repeating task?</string>
+    <string name="finish_ask_msg">“%1$s” will be marked done and will not ring again.</string>
+    <string name="finish_yes">Yes, finish for good</string>
+    <string name="alarm_show_steps">Show %1$d more steps</string>
+    <string name="alarm_open_app">Open the app</string>
+    <string name="alarm_volume_cd">Alarm volume</string>
 </resources>

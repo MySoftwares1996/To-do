@@ -110,10 +110,45 @@ class AppSmokeTest {
     @Test fun overlayViewBuildsWithPartialChecklistButton() {
         val t = saveTask("Quarterly report", listOf("A", "B"))
         TaskActions.toggleStep(ctx, t.id, 0)
-        val host = object : AlarmOverlay.Host { override fun act(work: () -> Unit) {}; override fun rebuild() {}; override fun openApp() {} }
+        val host = object : AlarmScreen.Host { override fun act(work: () -> Unit) {}; override fun rebuild() {}; override fun openApp() {} }
         var all = emptyList<String>()
-        inst.runOnMainSync { all = texts(AlarmOverlay.build(ctx, t.id, host)!!) }
+        inst.runOnMainSync { all = texts(AlarmScreen.build(ctx, t.id, host)!!) }
         assertTrue("partly ticked list asks for the next ring time", all.contains(ctx.getString(R.string.alarm_next_ring)))
+    }
+
+    private val noHost = object : AlarmScreen.Host { override fun act(work: () -> Unit) {}; override fun rebuild() {}; override fun openApp() {} }
+
+    private fun tap(v: View, label: String): Boolean {
+        if (v is TextView && v.text.toString() == label) {
+            var p: View? = v
+            while (p != null && !p.hasOnClickListeners()) p = p.parent as? View
+            return p?.performClick() == true
+        }
+        if (v is ViewGroup) for (i in v.childCount - 1 downTo 0) if (tap(v.getChildAt(i), label)) return true
+        return false
+    }
+
+    @Test fun repeatingTaskOffersDoneForTodayAndFinishForGood() {
+        val t = saveTask("Update MIS sheet")
+        TaskDb.get(ctx).save(TaskDb.get(ctx).get(t.id)!!.copy(repeat = Repeat.DAILY, startAt = t.dueAt))
+        inst.runOnMainSync {
+            val all = texts(AlarmScreen.build(ctx, t.id, noHost)!!)
+            assertTrue(all.contains(ctx.getString(R.string.done_today)))
+            assertTrue(all.contains(ctx.getString(R.string.finish_good)))
+        }
+    }
+
+    @Test fun laterListAndDayPickerOpen() {
+        val t = saveTask("Call bank")
+        inst.runOnMainSync {
+            val v = AlarmScreen.build(ctx, t.id, noHost)!!
+            assertTrue(!texts(v).contains(ctx.getString(R.string.finish_good)))
+            assertTrue(tap(v, ctx.getString(R.string.later_button)))
+            assertTrue(texts(v).contains(ctx.getString(R.string.later_title)))
+            assertTrue(tap(v, ctx.getString(R.string.later_pick)))
+            assertTrue(!texts(v).contains(ctx.getString(R.string.later_title)))
+            assertTrue(texts(v).contains(ctx.getString(R.string.resched_today)))
+        }
     }
 
     @Test fun alarmIsArmedForATaskAndCancelled() {

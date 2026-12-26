@@ -110,6 +110,26 @@ class AlarmFlowTest {
         assertTrue("Done must stop the ringing", waitFor { AlarmService.ringingTaskId != t.id })
     }
 
+    @Test fun finishForGoodEndsARepeatingTaskAndUndoBringsItBack() {
+        val t = task("Daily follow-up", repeat = Repeat.DAILY)
+        TaskActions.finishForGood(ctx, t.id)
+        assertTrue(db.get(t.id)!!.done)
+        assertFalse("it must never ring again", AlarmScheduler.isArmed(ctx, t.id))
+        TaskActions.undoLastDone(ctx, t.id)
+        assertFalse(db.get(t.id)!!.done)
+        assertTrue(AlarmScheduler.isArmed(ctx, t.id))
+    }
+
+    @Test fun ringingStopsByItselfWhenTheTaskIsMovedToLater() {
+        val t = task("Moved while ringing", inMs = 1_000L)
+        ContextCompat.startForegroundService(
+            ctx, Intent(ctx, AlarmService::class.java).setAction(AlarmService.ACTION_RING).putExtra(AlarmScheduler.EXTRA_TASK_ID, t.id)
+        )
+        assertTrue(waitFor { AlarmService.ringingTaskId == t.id })
+        db.save(db.get(t.id)!!.copy(dueAt = System.currentTimeMillis() + 3 * 3_600_000L)) // no Done, no Snooze
+        assertTrue("the ringing must stop on its own", waitFor(20_000) { AlarmService.ringingTaskId != t.id })
+    }
+
     @Test fun deletingEveryTaskRemovesEveryAlarm() {
         val ids = (1..3).map { task("Task $it").id }
         ids.forEach { assertTrue(AlarmScheduler.isArmed(ctx, it)) }
