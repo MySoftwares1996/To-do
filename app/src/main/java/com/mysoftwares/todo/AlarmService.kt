@@ -92,6 +92,27 @@ class AlarmService : Service() {
     private var raisedVolume: Int = -1
 
     private val timeout = Runnable { onTimeout() }
+
+    /** When this ringing session (or the current queued task) began; the watchdog uses it as a hard limit. */
+    private var ringStartedAt = 0L
+
+    /**
+     * Safety net, every 5 seconds: the ringing stops by itself if the task is gone, done, moved to later, paused,
+     * or if it has rung longer than the ring time (plus a minute). So an alarm can never ring on and on, whatever
+     * screen changed the task or whichever message got lost.
+     */
+    private val watch = object : Runnable {
+        override fun run() {
+            val id = ringingTaskId
+            if (id < 0) return
+            val now = System.currentTimeMillis()
+            if (now - ringStartedAt > AlarmPrefs.ringMinutes(this@AlarmService) * 60_000L + 60_000L) { onTimeout(); return }
+            val t = TaskDb.get(this@AlarmService).get(id)
+            if (!isDueNow(t, now) && AlarmPrefs.stepDue(this@AlarmService, id) < 0) stopIfRinging(this@AlarmService, id)
+            handler.postDelayed(this, 5_000)
+        }
+    }
+    private fun startWatch() { ringStartedAt = System.currentTimeMillis(); handler.removeCallbacks(watch); handler.postDelayed(watch, 5_000) }
     private val beep = object : Runnable {
         override fun run() {
             tone?.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 1000)
@@ -146,6 +167,7 @@ class AlarmService : Service() {
             Notifications.cancel(this, t.id)
             handler.removeCallbacks(timeout)
             handler.postDelayed(timeout, AlarmPrefs.ringMinutes(this) * 60_000L)
+            startWatch()
         }
     }
 
@@ -189,6 +211,7 @@ class AlarmService : Service() {
         }
         handler.removeCallbacks(timeout)
         handler.postDelayed(timeout, AlarmPrefs.ringMinutes(this) * 60_000L)
+        startWatch()
         return START_NOT_STICKY
     }
 
