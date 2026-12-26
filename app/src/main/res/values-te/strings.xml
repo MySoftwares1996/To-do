@@ -474,7 +474,6 @@
     <string name="today_w_more">+%1$d మరిన్ని</string>
     <string name="n_reminder_fallback">రిమైండర్</string>
     <string name="task_widget_label">నా టు-డు టాస్క్‌లు</string>
-    <string name="later_button">⏳ తరువాత…</string>
     <string name="later_title">నాకు గుర్తు చేయండి…</string>
     <string name="later_in">%1$s తర్వాత</string>
     <string name="later_today">ఈ రోజు తరువాత</string>
@@ -486,12 +485,11 @@
     <string name="done_this_time">✔ ఈసారికి పూర్తి</string>
     <string name="done_rings_again">మళ్లీ మోగుతుంది: %1$s</string>
     <string name="done_anyway">✔ అన్నీ పూర్తి</string>
-    <string name="finish_good">🏁 పూర్తిగా ముగించు</string>
-    <string name="finish_good_sub">పునరావృతం ఆగుతుంది</string>
+    <string name="finish_good">పూర్తిగా ముగించు</string>
     <string name="finish_ask">ఈ పునరావృత పనిని ఆపాలా?</string>
     <string name="finish_ask_msg">“%1$s” పూర్తయినట్లు గుర్తించబడుతుంది, మళ్లీ మోగదు.</string>
     <string name="finish_yes">అవును, పూర్తిగా ముగించు</string>
     <string name="alarm_show_steps">మరో %1$d దశలు చూపించు</string>
     <string name="alarm_open_app">యాప్ తెరవండి</string>
-    <string name="alarm_volume_cd">అలారం శబ్దం</string>
+    <string name="later_more">మరిన్ని సమయాలు…</string>
 </resources>

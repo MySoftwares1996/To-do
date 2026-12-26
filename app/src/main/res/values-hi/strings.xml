@@ -641,7 +641,6 @@
     <string name="today_w_more">+%1$d और</string>
     <string name="n_reminder_fallback">रिमाइंडर</string>
     <string name="task_widget_label">मेरे टू-डू टास्क</string>
-    <string name="later_button">⏳ बाद में…</string>
     <string name="later_title">मुझे याद दिलाएँ…</string>
     <string name="later_in">%1$s में</string>
     <string name="later_today">आज बाद में</string>
@@ -653,12 +652,11 @@
     <string name="done_this_time">✔ इस बार पूरा</string>
     <string name="done_rings_again">फिर बजेगा: %1$s</string>
     <string name="done_anyway">✔ सब पूरा</string>
-    <string name="finish_good">🏁 हमेशा के लिए पूरा</string>
-    <string name="finish_good_sub">दोहराना बंद</string>
+    <string name="finish_good">हमेशा के लिए पूरा</string>
     <string name="finish_ask">यह दोहराने वाला कार्य बंद करें?</string>
     <string name="finish_ask_msg">“%1$s” पूरा माना जाएगा और फिर नहीं बजेगा।</string>
     <string name="finish_yes">हाँ, हमेशा के लिए पूरा</string>
     <string name="alarm_show_steps">%1$d और चरण दिखाएँ</string>
     <string name="alarm_open_app">ऐप खोलें</string>
-    <string name="alarm_volume_cd">अलार्म की आवाज़</string>
+    <string name="later_more">और समय…</string>
 </resources>

@@ -15,7 +15,6 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.NumberPicker
 import android.widget.ScrollView
-import android.widget.SeekBar
 import android.widget.TextClock
 import android.widget.TextView
 import java.text.DateFormat
@@ -29,8 +28,8 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * The alarm, kept simple: what is due, then "Done" or "Later…". A repeating task can also be finished for good.
- * "Later…" is one list of times; the last row picks any day and time.
+ * The alarm, kept very simple: the task, one big Done, two "later" buttons and a small "More".
+ * A repeating task also has "Finish for good". Plain background, no pictures.
  *
  * The same view is used on top of other apps ([AlarmOverlay]) and over the lock screen ([AlarmActivity]).
  */
@@ -53,10 +52,11 @@ object AlarmScreen {
     private const val GREEN = "#34D27B"
     private const val ON_GREEN = "#04210F"
     private const val GLASS = "#26FFFFFF"
-    private const val SHEET = "#FF1E1B3A"
-    private const val DARK = "#1B1A33"
+    private const val SHEET = "#FF1C2027"
+    private const val DARK = "#14171C"
     private const val LINK = "#9CC0FF"
     private const val TIME = "#7BE3A6"
+    private const val BACK = "#FF111418"
     private const val WARN = "#FFB04D"
 
     private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
@@ -89,7 +89,7 @@ object AlarmScreen {
         val now = System.currentTimeMillis()
         fun real(at: Long) = if (isStep) at else AlarmPrefs.spaced(c, at, taskId)
         val out = mutableListOf<Later>()
-        listOf(AlarmPrefs.snooze1(c), AlarmPrefs.snooze2(c)).distinct().forEach {
+        listOf(AlarmPrefs.snooze1(c), AlarmPrefs.snooze2(c)).forEach {
             out += Later(c.getString(R.string.later_in, AlarmPrefs.label(it)), real(now + it * 60_000L))
         }
         laterTodayHour(LocalTime.now())?.let { h ->
@@ -125,10 +125,7 @@ object AlarmScreen {
 
         // ---- small building blocks ----
         fun dp(v: Int) = (v * c.resources.displayMetrics.density).toInt()
-        fun round(radius: Int, color: String, border: Boolean = false) = GradientDrawable().apply {
-            cornerRadius = dp(radius).toFloat(); setColor(Color.parseColor(color))
-            if (border) setStroke(dp(1), Color.parseColor("#40FFFFFF"))
-        }
+        fun round(radius: Int, color: String) = GradientDrawable().apply { cornerRadius = dp(radius).toFloat(); setColor(Color.parseColor(color)) }
         fun text(t: String, size: Float, color: String = WHITE, bold: Boolean = false, center: Boolean = false) = TextView(c).apply {
             text = t; textSize = size; setTextColor(Color.parseColor(color))
             if (bold) typeface = Typeface.DEFAULT_BOLD
@@ -142,11 +139,11 @@ object AlarmScreen {
         /** A full-width button with an optional small second line. */
         fun big(label: String, sub: String?, main: Boolean, onClick: () -> Unit) = LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-            minimumHeight = dp(if (main) 64 else 56)
+            minimumHeight = dp(if (main) 76 else 64)
             setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = round(22, if (main) GREEN else GLASS, border = !main)
+            background = round(22, if (main) GREEN else GLASS)
             val fg = if (main) ON_GREEN else WHITE
-            addView(text(label, if (main) 20f else 17f, fg, bold = true, center = true))
+            addView(text(label, if (main) 22f else 18f, fg, bold = true, center = true))
             if (sub != null) addView(text(sub, 13f, if (main) ON_GREEN else SOFT, center = true))
             setOnClickListener { onClick() }
             softPress(0.97f)
@@ -235,9 +232,12 @@ object AlarmScreen {
             mark(); update()
         }
 
-        fun laterSheet() = sheet(c.getString(R.string.later_title)) {
-            laterOptions(c, taskId, step != null).forEach { o -> put(option(o.label, whenText(c, o.at)) { ringAt(o.at, o.tomorrow) }, 8) }
+        val options = laterOptions(c, taskId, step != null)
+        val quick = options.take(2)
+        fun moreSheet() = sheet(c.getString(R.string.later_title)) {
+            options.drop(2).forEach { o -> put(option(o.label, whenText(c, o.at)) { ringAt(o.at, o.tomorrow) }, 10) }
             put(option(c.getString(R.string.later_pick), "›") { root.removeViewAt(root.childCount - 1); pickSheet() }, 8)
+            put(option(c.getString(R.string.alarm_open_app), "›") { host.openApp() }, 8)
         }
 
         /** Ends a repeating task: asks once, because it will not ring again. */
@@ -260,29 +260,18 @@ object AlarmScreen {
         }
 
         // ---- what is due ----
-        val top = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(20), dp(48), dp(20), dp(12)) }
+        val top = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(24), dp(56), dp(24), dp(12)) }
         top.put(TextClock(c).apply {
-            format12Hour = "h:mm a"; format24Hour = "HH:mm"; textSize = 44f; gravity = Gravity.CENTER
-            setTextColor(Color.WHITE); typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
-        })
-        top.put(TextClock(c).apply {
-            format12Hour = "EEEE, d MMMM"; format24Hour = "EEEE, d MMMM"; textSize = 16f; gravity = Gravity.CENTER
+            format12Hour = "h:mm a"; format24Hour = "HH:mm"; textSize = 20f; gravity = Gravity.CENTER
             setTextColor(Color.parseColor(SOFT))
         })
-        top.put(text("⏰", 44f, center = true).apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }, 22)
-        top.put(text(step?.text ?: task.title, 28f, bold = true, center = true).apply { maxLines = 4; ellipsize = TextUtils.TruncateAt.END }, 8)
-        top.put(text(if (step != null) c.getString(R.string.alarm_step_of, task.title) else TaskAdapter.friendlyTime(task.dueAt), 16f, SOFT, center = true), 6)
-        val tags = listOfNotNull(
-            if (task.important) "⚠ " + c.getString(R.string.alarm_tag_important) else null,
-            if (step == null && task.repeat != Repeat.NONE) "↻ " + task.repeatText else null,
-        )
-        fun chip(t: String, onClick: (() -> Unit)? = null) = top.addView(text(t, 14f, bold = true, center = true).apply {
-            background = round(20, GLASS); setPadding(dp(14), dp(7), dp(14), dp(7))
-            if (onClick != null) { minHeight = dp(44); setOnClickListener { onClick() } }
-        }, LinearLayout.LayoutParams(WRAP, WRAP).apply { topMargin = dp(10) })
-        if (tags.isNotEmpty()) chip(tags.joinToString("   "))
+        top.put(text(step?.text ?: task.title, 32f, bold = true, center = true).apply { maxLines = 4; ellipsize = TextUtils.TruncateAt.END }, 40)
+        val dueLine = if (step != null) c.getString(R.string.alarm_step_of, task.title)
+            else TaskAdapter.friendlyTime(task.dueAt) + if (task.repeat != Repeat.NONE) " · " + task.repeatText else ""
+        top.put(text(dueLine, 17f, SOFT, center = true), 8)
+        if (task.important) top.put(text(c.getString(R.string.alarm_tag_important), 16f, WARN, bold = true, center = true), 8)
         val waiting = AlarmService.queuedCount()
-        if (waiting > 0) chip(c.getString(R.string.q_more_due, waiting) + " ›") { queueSheet() }
+        if (waiting > 0) top.put(link(c.getString(R.string.q_more_due, waiting) + " ›") { queueSheet() }, 4)
         if (step == null && task.notes.isNotBlank()) top.put(text(task.notes, 16f, "#E6FFFFFF", center = true).apply { maxLines = 4; ellipsize = TextUtils.TruncateAt.END }, 12)
 
         val items = task.checklist
@@ -313,41 +302,27 @@ object AlarmScreen {
 
         // ---- what to do ----
         val dock = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(6), dp(16), dp(20)) }
-        dock.put(LinearLayout(c).apply { // this app's alarm volume; changes the ring while it plays
-            gravity = Gravity.CENTER_VERTICAL
-            addView(text("🔈", 14f).apply { importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO })
-            addView(SeekBar(c).apply {
-                max = 90; progress = AlarmPrefs.ringVolume(c) - 10
-                contentDescription = c.getString(R.string.alarm_volume_cd)
-                progressTintList = android.content.res.ColorStateList.valueOf(Color.WHITE); thumbTintList = progressTintList
-                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                    override fun onProgressChanged(sb: SeekBar?, p: Int, fromUser: Boolean) {
-                        if (fromUser) { AlarmPrefs.setRingVolume(c, p + 10); AlarmService.applyVolume() }
-                    }
-                    override fun onStartTrackingTouch(sb: SeekBar?) {}
-                    override fun onStopTrackingTouch(sb: SeekBar?) {}
-                })
-            }, LinearLayout.LayoutParams(0, WRAP, 1f))
+        val mainLabel = c.getString(when {
+            step != null -> R.string.alarm_step_done
+            partial -> R.string.done_anyway // some steps are still open
+            nextDate == null -> R.string.msg_done
+            task.repeat == Repeat.DAILY -> R.string.done_today
+            else -> R.string.done_this_time
         })
-        fun done() = act { TaskActions.done(c, taskId, due, offerUndo = true) }
-        when {
-            step != null -> dock.put(big(c.getString(R.string.alarm_step_done), null, true) { act { TaskActions.stepDone(c, taskId, stepIdx) } }, 8)
-            // Some steps are ticked, some are not: the task is not finished, so the main button asks when to ring for the rest.
-            partial -> dock.put(big(c.getString(R.string.alarm_next_ring), null, true) { laterSheet() }, 8)
-            nextDate != null -> {
-                dock.put(big(
-                    c.getString(if (task.repeat == Repeat.DAILY) R.string.done_today else R.string.done_this_time),
-                    c.getString(R.string.done_rings_again, whenText(c, nextDate)), true,
-                ) { done() }, 8)
-                dock.put(big(c.getString(R.string.finish_good), c.getString(R.string.finish_good_sub), false) { finishSheet() }, 10)
+        dock.put(big(mainLabel, nextDate?.let { c.getString(R.string.done_rings_again, whenText(c, it)) }, true) {
+            act { if (step != null) TaskActions.stepDone(c, taskId, stepIdx) else TaskActions.done(c, taskId, due, offerUndo = true) }
+        })
+        dock.put(LinearLayout(c).apply {
+            quick.forEachIndexed { i, o ->
+                addView(big(o.label, whenText(c, o.at), false) { ringAt(o.at, o.tomorrow) }, LinearLayout.LayoutParams(0, MATCH, 1f).apply { if (i > 0) marginStart = dp(12) })
             }
-            else -> dock.put(big(c.getString(R.string.msg_done), null, true) { done() }, 8)
-        }
-        if (partial) dock.put(big(c.getString(R.string.done_anyway), null, false) { done() }, 10)
-        else dock.put(big(c.getString(R.string.later_button), null, false) { laterSheet() }, 10)
-        dock.put(link(c.getString(R.string.alarm_open_app)) { host.openApp() }, 4)
+        }, 12)
+        dock.put(LinearLayout(c).apply {
+            addView(link(c.getString(R.string.later_more)) { moreSheet() }, LinearLayout.LayoutParams(0, WRAP, 1f))
+            if (nextDate != null) addView(link(c.getString(R.string.finish_good)) { finishSheet() }, LinearLayout.LayoutParams(0, WRAP, 1f))
+        }, 10)
 
-        root.background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.parseColor("#FF1F1A4D"), Color.parseColor("#FF4A2A7A"), Color.parseColor("#FF0B0A1C")))
+        root.setBackgroundColor(Color.parseColor(BACK))
         root.isClickable = true // swallows taps so nothing underneath is pressed
         root.addView(LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL

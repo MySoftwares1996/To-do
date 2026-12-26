@@ -715,7 +715,6 @@
     <string name="today_w_more">+%1$d more</string>
     <string name="n_reminder_fallback">Reminder</string>
     <string name="task_widget_label">My To do tasks</string>
-    <string name="later_button">⏳ Later…</string>
     <string name="later_title">Remind me…</string>
     <string name="later_in">In %1$s</string>
     <string name="later_today">Later today</string>
@@ -727,12 +726,11 @@
     <string name="done_this_time">✔ Done this time</string>
     <string name="done_rings_again">Rings again: %1$s</string>
     <string name="done_anyway">✔ Done, all of it</string>
-    <string name="finish_good">🏁 Finish for good</string>
-    <string name="finish_good_sub">Stops repeating</string>
+    <string name="finish_good">Finish for good</string>
     <string name="finish_ask">Stop this repeating task?</string>
     <string name="finish_ask_msg">“%1$s” will be marked done and will not ring again.</string>
     <string name="finish_yes">Yes, finish for good</string>
     <string name="alarm_show_steps">Show %1$d more steps</string>
     <string name="alarm_open_app">Open the app</string>
-    <string name="alarm_volume_cd">Alarm volume</string>
+    <string name="later_more">More times…</string>
 </resources>

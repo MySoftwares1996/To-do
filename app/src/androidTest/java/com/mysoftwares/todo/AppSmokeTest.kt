@@ -113,7 +113,7 @@ class AppSmokeTest {
         val host = object : AlarmScreen.Host { override fun act(work: () -> Unit) {}; override fun rebuild() {}; override fun openApp() {} }
         var all = emptyList<String>()
         inst.runOnMainSync { all = texts(AlarmScreen.build(ctx, t.id, host)!!) }
-        assertTrue("partly ticked list asks for the next ring time", all.contains(ctx.getString(R.string.alarm_next_ring)))
+        assertTrue("partly ticked list says Done means all of it", all.contains(ctx.getString(R.string.done_anyway)))
     }
 
     private val noHost = object : AlarmScreen.Host { override fun act(work: () -> Unit) {}; override fun rebuild() {}; override fun openApp() {} }
@@ -143,7 +143,7 @@ class AppSmokeTest {
         inst.runOnMainSync {
             val v = AlarmScreen.build(ctx, t.id, noHost)!!
             assertTrue(!texts(v).contains(ctx.getString(R.string.finish_good)))
-            assertTrue(tap(v, ctx.getString(R.string.later_button)))
+            assertTrue(tap(v, ctx.getString(R.string.later_more)))
             assertTrue(texts(v).contains(ctx.getString(R.string.later_title)))
             assertTrue(tap(v, ctx.getString(R.string.later_pick)))
             assertTrue(!texts(v).contains(ctx.getString(R.string.later_title)))
