@@ -278,7 +278,6 @@
     <string name="n_coming">Coming up: %1$s</string>
     <string name="n_snooze">Snooze %1$s</string>
     <string name="n_important_due">IMPORTANT – you must do this now! Due %1$s</string>
-    <string name="n_not_done_again">Not done yet! It will remind you again in %1$d minutes.</string>
     <string name="n_not_done">Not done yet.</string>
     <string name="n_plan">"  – IMPORTANT, plan for it"</string>
     <string name="chk_notif">Notifications allowed</string>

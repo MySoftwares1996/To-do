@@ -50,7 +50,7 @@ object AlarmOverlay {
                 // If saving fails the alarm must not be left ringing with no screen: show it again.
                 AppExecutors.io.execute { runCatching(work).onFailure { main.post { show(c, taskId) } } }
             }
-            override fun rebuild() { main.post { if (view != null) show(c, taskId) } }
+            override fun rebuild() { main.post { if (isShowingFor(taskId)) show(c, taskId) } }
             override fun openApp() {
                 dismiss(c)
                 runCatching { c.startActivity(Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }

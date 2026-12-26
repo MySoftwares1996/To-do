@@ -624,7 +624,7 @@ class EditTaskActivity : BaseActivity() {
             picker.addOnPositiveButtonClickListener {
                 if (i in items.indices) {
                     val at = date.atTime(picker.hour, picker.minute).atZone(zone).toInstant().toEpochMilli()
-                    items[i] = items[i].copy(at = at, minutes = -1)
+                    items[i] = items[i].copy(at = at, minutes = -1, base = -1L)
                     renderChecklist()
                 }
             }
@@ -805,7 +805,7 @@ class EditTaskActivity : BaseActivity() {
                 setTextColor(com.google.android.material.color.MaterialColors.getColor(this, androidx.appcompat.R.attr.colorPrimary))
                 contentDescription = getString(R.string.chk_step_time)
                 setOnClickListener { pickStepTime(i) }
-                setOnLongClickListener { items[i] = items[i].copy(minutes = -1, at = -1L); renderChecklist(); true }
+                setOnLongClickListener { items[i] = items[i].copy(minutes = -1, at = -1L, base = -1L); renderChecklist(); true }
             }, android.widget.LinearLayout.LayoutParams(if (item.hasTime) dp(96) else dp(52), dp(40)))
             row.addView(TextView(this).apply {
                 text = "✕"
@@ -904,8 +904,10 @@ class EditTaskActivity : BaseActivity() {
         if (old != null && !old.done && sameWhen && old.repeat == rep &&
             (!rep.usesWorkdayRule() || old.workday == rule) && old.endOffset == offset
         ) {
+            // The alarm may have rung or been snoozed while this form was open: keep what it is now.
+            val current = TaskDb.get(this).get(old.id)?.takeIf { !it.done && it.dueAt == old.dueAt } ?: old
             val task = TaskDb.get(this).save(
-                old.copy(
+                current.copy(
                     title = name,
                     notes = notes.text?.toString()?.trim().orEmpty(),
                     important = important.isChecked,
@@ -975,6 +977,7 @@ class EditTaskActivity : BaseActivity() {
             )
         )
         Notifications.cancel(this, task.id)
+        AlarmPrefs.setAdvanceDefer(this, task.id, 0) // a postponed early reminder belonged to the old time
         AlarmScheduler.schedule(this, task)
         commitEdit(isNew = old == null)
         if (markDone == true) TaskActions.done(this, task.id, task.dueAt)

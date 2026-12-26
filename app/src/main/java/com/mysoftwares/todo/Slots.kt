@@ -97,7 +97,7 @@ object Slots {
     fun takenTimes(c: Context, excludeId: Long): List<Long> {
         val now = System.currentTimeMillis()
         val pending = TaskDb.get(c).all().filter { !it.done && it.id != excludeId && !it.isPaused(now) }
-        return pending.filter { it.alarmAt >= now - slotMs(c) }.map { it.alarmAt } +
+        return pending.filter { it.alarmAt >= now - slotMs(c) && !AlarmLogic.isNag(it) }.map { it.alarmAt } +
             pending.flatMap { t -> t.checklist.filter { !it.done && it.at >= now - slotMs(c) }.map { it.at } } // steps ring too
     }
 
@@ -113,7 +113,7 @@ object Slots {
     /** Pending tasks that are closer than the gap to an earlier one, and where each would go. Nothing is changed yet. */
     fun planRespace(c: Context): List<Pair<Task, Move>> {
         val now = System.currentTimeMillis()
-        val pending = TaskDb.get(c).all().filter { !it.done && !it.isPaused(now) }
+        val pending = TaskDb.get(c).all().filter { !it.done && !it.isPaused(now) && !AlarmLogic.isNag(it) }
         val byId = pending.associateBy { it.id }
         val moves = respace(pending.map { it.id to it.alarmAt }, slotMs(c), now) { from, taken ->
             next(

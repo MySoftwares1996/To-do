@@ -84,21 +84,20 @@ object AlarmScreen {
         else -> null
     }
 
-    /** The times offered by "Later…". They are the real ring times, already moved clear of other alarms. */
-    fun laterOptions(c: Context, taskId: Long, isStep: Boolean): List<Later> {
+    /** The times offered by "Later…". It rings exactly then. */
+    fun laterOptions(c: Context): List<Later> {
         val now = System.currentTimeMillis()
-        fun real(at: Long) = if (isStep) at else AlarmPrefs.spaced(c, at, taskId)
         val out = mutableListOf<Later>()
         listOf(AlarmPrefs.snooze1(c), AlarmPrefs.snooze2(c)).forEach {
-            out += Later(c.getString(R.string.later_in, AlarmPrefs.label(it)), real(now + it * 60_000L))
+            out += Later(c.getString(R.string.later_in, AlarmPrefs.label(it)), now + it * 60_000L)
         }
         laterTodayHour(LocalTime.now())?.let { h ->
             val at = LocalDate.now().atTime(h, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-            out += Later(c.getString(R.string.later_today), real(at))
+            out += Later(c.getString(R.string.later_today), at)
         }
         val morning = AlarmPrefs.tomorrowMorning(c)
         val isTomorrow = AlarmPrefs.nextWorkingDay() == LocalDate.now().plusDays(1)
-        out += Later(c.getString(if (isTomorrow) R.string.later_tomorrow else R.string.later_next_workday), real(morning), tomorrow = true)
+        out += Later(c.getString(if (isTomorrow) R.string.later_tomorrow else R.string.later_next_workday), morning, tomorrow = true)
         return out
     }
 
@@ -193,13 +192,12 @@ object AlarmScreen {
                 val h = if (is24) hour.value else hour.value % 12 + if (half.value == 1) 12 else 0
                 return day.atTime(h, minute.value * 5).atZone(zone).toInstant().toEpochMilli()
             }
-            fun real(at: Long) = if (step != null) at else AlarmPrefs.spaced(c, at, taskId)
 
             val ok = text("", 18f, ON_GREEN, bold = true, center = true).apply { background = round(22, GREEN); minHeight = dp(60) }
             fun update() {
                 val at = wanted()
                 val past = at <= System.currentTimeMillis()
-                ok.text = if (past) c.getString(R.string.resched_past) else c.getString(R.string.later_ring_at, whenText(c, real(at)))
+                ok.text = if (past) c.getString(R.string.resched_past) else c.getString(R.string.later_ring_at, whenText(c, at))
                 ok.background = round(22, if (past) WARN else GREEN)
             }
 
@@ -227,12 +225,12 @@ object AlarmScreen {
                 if (!is24) addView(half, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = dp(14) })
             }, 10)
             listOf(hour, minute, half).forEach { it.setOnValueChangedListener { _, _, _ -> update() } }
-            ok.setOnClickListener { val at = wanted(); if (at > System.currentTimeMillis()) ringAt(real(at)) else update() }
+            ok.setOnClickListener { val at = wanted(); if (at > System.currentTimeMillis()) ringAt(at) else update() }
             put(ok, 12)
             mark(); update()
         }
 
-        val options = laterOptions(c, taskId, step != null)
+        val options = laterOptions(c)
         val quick = options.take(2)
         fun moreSheet() = sheet(c.getString(R.string.later_title)) {
             options.drop(2).forEach { o -> put(option(o.label, whenText(c, o.at)) { ringAt(o.at, o.tomorrow) }, 10) }
@@ -293,7 +291,10 @@ object AlarmScreen {
                         setPadding(dp(12), 0, dp(8), 0)
                     }, LinearLayout.LayoutParams(0, WRAP, 1f))
                     if (item.hasTime) addView(text(item.timeText(), 13f, SOFT))
-                    setOnClickListener { AppExecutors.io.execute { runCatching { TaskActions.toggleStep(c, taskId, i) }; host.rebuild() } }
+                    setOnClickListener {
+                        if (step != null && i == stepIdx) act { TaskActions.stepDone(c, taskId, i) } // ticking the ringing step answers it
+                        else AppExecutors.io.execute { runCatching { TaskActions.toggleStep(c, taskId, i) }; host.rebuild() }
+                    }
                 })
             }
             if (items.size > shown) list.put(link(c.getString(R.string.alarm_show_steps, items.size - shown)) { expandedFor = taskId; host.rebuild() })

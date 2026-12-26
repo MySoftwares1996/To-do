@@ -93,12 +93,22 @@ object AlarmPrefs {
     }
 
     /**
-     * When an unanswered important task rings again: in [nagMinutes] on a working day,
-     * but on a weekly off, holiday or leave day it waits until the next working morning.
+     * When an unanswered task rings again ([extraMin] = added to the wait): in working hours only, together with other
+     * waiting tasks. See [AlarmLogic.nagTime] and [AlarmLogic.joinNag].
      */
-    fun nagAt(c: Context, taskId: Long = -1): Long = spaced(c,
-        if (WorkDays.isWorkingDay(java.time.LocalDate.now())) System.currentTimeMillis() + nagMinutes(c) * 60_000L
-        else tomorrowMorning(c), taskId)
+    fun nagAt(c: Context, taskId: Long = -1, extraMin: Int = 0): Long {
+        val zone = java.time.ZoneId.systemDefault()
+        val now = System.currentTimeMillis()
+        val all = TaskDb.get(c).all()
+        val due = all.firstOrNull { it.id == taskId }?.dueAt?.let { java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(it), zone) }
+        val wait = nagMinutes(c)
+        val quiet = { m: Int -> quietOn(c) && QuietHours.contains(quietFrom(c), quietTo(c), m) }
+        val wanted = AlarmLogic.nagTime(java.time.LocalDateTime.now(), due, wait + extraMin, workStartMinutes(c), workEndMinutes(c), WorkDays::isWorkingDay, quiet)
+            .atZone(zone).toInstant().toEpochMilli()
+        val others = all.filter { !it.done && it.id != taskId && !it.isPaused(now) && it.alarmAt != it.rangFor }
+        val (nags, real) = others.partition { AlarmLogic.isNag(it) }
+        return AlarmLogic.joinNag(wanted, now, wait * 60_000L, nags.map { it.alarmAt }, real.map { it.alarmAt })
+    }
 
     /** Minimum gap between reminders, in minutes (0 = off). */
     val GAP_CHOICES = listOf(0, 5, 10, 15, 20, 30, 45, 60)
@@ -113,6 +123,21 @@ object AlarmPrefs {
         val at = Spacing.groupStart(now, lastReminderAt(c), groupMinutes(c) * 60_000L, lastReminderTask(c) == taskId)
         prefs(c).edit().putLong("last_reminder_at", at).putLong("last_reminder_task", taskId).apply()
     }
+
+    /**
+     * A real alarm rang (not an automatic repeat, not an early reminder): only these make another alarm wait.
+     */
+    fun markAlarm(c: Context, taskId: Long) {
+        val now = System.currentTimeMillis()
+        val p = prefs(c)
+        val at = Spacing.groupStart(now, p.getLong("last_alarm_at", 0), groupMinutes(c) * 60_000L, p.getLong("last_alarm_task", -1) == taskId)
+        p.edit().putLong("last_alarm_at", at).putLong("last_alarm_task", taskId).apply()
+    }
+    fun lastAlarmAt(c: Context): Long = prefs(c).getLong("last_alarm_at", 0)
+    fun alarmTooSoon(c: Context, taskId: Long): Boolean = Spacing.tooSoon(
+        System.currentTimeMillis(), lastAlarmAt(c), gapMinutes(c) * 60_000L, prefs(c).getLong("last_alarm_task", -1) == taskId,
+        groupMinutes(c) * 60_000L,
+    )
 
     /**
      * True if this reminder comes less than the gap after a reminder of ANOTHER task: it must wait
@@ -163,14 +188,15 @@ object AlarmPrefs {
 
     /**
      * [wanted] moved forward to the next free slot so it is at least the gap away from the alarm
-     * of every other pending task. [excludeId] is the task itself. Used for new tasks, snoozes and repeats.
+     * of every other pending task. [excludeId] is the task itself. Used for new tasks and early reminders, never for a
+     * snooze: a time the user picks is kept. Alarms that already rang and automatic repeats do not take a slot.
      */
     fun spaced(c: Context, wanted: Long, excludeId: Long = -1, group: Boolean = true): Long {
         val gap = gapMinutes(c) * 60_000L
         if (gap <= 0) return wanted
         val now = System.currentTimeMillis()
         val others = TaskDb.get(c).all()
-            .filter { !it.done && it.id != excludeId && !it.isPaused(now) && it.alarmAt >= now - gap }
+            .filter { !it.done && it.id != excludeId && !it.isPaused(now) && it.alarmAt >= now - gap && it.alarmAt != it.rangFor && !AlarmLogic.isNag(it) }
             .map { it.alarmAt }
         return Spacing.nextFree(wanted, others, gap, if (group) groupMinutes(c) * 60_000L else -1)
     }

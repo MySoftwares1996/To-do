@@ -253,7 +253,6 @@
     <string name="n_coming">आने वाला: %1$s</string>
     <string name="n_snooze">स्नूज़ %1$s</string>
     <string name="n_important_due">ज़रूरी – यह अभी करना है! देय %1$s</string>
-    <string name="n_not_done_again">अभी तक नहीं हुआ! %1$d मिनट में फिर याद दिलाएँगे।</string>
     <string name="n_not_done">अभी तक नहीं हुआ।</string>
     <string name="chk_notif">नोटिफिकेशन की अनुमति है</string>
     <string name="chk_notif_exp">अलार्म और पूरा / स्नूज़ बटन दिखाने के लिए ज़रूरी।</string>

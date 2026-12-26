@@ -37,7 +37,7 @@ object AlarmScheduler {
         if (task.alarmAt != task.rangFor) {
             val at = maxOf(task.alarmAt, now + 3_000)
             setAlarm(context, at, alarmIntent(context, task.id, ACTION_ALARM))
-        }
+        } else followUpAt(context, task, now)?.let { setAlarm(context, it, alarmIntent(context, task.id, ACTION_ALARM)) }
 
         // Checklist steps that have their own date and time ring on their own (first MAX_STEPS steps).
         task.checklist.take(MAX_STEPS).forEachIndexed { i, step ->
@@ -53,6 +53,17 @@ object AlarmScheduler {
         if (advanceAt != null && task.snoozeUntil == 0L) {
             setAlarm(context, advanceAt, alarmIntent(context, task.id, ACTION_ADVANCE))
         }
+    }
+
+    /**
+     * The task rang and is still open. An Important one rings again after the wait (also if the phone killed the app
+     * while it was ringing); a repeating one rings at its next time even if this one was never finished.
+     */
+    private fun followUpAt(context: Context, task: Task, now: Long): Long? {
+        if (task.isPaused(now)) return null
+        val nag = if (task.important) AlarmPrefs.nagAt(context, task.id, extraMin = AlarmPrefs.ringMinutes(context) + 1) else null
+        val next = Recurrence.nextAfter(task.startAt, task.repeat, now, task.workday, task.endOffset)
+        return listOfNotNull(nag, next).minOrNull()
     }
 
     fun cancel(context: Context, id: Long) {
@@ -76,9 +87,12 @@ object AlarmScheduler {
             stale.forEach { db.save(it.copy(rangFor = it.alarmAt, snoozeUntil = 0, autoRepeat = false)) }
             if (stale.isNotEmpty()) Notifications.showCaughtUp(context, stale)
             // Important tasks keep nagging until Done: one whose nag was lost (phone off, update) starts again.
-            db.all().filter { Spacing.needsRevive(it.done, it.important, it.isPaused(now), it.alarmAt, it.rangFor, now) }
-                .forEach { db.save(it.copy(snoozeUntil = AlarmPrefs.nagAt(context, it.id), autoRepeat = true)) }
-            db.all().forEach { schedule(context, it) }
+            // Never one that is ringing right now: that would silence it.
+            db.all().filter { AlarmLogic.needsNag(it, now) && !AlarmService.isActive(it.id) }.forEach { old ->
+                val t = db.get(old.id)?.takeIf { AlarmLogic.needsNag(it, now) && !AlarmService.isActive(it.id) } ?: return@forEach
+                db.save(t.copy(snoozeUntil = AlarmPrefs.nagAt(context, t.id), autoRepeat = true))
+            }
+            db.all().forEach { t -> db.get(t.id)?.let { schedule(context, it) } } // read again: it may just have changed
             scheduleSummary(context)
             scheduleBackup(context)
             Notifications.updateBadge(context)

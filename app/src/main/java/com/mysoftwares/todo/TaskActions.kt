@@ -15,6 +15,7 @@ object TaskActions {
         val t = db.get(id)
         if (t != null && !t.done && (expectedDue == null || expectedDue == t.dueAt)) {
             if (offerUndo) rememberForUndo(context, t)
+            AlarmPrefs.setAdvanceDefer(context, id, 0) // a postponed early reminder belonged to this date
             db.logDone(t, System.currentTimeMillis(), note.trim()) // for the monthly report and the Done tab
             val next = Recurrence.nextAfter(t.startAt, t.repeat, maxOf(System.currentTimeMillis(), t.dueAt), t.workday, t.endOffset)
             val saved = if (next == null) {
@@ -37,6 +38,7 @@ object TaskActions {
         val t = db.get(id)
         if (t != null && !t.done && (expectedDue == null || expectedDue == t.dueAt)) {
             rememberForUndo(context, t)
+            AlarmPrefs.setAdvanceDefer(context, id, 0)
             db.logDone(t, System.currentTimeMillis(), "")
             AlarmScheduler.schedule(context, db.save(t.copy(done = true, snoozeUntil = 0, autoRepeat = false)))
         }
@@ -48,7 +50,7 @@ object TaskActions {
         val db = TaskDb.get(context)
         val t = db.get(id) ?: return
         if (t.done || (expectedDue != 0L && t.dueAt != expectedDue) || index !in t.checklist.indices) return
-        db.save(t.copy(checklist = t.checklist.mapIndexed { i, c -> if (i == index) c.copy(done = true) else c }))
+        afterTick(context, db.save(t.copy(checklist = t.checklist.mapIndexed { i, c -> if (i == index) c.copy(done = true) else c })))
     }
 
     /** Alarm overlay: ticks or unticks one checklist step. The task keeps ringing. */
@@ -56,7 +58,14 @@ object TaskActions {
         val db = TaskDb.get(context)
         val t = db.get(id) ?: return
         if (t.done || index !in t.checklist.indices) return
-        db.save(t.copy(checklist = t.checklist.mapIndexed { i, c -> if (i == index) c.copy(done = !c.done) else c }))
+        afterTick(context, db.save(t.copy(checklist = t.checklist.mapIndexed { i, c -> if (i == index) c.copy(done = !c.done) else c })))
+    }
+
+    /** Steps were ticked or unticked: their alarms follow, and a step that is ringing right now stops when it is ticked. */
+    fun afterTick(context: Context, saved: Task) {
+        AlarmScheduler.schedule(context, saved)
+        val ringing = AlarmPrefs.stepDue(context, saved.id)
+        if (ringing >= 0 && saved.checklist.getOrNull(ringing)?.done == true) finishAlarm(context, saved.id)
     }
 
     // ---- Undo after Done (alarm screen / notification buttons) ----
@@ -119,18 +128,29 @@ object TaskActions {
         val t = db.get(id)
         if (t != null && !t.done && index in t.checklist.indices) {
             val at = System.currentTimeMillis() + minutes * 60_000L
-            AlarmScheduler.schedule(context, db.save(t.copy(checklist = t.checklist.mapIndexed { i, c -> if (i == index) c.copy(at = at, minutes = -1) else c })))
+            AlarmScheduler.schedule(context, db.save(t.copy(checklist = t.checklist.mapIndexed { i, c -> if (i == index) c.movedTo(at) else c })))
         }
         finishAlarm(context, id)
+    }
+
+    /**
+     * "Later" on an EARLY reminder (the task is not due yet): only the reminder comes back at [at]. The alarm at the
+     * due time stays; snoozing it away would lose it.
+     */
+    private fun postponeEarly(context: Context, t: Task, at: Long): Boolean {
+        if (t.done || System.currentTimeMillis() >= t.dueAt || at >= t.dueAt || t.snoozeUntil > 0) return false
+        AlarmPrefs.setAdvanceDefer(context, t.id, at)
+        AlarmScheduler.schedule(context, t)
+        return true
     }
 
     fun snooze(context: Context, id: Long, minutes: Int) {
         val db = TaskDb.get(context)
         db.get(id)?.let { t ->
-            if (!t.done) {
+            if (!t.done && !postponeEarly(context, t, System.currentTimeMillis() + minutes * 60_000L)) {
                 AlarmScheduler.schedule(
                     context,
-                    db.save(t.copy(snoozeUntil = AlarmPrefs.spaced(context, System.currentTimeMillis() + minutes * 60_000L, id),
+                    db.save(t.copy(snoozeUntil = System.currentTimeMillis() + minutes * 60_000L,
                         autoRepeat = false, snoozeCount = t.snoozeCount + 1))
                 )
             }
@@ -142,8 +162,8 @@ object TaskActions {
     fun snoozeUntil(context: Context, id: Long, at: Long, resetCount: Boolean = false) {
         val db = TaskDb.get(context)
         db.get(id)?.let { t ->
-            if (!t.done) AlarmScheduler.schedule(context, db.save(t.copy(
-                snoozeUntil = AlarmPrefs.spaced(context, at, id), autoRepeat = false,
+            if (!t.done && !postponeEarly(context, t, at)) AlarmScheduler.schedule(context, db.save(t.copy(
+                snoozeUntil = at, autoRepeat = false,
                 snoozeCount = if (resetCount) 0 else t.snoozeCount + 1)))
         }
         finishAlarm(context, id)
@@ -196,7 +216,11 @@ object TaskActions {
     fun undoDone(context: Context, id: Long) {
         val db = TaskDb.get(context)
         if (db.get(id)?.done == true) db.unlogLast(id) // keep the monthly report right
-        db.get(id)?.let { AlarmScheduler.schedule(context, db.save(it.copy(done = false, rangFor = 0, snoozeUntil = 0, autoRepeat = false))) }
+        db.get(id)?.let {
+            // A due time that already passed counts as rung: undoing must not make the phone ring at once.
+            val rang = if (it.dueAt <= System.currentTimeMillis()) it.dueAt else 0
+            AlarmScheduler.schedule(context, db.save(it.copy(done = false, rangFor = rang, snoozeUntil = 0, autoRepeat = false)))
+        }
     }
 
     fun delete(context: Context, id: Long) {

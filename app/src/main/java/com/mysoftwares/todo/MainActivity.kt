@@ -334,7 +334,8 @@ class MainActivity : BaseActivity() {
 
     private fun testAlarm() {
         val at = System.currentTimeMillis() + 60_000
-        val task = Task(title = getString(R.string.msg_test_alarm), notes = getString(R.string.main_test_notes), startAt = at, dueAt = at)
+        val task = Task(title = getString(R.string.msg_test_alarm), notes = getString(R.string.main_test_notes), startAt = at, dueAt = at,
+            snoozeUntil = at, important = false) // exactly in one minute, and it does not keep coming back
         bg({
             AlarmScheduler.schedule(this, TaskDb.get(this).save(task))
             AlarmPrefs.markTested(this)
@@ -722,7 +723,7 @@ class MainActivity : BaseActivity() {
                     if (now == null || now.dueAt != fresh.dueAt || now.done) null // changed meanwhile
                     else {
                         val list = now.checklist.mapIndexed { i, item -> item.copy(done = checked.getOrElse(i) { item.done }) }
-                        TaskDb.get(this).save(now.copy(checklist = list))
+                        TaskDb.get(this).save(now.copy(checklist = list)).also { TaskActions.afterTick(this, it) }
                     }
                 }) { saved ->
                 refresh()

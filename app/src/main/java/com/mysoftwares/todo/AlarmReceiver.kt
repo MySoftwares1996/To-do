@@ -43,7 +43,8 @@ class AlarmReceiver : BroadcastReceiver() {
         when (intent.action) {
             AlarmScheduler.ACTION_ADVANCE -> {
                 // Stale (task edited) – just re-arm the next one.
-                val at = task.dueAdvance(now) ?: run { AlarmScheduler.schedule(context, task); return }
+                val postponed = AlarmPrefs.advanceDeferAt(context, task.id).takeIf { it in 1..(now + 60_000) && now < task.dueAt }
+                val at = task.dueAdvance(now) ?: postponed ?: run { AlarmScheduler.schedule(context, task); return }
                 AlarmPrefs.setAdvanceDefer(context, task.id, 0)
                 // Another reminder just fired: this early reminder waits for the next free time,
                 // or is dropped when that would be too close to the due time (the alarm itself is coming).
@@ -59,7 +60,7 @@ class AlarmReceiver : BroadcastReceiver() {
                 if (AlarmPrefs.isQuietNow(context)) { /* quiet hours: no chime */ }
                 else EarlyChime.play(context, task.id, goAsync())       // …plus the sound 5 times
                 // Remember which early reminder was shown; the next one (if any) is armed.
-                AlarmScheduler.schedule(context, db.save(task.copy(advanceShownFor = at)))
+                AlarmScheduler.schedule(context, db.save(task.copy(advanceShownFor = maxOf(at, task.advanceShownFor))))
             }
             AlarmScheduler.ACTION_STEP -> {
                 // A checklist step reached its own date and time.
@@ -69,15 +70,16 @@ class AlarmReceiver : BroadcastReceiver() {
                     AlarmScheduler.schedule(context, task) // stale (step edited, ticked or already rung)
                     return
                 }
-                // Another step of this same task is still ringing: don't overwrite it, try this one again shortly.
+                // This task is already ringing (itself, or another step): don't replace it, try this step again shortly.
                 val other = AlarmPrefs.stepDue(context, task.id)
-                if (other >= 0 && other != i && AlarmService.ringingTaskId == task.id && task.checklist.getOrNull(other)?.done == false) {
-                    val later = task.checklist.mapIndexed { k, c -> if (k == i) c.copy(at = now + 2 * 60_000L) else c }
+                if (AlarmService.isActive(task.id) && other != i && (other < 0 || task.checklist.getOrNull(other)?.done == false)) {
+                    val later = task.checklist.mapIndexed { k, c -> if (k == i) c.movedTo(now + 2 * 60_000L) else c }
                     AlarmScheduler.schedule(context, db.save(task.copy(checklist = later)))
                     return
                 }
                 AlarmPrefs.markStepRang(context, task.id, i, step.at)
                 AlarmPrefs.markReminder(context, task.id)
+                AlarmPrefs.markAlarm(context, task.id)
                 AlarmLog.record(context, step.at, now, step.text)
                 AlarmPrefs.setStepDue(context, task.id, i)
                 if (AlarmPrefs.isQuietNow(context) && !task.important) Notifications.showDue(context, task, silent = true)
@@ -85,29 +87,36 @@ class AlarmReceiver : BroadcastReceiver() {
                 else ring(context, task)
             }
             AlarmScheduler.ACTION_ALARM -> {
-                AlarmPrefs.clearStepDue(context, task.id) // the task's own alarm: show the whole task
-                // Stale alarm (task was edited to a later time) – just re-arm.
-                if (task.alarmAt > now + 60_000 || task.alarmAt == task.rangFor) {
+                val rungBefore = task.alarmAt == task.rangFor
+                // Stale alarm (edited to a later time), already ringing, or rung and not due again yet: just re-arm.
+                if (task.alarmAt > now + 60_000 || (rungBefore && (AlarmService.isActive(task.id) ||
+                        !AlarmLogic.ringsAgain(task, now, AlarmPrefs.nagMinutes(context) * 60_000L)))) {
                     AlarmScheduler.schedule(context, task)
                     return
                 }
-                // Another task's reminder fired less than the gap ago: this one waits for the next free time
-                // (works for every task, also existing and repeating ones, and for repeat reminders).
-                // It is never held back longer than the limit (shorter for High / Important): after that it rings,
-                // and joins the ringing session when another task is ringing, instead of waiting behind the others.
+                val nag = rungBefore || AlarmLogic.isNag(task)
+                // Another task's own alarm rang less than the gap ago: this one waits for the next free time, but only
+                // up to the limit (shorter for High / Important). A time the user picked and automatic repeats are
+                // never held, and an automatic repeat never makes a real alarm wait.
                 val cap = AlarmPrefs.maxHoldMs(context, task)
-                if (AlarmPrefs.tooSoon(context, task.id) && !Spacing.mustRing(now, task.dueAt, cap)) {
-                    val last = AlarmPrefs.lastReminderAt(context) + AlarmPrefs.gapMinutes(context) * 60_000L
+                if (!nag && AlarmLogic.mayHold(task) && AlarmPrefs.alarmTooSoon(context, task.id) && !Spacing.mustRing(now, task.dueAt, cap)) {
+                    val last = AlarmPrefs.lastAlarmAt(context) + AlarmPrefs.gapMinutes(context) * 60_000L
                     val slot = Spacing.holdUntil(AlarmPrefs.spaced(context, last, task.id), task.dueAt, cap)
                     AlarmScheduler.schedule(context, db.save(task.copy(snoozeUntil = slot, autoRepeat = true)))
                     return
                 }
-                AlarmPrefs.markReminder(context, task.id)
-                AlarmLog.record(context, task.alarmAt, now, task.title) // for Alarm health → Last 7 days
-                val rang = db.save(task.copy(rangFor = task.alarmAt))
+                if (!nag) { AlarmPrefs.markReminder(context, task.id); AlarmPrefs.markAlarm(context, task.id) }
+                AlarmPrefs.clearStepDue(context, task.id) // the task's own alarm: show the whole task
+                val due = if (rungBefore) task.copy(snoozeUntil = now, autoRepeat = true) else task
+                AlarmLog.record(context, due.alarmAt, now, task.title) // for Alarm health → Last 7 days
+                val quiet = AlarmPrefs.isQuietNow(context) && !task.important
+                val rings = !quiet && task.remindType != RemindType.NOTIFICATION
+                if (rings) AlarmService.markStarting(task.id) // before saving, so nothing else re-plans a ringing task
+                val rang = db.save(due.copy(rangFor = due.alarmAt))
+                AlarmScheduler.schedule(context, rang) // what comes after this ring is armed now, not only when it is answered
                 // Quiet hours: only Important tasks ring; the others wait as a silent notification.
-                if (AlarmPrefs.isQuietNow(context) && !task.important) Notifications.showQuietDue(context)
-                else if (task.remindType == RemindType.NOTIFICATION) notifyOnly(context, rang) else ring(context, task)
+                if (quiet) Notifications.showQuietDue(context)
+                else if (rings) ring(context, rang) else notifyOnly(context, rang)
             }
         }
     }
@@ -128,6 +137,7 @@ class AlarmReceiver : BroadcastReceiver() {
 
         fun ring(context: Context, task: Task) {
             try {
+                AlarmService.markStarting(task.id)
                 ContextCompat.startForegroundService(
                     context,
                     Intent(context, AlarmService::class.java)

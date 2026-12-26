@@ -153,21 +153,24 @@ object Notifications {
             b.setSound(alarmSound(), android.media.AudioManager.STREAM_ALARM)
             b.setVibrate(longArrayOf(0, 800, 400, 800))
         }
+        // The backup alarm repeats its sound until it is answered: end it after the ring time like the normal alarm.
+        if (fallback) b.setTimeoutAfter(AlarmPrefs.ringMinutes(context) * 60_000L)
         val n = b.build()
         if (fallback) n.flags = n.flags or Notification.FLAG_INSISTENT // loop sound until handled
         return n
     }
 
     /** Sticky reminder left in the notification shade after an alarm was not answered. */
-    fun showMissed(context: Context, task: Task) {
+    fun showMissed(context: Context, task: Task, againAt: Long = 0) {
         val open = PendingIntent.getActivity(
             context, task.id.toInt(),
             Intent(context, AlarmActivity::class.java).putExtra(AlarmScheduler.EXTRA_TASK_ID, task.id)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val text = if (task.important) context.getString(R.string.n_not_done_again, AlarmPrefs.nagMinutes(context))
-            else context.getString(R.string.n_not_done)
+        // The real time it comes back: outside working hours that is the next working morning, not "in 10 minutes".
+        val text = context.getString(R.string.n_not_done) +
+            if (againAt > 0) " " + context.getString(R.string.ring_again, TaskAdapter.friendlyTime(againAt)) + "." else ""
         val n = NotificationCompat.Builder(context, CH_REMINDER)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(context.getString(R.string.n_pending, task.title))

@@ -104,7 +104,10 @@ val ADVANCE_OPTIONS: List<Pair<Int, String>>
     )
 
 /** One step of a task's checklist. */
-data class CheckItem(val text: String, val done: Boolean = false, val minutes: Int = -1, val at: Long = -1L) {
+data class CheckItem(val text: String, val done: Boolean = false, val minutes: Int = -1, val at: Long = -1L,
+    /** The time the user set, when [at] was moved by a snooze (-1 = not moved). Repeats go back to it. */
+    val base: Long = -1L,
+) {
     /** Date and time of this step, or just a time of day (older steps), or "" when it has none. */
     fun timeText(): String {
         val zone = java.time.ZoneId.systemDefault()
@@ -128,7 +131,10 @@ data class CheckItem(val text: String, val done: Boolean = false, val minutes: I
     val hasTime: Boolean get() = at >= 0 || minutes >= 0
 
     /** Fresh copy for the next date of a repeating task: unticked, and its date moved by [shiftMs] like the task's. */
-    fun nextRound(shiftMs: Long) = copy(done = false, at = if (at >= 0) at + shiftMs else -1L)
+    fun nextRound(shiftMs: Long) = copy(done = false, at = if (at >= 0) (if (base >= 0) base else at) + shiftMs else -1L, base = -1L)
+
+    /** Rings at [time] this once; the next date keeps the original time. */
+    fun movedTo(time: Long) = copy(at = time, minutes = -1, base = if (base >= 0) base else at)
 }
 
 /** List of texts ⇄ JSON text (labels, attachment file names). */
@@ -143,14 +149,14 @@ object StrList {
 /** Checklist ⇄ JSON text (stored in the database and in backups). */
 object Checklist {
     fun toJson(items: List<CheckItem>): String = org.json.JSONArray().apply {
-        items.forEach { put(org.json.JSONObject().put("t", it.text).put("d", it.done).apply { if (it.minutes >= 0) put("m", it.minutes); if (it.at >= 0) put("a", it.at) }) }
+        items.forEach { put(org.json.JSONObject().put("t", it.text).put("d", it.done).apply { if (it.minutes >= 0) put("m", it.minutes); if (it.at >= 0) put("a", it.at); if (it.base >= 0) put("b", it.base) }) }
     }.toString()
 
     fun fromJson(text: String?): List<CheckItem> {
         if (text.isNullOrBlank()) return emptyList()
         return runCatching {
             val a = org.json.JSONArray(text)
-            (0 until a.length()).map { a.getJSONObject(it).let { o -> CheckItem(o.optString("t"), o.optBoolean("d"), o.optInt("m", -1), o.optLong("a", -1L)) } }
+            (0 until a.length()).map { a.getJSONObject(it).let { o -> CheckItem(o.optString("t"), o.optBoolean("d"), o.optInt("m", -1), o.optLong("a", -1L), o.optLong("b", -1L)) } }
         }.getOrDefault(emptyList())
     }
 }
