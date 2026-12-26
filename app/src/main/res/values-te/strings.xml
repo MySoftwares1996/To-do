@@ -383,6 +383,9 @@
     <string name="diag_late">%1$d నిమి ఆలస్యం</string>
     <string name="diag_on_time">సమయానికి</string>
     <string name="diag_share">లాగ్ పంపండి</string>
+    <string name="list_more">… ఇంకా %1$d ఉన్నాయి. వెతకండి లేదా ఫిల్టర్ వాడండి.</string>
+    <string name="pw_empty">ముందు పాస్‌వర్డ్ టైప్ చేయండి, లేదా పాస్‌వర్డ్ లేని ఎంపికను ఎంచుకోండి.</string>
+    <string name="pw_again">స్థలం ఎంచుకునేటప్పుడు పాస్‌వర్డ్ పోయింది. ఏదీ సేవ్ కాలేదు. దయచేసి మళ్లీ ప్రయత్నించండి.</string>
     <string name="pw_title">పాస్‌వర్డ్‌తో రక్షించాలా?</string>
     <string name="pw_hint">పాస్‌వర్డ్</string>
     <string name="pw_protect">రక్షించు</string>

@@ -99,15 +99,39 @@ object AlarmPrefs {
     fun nagAt(c: Context, taskId: Long = -1, extraMin: Int = 0): Long {
         val zone = java.time.ZoneId.systemDefault()
         val now = System.currentTimeMillis()
-        val all = TaskDb.get(c).all()
-        val due = all.firstOrNull { it.id == taskId }?.dueAt?.let { java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(it), zone) }
+        val due = TaskDb.get(c).get(taskId)?.dueAt?.let { java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(it), zone) }
         val wait = nagMinutes(c)
         val quiet = { m: Int -> quietOn(c) && QuietHours.contains(quietFrom(c), quietTo(c), m) }
         val wanted = AlarmLogic.nagTime(java.time.LocalDateTime.now(), due, wait + extraMin, workStartMinutes(c), workEndMinutes(c), WorkDays::isWorkingDay, quiet)
             .atZone(zone).toInstant().toEpochMilli()
-        val others = all.filter { !it.done && it.id != taskId && !it.isPaused(now) && it.alarmAt != it.rangFor }
-        val (nags, real) = others.partition { AlarmLogic.isNag(it) }
+        val near = alarmsAround(TaskDb.get(c).all(), wanted, wait * 60_000L).filter { it.id != taskId && !it.isPaused(now) }
+        val (nags, real) = near.partition { AlarmLogic.isNag(it) }
         return AlarmLogic.joinNag(wanted, now, wait * 60_000L, nags.map { it.alarmAt }, real.map { it.alarmAt })
+    }
+
+    /** Tasks with an alarm still to ring, by alarm time; kept until the task list changes. */
+    @Volatile private var coming: Pair<List<Task>, List<Task>>? = null
+
+    /** Tasks whose coming alarm is within [range] of [at] (found by halving, not by reading the whole list). */
+    private fun alarmsAround(all: List<Task>, at: Long, range: Long): List<Task> {
+        val list = coming?.takeIf { it.first === all }?.second
+            ?: all.filter { !it.done && it.alarmAt != it.rangFor }.sortedBy { it.alarmAt }.also { coming = all to it }
+        fun firstFrom(t: Long): Int { val i = list.binarySearch { if (it.alarmAt < t) -1 else 1 }; return if (i < 0) -i - 1 else i }
+        return list.subList(firstFrom(at - range), firstFrom(at + range + 1))
+    }
+
+    /** Settings that belong to one task or one moment on this phone: never part of a backup. */
+    fun isTemporary(key: String) = key.startsWith("step_due_") || key.startsWith("step_rang_") || key.startsWith("adv_defer_") ||
+        key.startsWith("last_") || key == "overlay_last" || key == "test_nudge" || key == "done_cleared_at"
+
+    /** Removes what was remembered for tasks that no longer exist. */
+    fun forgetMissing(c: Context, ids: Set<Long>) {
+        val p = prefs(c)
+        val old = p.all.keys.filter { k ->
+            (k.startsWith("step_due_") || k.startsWith("step_rang_") || k.startsWith("adv_defer_")) &&
+                k.removePrefix("step_due_").removePrefix("step_rang_").removePrefix("adv_defer_").substringBefore('_').toLongOrNull() !in ids
+        }
+        if (old.isNotEmpty()) p.edit().apply { old.forEach { remove(it) } }.apply()
     }
 
     /** Minimum gap between reminders, in minutes (0 = off). */

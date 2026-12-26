@@ -27,6 +27,12 @@ class AlarmReceiver : BroadcastReceiver() {
             AlarmScheduler.scheduleSummary(context) // tomorrow
             return
         }
+        if (intent.action == AlarmScheduler.ACTION_REPLAN) {
+            // A very long list: the next alarms are set before the ones already set run out.
+            val pending = goAsync()
+            AppExecutors.io.execute { try { AlarmScheduler.rescheduleAll(context) } finally { runCatching { pending.finish() } } }
+            return
+        }
         val id = intent.getLongExtra(AlarmScheduler.EXTRA_TASK_ID, -1)
         Notifications.updateBadge(context) // this task is now due: count it on the app icon
         if (id < 0) return

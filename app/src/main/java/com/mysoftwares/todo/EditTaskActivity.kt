@@ -51,9 +51,16 @@ class EditTaskActivity : BaseActivity() {
     private lateinit var rowLabels: View
     private val pickFile = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@registerForActivityResult
-        val stored = Attachments.import(this, uri)
-        if (stored == null) TopToast.show(this, getString(R.string.att_failed), long = true)
-        else { attachments += stored; addedFiles += stored; renderAttachments() }
+        AppExecutors.net.execute { // a 25 MB file takes a moment: the form stays usable
+            val stored = Attachments.import(this, uri)
+            runOnUiThread {
+                when {
+                    stored == null -> if (!isDestroyed) TopToast.show(this, getString(R.string.att_failed), long = true)
+                    isDestroyed || isFinishing -> Attachments.delete(this, stored)
+                    else -> { attachments += stored; addedFiles += stored; renderAttachments() }
+                }
+            }
+        }
     }
     /** Month-end / quarter-end: days before the last day (0 = last day). */
     private var endOffset = 0
@@ -731,11 +738,17 @@ class EditTaskActivity : BaseActivity() {
         })
     }
 
-    /** Cancel: files added during this edit are removed again. */
-    private fun cancelEdit() {
-        addedFiles.forEach { Attachments.delete(this, it) }
-        finish()
+    private fun cancelEdit() = finish()
+
+    /** Left without saving (Cancel or Back): files added during this edit are removed again. */
+    override fun onDestroy() {
+        super.onDestroy()
+        if (isFinishing) addedFiles.forEach { Attachments.delete(this, it) }
     }
+
+    override val keptPickers = setOf("date", "time")
+    /** The task is saved and the form is closing: a second tap on Save must not make a second task. */
+    private var saving = false
 
     // ---- Checklist ----
 
@@ -872,6 +885,7 @@ class EditTaskActivity : BaseActivity() {
     }
 
     private fun save(markDone: Boolean? = null) {
+        if (saving) return
         val name = title.text?.toString()?.trim().orEmpty()
         if (name.isEmpty()) { title.requestFocus(); return }
         val rep = Repeat.entries[repeatIndex]
@@ -901,11 +915,13 @@ class EditTaskActivity : BaseActivity() {
         // stays pending instead of jumping to the next month.
         val oldWhen = old?.let { LocalDateTime.ofInstant(Instant.ofEpochMilli(it.dueAt), ZoneId.systemDefault()) }
         val sameWhen = oldWhen != null && (if (rep.dateFromRule()) oldWhen.toLocalTime() == whenAt.toLocalTime() else oldWhen == whenAt)
-        if (old != null && !old.done && sameWhen && old.repeat == rep &&
+        // A completed task keeps being completed: only its text and details change.
+        if (old != null && sameWhen && old.repeat == rep &&
             (!rep.usesWorkdayRule() || old.workday == rule) && old.endOffset == offset
         ) {
             // The alarm may have rung or been snoozed while this form was open: keep what it is now.
-            val current = TaskDb.get(this).get(old.id)?.takeIf { !it.done && it.dueAt == old.dueAt } ?: old
+            val current = TaskDb.get(this).get(old.id)?.takeIf { it.done == old.done && it.dueAt == old.dueAt } ?: old
+            saving = true
             val task = TaskDb.get(this).save(
                 current.copy(
                     title = name,
@@ -927,8 +943,9 @@ class EditTaskActivity : BaseActivity() {
             return
         }
 
-        // First occurrence (moved to a working day if asked) that is still in the future.
-        var due = if (rep == Repeat.NONE) startMs else Recurrence.nextAfter(startMs, rep, now - 1, rule, endOffset, keepThisPeriod = true)!!
+        // First occurrence (moved to a working day if asked) that is still in the future; a paused task stays paused.
+        val pausedTo = old?.takeIf { rep != Repeat.NONE && it.isPaused(now) }?.pausedUntil ?: 0L
+        var due = if (rep == Repeat.NONE) startMs else Recurrence.nextAfter(startMs, rep, maxOf(now, pausedTo) - 1, rule, endOffset, keepThisPeriod = true)!!
         if (due <= now) {
             if (rep == Repeat.NONE) {
                 AlertDialog.Builder(this)
@@ -954,6 +971,7 @@ class EditTaskActivity : BaseActivity() {
             }
         }
 
+        saving = true
         val base = existing ?: Task(title = name, startAt = startMs, dueAt = due)
         val task = TaskDb.get(this).save(
             base.copy(
@@ -973,6 +991,7 @@ class EditTaskActivity : BaseActivity() {
                 labels = labels.toList(), attachments = attachments.toList(), snoozeCount = 0,
                 rangFor = 0,
                 advanceShownFor = 0,
+                pausedUntil = pausedTo,
                 workday = rule,
                 endOffset = offset,
             )
@@ -1002,7 +1021,7 @@ class EditTaskActivity : BaseActivity() {
 
     /** After a successful save: files taken off the task are deleted for good; a new task's choices are remembered. */
     private fun commitEdit(isNew: Boolean) {
-        removedFiles.forEach { Attachments.delete(this, it) }
+        removedFiles.forEach { Attachments.touch(this, it) } // a copy of this task may still use them
         removedFiles.clear(); addedFiles.clear()
         if (isNew) FormMemory.save(this, important.isChecked, priority, advances, remindType)
     }

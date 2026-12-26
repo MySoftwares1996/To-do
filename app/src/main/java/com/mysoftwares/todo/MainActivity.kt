@@ -43,7 +43,9 @@ class MainActivity : BaseActivity() {
     /** New problems for the banner; checked in the background when the app opens (not on every refresh). */
     private var problemCount = 0
     /** Each refresh gets a number; an older background load never overwrites a newer one. */
-    private var refreshGen = 0
+    @Volatile private var refreshGen = 0
+    /** The tasks the list was last built from. */
+    @Volatile private var shownTasks: List<Task>? = null
     private var filter = TaskFilter.ALL
     /** Filter by colour label (null = all). */
     private var labelFilter: String? = null
@@ -60,6 +62,10 @@ class MainActivity : BaseActivity() {
         override fun run() { refresh(); ticker.postDelayed(this, 60_000) }
     }
 
+    private var rowAnimator: RecyclerView.ItemAnimator? = null
+    /** A tab was opened: its rows slide in once they are loaded (the other tab's rows are not mixed in). */
+    private var tabOpening = false
+
     /** Select several tasks: ids of the selected ones. */
     private val selection = linkedSetOf<Long>()
     private var selecting = false
@@ -73,7 +79,7 @@ class MainActivity : BaseActivity() {
             when {
                 selecting -> stopSelect()
                 searchOpen -> toggleSearch()
-                filter != TaskFilter.ALL || onlyDay != null || labelFilter != null || dateRange != null || dateRange != null -> {
+                filter != TaskFilter.ALL || onlyDay != null || labelFilter != null || dateRange != null -> {
                     filter = TaskFilter.ALL; onlyDay = null; labelFilter = null; dateRange = null
                     buildFilterChips(); refresh()
                 }
@@ -87,7 +93,7 @@ class MainActivity : BaseActivity() {
     /** Back is handled here only while there is something to go back from; on Today it exits normally. */
     private fun updateBackState() {
         backHandler.isEnabled = selecting || searchOpen || filter != TaskFilter.ALL || onlyDay != null || labelFilter != null ||
-            onSettings || tab != Tab.TODAY
+            dateRange != null || onSettings || tab != Tab.TODAY
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -153,7 +159,8 @@ class MainActivity : BaseActivity() {
         adapter.onSelectHistory = { h -> if (!histSelection.remove(h.id)) histSelection += h.id; updateSelect() }
         list.layoutManager = LinearLayoutManager(this)
         list.adapter = adapter
-        list.itemAnimator?.apply { addDuration = 240; removeDuration = 200; moveDuration = 260; changeDuration = 160 }
+        list.setHasFixedSize(true) // its size never depends on the rows: no full layout pass when they change
+        rowAnimator = list.itemAnimator?.apply { addDuration = 240; removeDuration = 200; moveDuration = 260; changeDuration = 160 }
         findViewById<View>(R.id.fab_add).softPress(0.92f)
 
         buildFilterChips()
@@ -204,11 +211,23 @@ class MainActivity : BaseActivity() {
         search.visibility = if (searchOpen) View.VISIBLE else View.GONE
         updateBackState()
         invalidateOptionsMenu()
+        tabOpening = true
+        list.animate().cancel()
+        list.alpha = 0f
         refresh()
-        list.scrollToPosition(0)
-        // Live animation: the list slides in and tasks drop in one after another.
-        animateIn(list)
-        list.scheduleLayoutAnimation()
+    }
+
+    /** Puts the rows on screen. A tab that was just opened starts at the top and slides in; otherwise only changes move. */
+    private fun showRows(rows: List<Row>) {
+        if (!tabOpening) { adapter.submitList(rows); return }
+        tabOpening = false
+        list.itemAnimator = null
+        adapter.submitList(rows) {
+            list.scrollToPosition(0)
+            animateIn(list)
+            list.scheduleLayoutAnimation()
+            list.post { list.itemAnimator = rowAnimator }
+        }
     }
 
     private fun showSettings() {
@@ -229,11 +248,17 @@ class MainActivity : BaseActivity() {
 
     // ---- Settings tab (short list; details are one tap deeper) ----
 
+    /** What the Settings page shows now; it is only built again when one of these changes. */
+    private var settingsShown: Any? = null
+
     private fun refreshSettings() {
+        val shown = listOf(Reliability.problemCount(this), AppLock.enabled(this), Backup.isOn(this))
+        if (shown == settingsShown) return
+        settingsShown = shown
         val list = IosList(this, findViewById(R.id.settings_content))
         list.clear()
         val accent = com.google.android.material.color.MaterialColors.getColor(list.root, androidx.appcompat.R.attr.colorPrimary)
-        val problems = Reliability.problemCount(this)
+        val problems = shown[0] as Int
 
         val dd = resources.displayMetrics.density
         fun pill(text: String, fg: Int, bg: Int, onTap: () -> Unit) = com.google.android.material.button.MaterialButton(this).apply {
@@ -443,7 +468,7 @@ class MainActivity : BaseActivity() {
             bg({
                 val uri = android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, latest.first)
                 val parsed = Backup.readFull(this, uri)
-                Backup.restore(this, parsed.tasks, replace = true)
+                Backup.restore(this, parsed.tasks, replace = true, history = parsed.history)
                 Backup.restoreExtras(this, parsed.text, true)
             }) {
                 main.edit().putBoolean("db_bad", false).apply()
@@ -463,7 +488,8 @@ class MainActivity : BaseActivity() {
             AlarmScheduler.rescheduleAll(this)
             TaskWidget.refresh(this)
             val n = Reliability.newProblemCount(this)
-            runOnUiThread { if (problemCount != n) { problemCount = n; refresh() } }
+            val changed = TaskDb.get(this).all() !== shownTasks // changed while the list was loading (new ring time, new holiday…)
+            runOnUiThread { if (problemCount != n || changed) { problemCount = n; refresh() } }
         }
         ticker.removeCallbacks(tick)
         tick.run()
@@ -493,23 +519,29 @@ class MainActivity : BaseActivity() {
     private fun refresh() {
         val gen = ++refreshGen
         val t = tab; val q = query; val problems = problemCount; val f = filter; val day = onlyDay; val lbl = labelFilter; val rng = dateRange
-        io.execute {
+        AppExecutors.list.execute {
+            if (gen != refreshGen) return@execute // typing fast: only the last one is worked out
             val db = TaskDb.get(this)
             val tasks = db.all()
+            shownTasks = tasks
             // Completed dates of repeating tasks (last 60 days, since the last "Clear completed").
             val history = db.recentHistory(maxOf(AlarmPrefs.doneClearedAt(this), System.currentTimeMillis() - 60L * 24 * 3600_000))
             val rows = TaskAdapter.buildRows(tasks, t, problems, q, history, f, day, lbl, rng)
-            val labelNames = Labels.all(this, tasks).filter { n -> tasks.any { it.labels.any { l -> l.equals(n, true) } } }
+            val inUse = tasks.flatMapTo(HashSet()) { x -> x.labels.map { it.lowercase() } }
+            val labelNames = Labels.all(this, tasks).filter { it.lowercase() in inUse }
             // Days with tasks for the week strip (tomorrow .. +7 days)
             val zone = java.time.ZoneId.systemDefault()
-            val busy = tasks.filter { !it.done }.map { java.time.Instant.ofEpochMilli(it.dueAt).atZone(zone).toLocalDate() }.toSet()
+            val today = java.time.LocalDate.now()
+            fun startOf(d: java.time.LocalDate) = d.atStartOfDay(zone).toInstant().toEpochMilli()
+            val startToday = startOf(today)
+            val endToday = startOf(today.plusDays(1))
+            val stripEnd = startOf(today.plusDays(8))
+            val busy = tasks.filter { !it.done && it.dueAt in endToday until stripEnd }
+                .mapTo(HashSet()) { java.time.Instant.ofEpochMilli(it.dueAt).atZone(zone).toLocalDate() }
             val summary = TaskAdapter.summary(tasks, t, q, history)
             val now = System.currentTimeMillis()
             val overdue = tasks.count { !it.done && it.dueAt < now }
             // Today's progress: done today / (done today + still to do today or overdue)
-            val zoneId = java.time.ZoneId.systemDefault()
-            val startToday = java.time.LocalDate.now().atStartOfDay(zoneId).toInstant().toEpochMilli()
-            val endToday = startToday + 24 * 3600_000L
             val doneToday = db.recentHistory(startToday).count { it.doneAt >= startToday }
             val leftToday = tasks.count { !it.done && it.dueAt < endToday }
             runOnUiThread {
@@ -517,7 +549,7 @@ class MainActivity : BaseActivity() {
                 if (lbl != null && labelNames.none { it.equals(lbl, true) } && labelFilter == lbl) { labelFilter = null; refresh() }
                 if (labelNames != knownLabels) { knownLabels = labelNames; buildFilterChips() }
                 adapter.setHighlight(q)
-                adapter.submitList(rows)
+                showRows(rows)
                 if (!onSettings && !selecting) setHeader(null, summary)
                 buildWeekStrip(busy)
                 // Red badge on the Today tab = number of overdue tasks.
@@ -531,11 +563,16 @@ class MainActivity : BaseActivity() {
         if (onSettings) refreshSettings()
     }
 
+    private var stripShown: Any? = null
+
     /** Upcoming: the next 7 days as a strip. Dot = tasks that day, grey = off day. Tap = show only that day. */
     private fun buildWeekStrip(busy: Set<java.time.LocalDate>) {
         val strip = findViewById<android.widget.LinearLayout>(R.id.week_strip)
         if (onSettings || tab != Tab.UPCOMING) { strip.visibility = View.GONE; return }
         strip.visibility = View.VISIBLE
+        val shown = listOf(java.time.LocalDate.now(), onlyDay, busy, (1..7L).map { WorkDays.isWorkingDay(java.time.LocalDate.now().plusDays(it)) })
+        if (shown == stripShown) return // nothing changed: the strip stays as it is
+        stripShown = shown
         strip.removeAllViews()
         val d = resources.displayMetrics.density
         val accent = com.google.android.material.color.MaterialColors.getColor(strip, androidx.appcompat.R.attr.colorPrimary)
@@ -688,21 +725,7 @@ class MainActivity : BaseActivity() {
             .setTitle(getString(R.string.ovd_move_title))
             .setMessage(getString(R.string.ovd_move_msg))
             .setPositiveButton(getString(R.string.ovd_move_yes)) { _, _ ->
-                bg({
-                    val now = System.currentTimeMillis()
-                    val list = TaskDb.get(this).all().filter { !it.done && it.dueAt < now }
-                        .sortedWith(compareByDescending<Task> { it.priority.ordinal }.thenBy { it.dueAt })
-                    // Each task takes the next free time inside the working hours; times given out here count as taken.
-                    val given = mutableListOf<Long>()
-                    list.forEach { t ->
-                        val at = Slots.upcoming(this, t.id, 1, extraTaken = given).firstOrNull() ?: (now + 3_600_000L)
-                        given += at
-                        AlarmScheduler.schedule(this, TaskDb.get(this).save(
-                            t.copy(dueAt = at, snoozeUntil = 0, rangFor = 0, advanceShownFor = at, autoRepeat = false)
-                        ))
-                    }
-                    list.size
-                }) { n -> refresh(); toast(getString(R.string.ovd_moved, n)) }
+                bg({ TaskActions.moveOverdue(this) }) { n -> refresh(); toast(getString(R.string.ovd_moved, n)) }
             }
             .setNegativeButton(getString(R.string.ui_cancel), null)
             .show()
@@ -1284,13 +1307,17 @@ class MainActivity : BaseActivity() {
         }
     }
 
-    private fun clearCompleted() {
-        val tasks = TaskDb.get(this).all()
-        val done = tasks.filter { it.done }
-        val shown = TaskAdapter.doneItems(tasks, TaskDb.get(this).recentHistory(
+    private fun clearCompleted() = bg({
+        val db = TaskDb.get(this)
+        val tasks = db.all()
+        tasks.filter { it.done } to TaskAdapter.doneItems(tasks, db.recentHistory(
             maxOf(AlarmPrefs.doneClearedAt(this), System.currentTimeMillis() - 60L * 24 * 3600_000)
         )).size
-        if (shown == 0) { toast(getString(R.string.msg_no_completed_tasks)); return }
+    }) { (done, shown) ->
+        if (shown == 0) toast(getString(R.string.msg_no_completed_tasks)) else confirmClear(done, maxOf(shown, done.size))
+    }
+
+    private fun confirmClear(done: List<Task>, shown: Int) {
         AlertDialog.Builder(this)
             .setTitle(getString(R.string.msg_clear_completed))
             .setMessage(getString(R.string.done_clear_msg, shown))
@@ -1298,8 +1325,9 @@ class MainActivity : BaseActivity() {
                 // Repeating tasks stay (they are on their next date); their past dates leave the list
                 // but stay in the monthly report.
                 val before = AlarmPrefs.doneClearedAt(this)
+                val db = TaskDb.get(this)
                 bg({
-                    TaskDb.get(this).inTransaction { done.forEach { TaskActions.delete(this, it.id) } }
+                    db.inTransaction { done.forEach { TaskActions.delete(this, it.id) } }
                     AlarmPrefs.setDoneClearedAt(this, System.currentTimeMillis())
                 }) {
                     refresh()
@@ -1307,7 +1335,7 @@ class MainActivity : BaseActivity() {
                         .setAnchorView(R.id.bottom_nav)
                         .setAction(getString(R.string.main_undo)) {
                             bg({
-                                done.forEach { TaskDb.get(this).restore(it) }
+                                db.inTransaction { done.forEach { db.restore(it) } }
                                 AlarmPrefs.setDoneClearedAt(this, before)
                             }) { refresh() }
                         }

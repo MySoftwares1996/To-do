@@ -37,7 +37,20 @@ class ReportActivity : BaseActivity() {
             m.plusMonths(1).atDay(1).atStartOfDay(zone).toInstant().toEpochMilli()
     }
 
+    /** Six months of completed work are read in the background; the newest request wins. */
+    private var renderNo = 0
+
     private fun render() {
+        val no = ++renderNo
+        val months = (5L downTo 0L).map { month.minusMonths(it) }
+        AppExecutors.list.execute {
+            val db = TaskDb.get(this)
+            val perMonth = months.map { m -> range(m).let { (f, t) -> db.history(f, t) } }
+            runOnUiThread { if (no == renderNo && !isFinishing && !isDestroyed) show(months, perMonth) }
+        }
+    }
+
+    private fun show(months: List<YearMonth>, perMonth: List<List<TaskDb.Done>>) {
         list.clear()
         list.label(getString(R.string.msg_month))
         val g = list.group()
@@ -45,17 +58,10 @@ class ReportActivity : BaseActivity() {
         (0L until 12L).map { YearMonth.now().minusMonths(it) }.forEach { m ->
             g.row(fmt.format(m), if (m == month) "✓" else "") { month = m; render() }
         }
-        val (from, to) = range(month)
-        val done = TaskDb.get(this).history(from, to)
+        val done = perMonth.last()
         val late = done.count { !AlarmPrefs.isOnTime(this, it.dueAt, it.doneAt) }
         list.footer(getString(R.string.rep_footer, done.size, fmt.format(month)) + if (late > 0) getString(R.string.rep_footer_late, late) else ".")
         // On-time percentage of the last 6 months, and the tasks that are most often late
-        val months = (5L downTo 0L).map { month.minusMonths(it) }
-        val db = TaskDb.get(this)
-        val perMonth = months.map { m ->
-            val (f, t) = range(m)
-            db.history(f, t)
-        }
         list.label(getString(R.string.chart_title))
         val chart = BarChartView(this).apply {
             labels = months.map { DateTimeFormatter.ofPattern("MMM").format(it) }
@@ -83,15 +89,40 @@ class ReportActivity : BaseActivity() {
         }
         list.group().row(
             getString(R.string.report_share), titleColor = ContextCompat.getColor(this, R.color.brand), centered = true
-        ) { share(done) }
+        ) { makeAndShare { csvFile(done) } }
         list.spacer()
         list.group().row(
             getString(R.string.rep_share_pdf), titleColor = ContextCompat.getColor(this, R.color.brand), centered = true
-        ) { sharePdf(done) }
+        ) { makeAndShare { pdfFile(done) } }
     }
 
-    /** One-page-per-40-rows PDF: title, totals and a table of completed tasks. */
-    private fun sharePdf(done: List<TaskDb.Done>) {
+    private var making = false
+
+    /** Writes the file in the background (a busy month has many pages), then opens the share sheet. */
+    private fun makeAndShare(make: () -> File) {
+        if (making) return
+        making = true
+        val monthText = DateTimeFormatter.ofPattern("MMMM yyyy").format(month)
+        AppExecutors.net.execute {
+            val r = runCatching { FileProvider.getUriForFile(this, "$packageName.fileprovider", make()) }
+            runOnUiThread {
+                making = false
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                r.onSuccess { uri ->
+                    startActivity(Intent.createChooser(
+                        Intent(Intent.ACTION_SEND).setType(if (uri.path.orEmpty().endsWith(".pdf")) "application/pdf" else "text/csv")
+                            .putExtra(Intent.EXTRA_STREAM, uri)
+                            .putExtra(Intent.EXTRA_SUBJECT, getString(R.string.rep_subject, monthText))
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+                        getString(R.string.rep_share)
+                    ))
+                }.onFailure { TopToast.show(this, getString(R.string.backup_failed, it.message), long = true) }
+            }
+        }
+    }
+
+    /** PDF: title, totals and a table of completed tasks, 24 on each page. */
+    private fun pdfFile(done: List<TaskDb.Done>): File {
         val dt = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
         val monthText = DateTimeFormatter.ofPattern("MMMM yyyy").format(month)
         val pdf = android.graphics.pdf.PdfDocument()
@@ -112,6 +143,7 @@ class ReportActivity : BaseActivity() {
         val lateCount = done.count { !AlarmPrefs.isOnTime(this, it.dueAt, it.doneAt) }
         val perPage = 24 // room for completion notes
         val pages = maxOf(1, (done.size + perPage - 1) / perPage)
+        val chunks = done.chunked(perPage)
         for (pi in 0 until pages) {
             val page = pdf.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(w, h, pi + 1).create())
             val c = page.canvas
@@ -124,7 +156,7 @@ class ReportActivity : BaseActivity() {
             listOf(R.string.rep_col_task, R.string.rep_col_due, R.string.rep_col_done, R.string.rep_col_on_time)
                 .forEachIndexed { i, r -> c.drawText(getString(r), cols[i], y, head) }
             y += 6; c.drawLine(margin, y, w - margin, y, line); y += 14
-            done.drop(pi * perPage).take(perPage).forEach { d ->
+            chunks.getOrNull(pi).orEmpty().forEach { d ->
                 val onTime = AlarmPrefs.isOnTime(this, d.dueAt, d.doneAt)
                 c.drawText(fit(d.title, body, cols[1] - cols[0] - 8), cols[0], y, body)
                 c.drawText(fit(dt.format(Date(d.dueAt)), body, cols[2] - cols[1] - 6), cols[1], y, body)
@@ -138,18 +170,11 @@ class ReportActivity : BaseActivity() {
         }
         val dir = File(cacheDir, "reports").apply { mkdirs() }
         val file = File(dir, "OfficeToDo-${DateTimeFormatter.ofPattern("MMM-yyyy").format(month)}.pdf")
-        runCatching { file.outputStream().use { pdf.writeTo(it) } }
-        pdf.close()
-        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
-        startActivity(Intent.createChooser(
-            Intent(Intent.ACTION_SEND).setType("application/pdf").putExtra(Intent.EXTRA_STREAM, uri)
-                .putExtra(Intent.EXTRA_SUBJECT, getString(R.string.rep_subject, monthText))
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
-            getString(R.string.rep_share)
-        ))
+        try { file.outputStream().use { pdf.writeTo(it) } } finally { pdf.close() }
+        return file
     }
 
-    private fun share(done: List<TaskDb.Done>) {
+    private fun csvFile(done: List<TaskDb.Done>): File {
         val dt = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
         fun q(s: String) = "\"" + s.replace("\"", "\"\"") + "\""
         val csv = buildString {
@@ -166,13 +191,7 @@ class ReportActivity : BaseActivity() {
         dir.listFiles()?.forEach { it.delete() }
         val file = File(dir, "OfficeToDo-${DateTimeFormatter.ofPattern("MMM-yyyy").format(month)}.csv")
         file.writeText("﻿" + csv) // BOM so Excel shows ₹ and other symbols correctly
-        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
-        startActivity(Intent.createChooser(
-            Intent(Intent.ACTION_SEND).setType("text/csv").putExtra(Intent.EXTRA_STREAM, uri)
-                .putExtra(Intent.EXTRA_SUBJECT, getString(R.string.rep_subject, DateTimeFormatter.ofPattern("MMMM yyyy").format(month)))
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
-            getString(R.string.rep_share)
-        ))
+        return file
     }
 
     override fun onSupportNavigateUp(): Boolean { finish(); return true }

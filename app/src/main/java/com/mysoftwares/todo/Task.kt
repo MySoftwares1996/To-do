@@ -267,14 +267,42 @@ object Recurrence {
         if (!repeat.usesWorkdayRule() || repeat == Repeat.DAILY || rule == WorkdayRule.SAME_DAY || rule == WorkdayRule.SKIP) return ms
         var z = ZonedDateTime.ofInstant(Instant.ofEpochMilli(ms), ZoneId.systemDefault())
         var guard = 0
-        while (!WorkDays.isWorkingDay(z.toLocalDate()) && guard++ < 14) {
+        while (!WorkDays.isWorkingDay(z.toLocalDate()) && guard++ < MAX_SHIFT_DAYS) {
             z = if (rule == WorkdayRule.PREVIOUS) z.minusDays(1) else z.plusDays(1)
         }
         return z.toInstant().toEpochMilli()
     }
 
-    /** First (adjusted) occurrence strictly after [after], counting from k = 0. Null for one-time tasks. */
+    /** The furthest a date is moved to find a working day (long leave plus holidays). */
+    private const val MAX_SHIFT_DAYS = 60
+
     /**
+     * An occurrence number that is safely before [after], so a task that started years ago is not counted
+     * day by day from its first date. Dates up to [MAX_SHIFT_DAYS] earlier are still looked at, because the
+     * working-day rule may move them past [after].
+     */
+    private fun firstToCheck(start: Long, repeat: Repeat, after: Long, param: Int): Long {
+        val zone = ZoneId.systemDefault()
+        val s = ZonedDateTime.ofInstant(Instant.ofEpochMilli(start), zone).toLocalDate()
+        val to = ZonedDateTime.ofInstant(Instant.ofEpochMilli(after), zone).toLocalDate().minusDays(MAX_SHIFT_DAYS + 3L)
+        if (!to.isAfter(s)) return 0
+        val n = param.coerceAtLeast(1).toLong()
+        val days = java.time.temporal.ChronoUnit.DAYS.between(s, to)
+        val months = java.time.temporal.ChronoUnit.MONTHS.between(s, to)
+        return (when (repeat) {
+            Repeat.NONE -> 0
+            Repeat.DAILY -> days
+            Repeat.WEEKLY -> days / 7
+            Repeat.EVERY_N_DAYS -> days / n
+            Repeat.EVERY_N_WEEKS -> days / (7 * n)
+            Repeat.MONTHLY, Repeat.MONTH_END, Repeat.MONTH_WORKDAY -> months - 1
+            Repeat.QUARTERLY, Repeat.QUARTER_END -> months / 3 - 1
+            Repeat.YEARLY -> months / 12 - 1
+        } - 1).coerceAtLeast(0)
+    }
+
+    /**
+     * First (adjusted) occurrence strictly after [after]. Null for one-time tasks.
      * [keepThisPeriod]: used when a task is saved. If "Previous working day" moved this
      * period's date into the past (e.g. Sun 29 → Sat 28 9:00 and it is already 9:15), ring on
      * the real date instead of skipping the whole month.
@@ -284,12 +312,13 @@ object Recurrence {
         keepThisPeriod: Boolean = false,
     ): Long? {
         if (repeat == Repeat.NONE) return null
-        var k = 0L
+        var k = firstToCheck(start, repeat, after, endOffset)
+        var skipped = 0
         while (true) {
             val nominal = occurrence(start, repeat, k, endOffset)
-            // "Working days only": skip weekly offs, holidays and leave entirely.
-            if (rule == WorkdayRule.SKIP && !WorkDays.isWorkingDay(
-                    Instant.ofEpochMilli(nominal).atZone(ZoneId.systemDefault()).toLocalDate()) && k < 100_000
+            // "Working days only" (daily tasks only): skip weekly offs, holidays and leave entirely.
+            if (repeat == Repeat.DAILY && rule == WorkdayRule.SKIP && !WorkDays.isWorkingDay(
+                    Instant.ofEpochMilli(nominal).atZone(ZoneId.systemDefault()).toLocalDate()) && skipped++ < 100_000
             ) { k++; continue }
             val t = adjust(nominal, repeat, rule)
             if (t > after) return t

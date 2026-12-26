@@ -11,14 +11,15 @@ import android.database.sqlite.SQLiteOpenHelper
  * ring even right after a reboot, before the phone is unlocked.
  */
 class TaskDb private constructor(private val appContext: Context) :
-    SQLiteOpenHelper(appContext.createDeviceProtectedStorageContext(), "tasks.db", null, 9) {
+    SQLiteOpenHelper(appContext.createDeviceProtectedStorageContext(), "tasks.db", null, 10) {
 
     /**
      * Keep the widget, app-icon count and backup in sync. Several quick changes
      * (ticking a few tasks) are batched into one update 0.7 s after the last one.
      */
     private fun changed() {
-        cache = null
+        sorted = null
+        if (inBatch) { batchChanged = true; return } // many changes in one step: announced once, at the end
         Backup.scheduleAuto(appContext)
         synchronized(this) {
             pendingSync?.cancel(false)
@@ -72,6 +73,13 @@ class TaskDb private constructor(private val appContext: Context) :
             )"""
         )
         createHistory(db)
+        createIndexes(db)
+    }
+
+    /** The Done tab, the report and Undo look up completions by date and by task. */
+    private fun createIndexes(db: SQLiteDatabase) {
+        db.execSQL("CREATE INDEX IF NOT EXISTS history_done_at ON history(done_at)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS history_task ON history(task_id)")
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -97,6 +105,7 @@ class TaskDb private constructor(private val appContext: Context) :
             db.execSQL("ALTER TABLE tasks ADD COLUMN labels TEXT NOT NULL DEFAULT ''")
             db.execSQL("ALTER TABLE tasks ADD COLUMN attachments TEXT NOT NULL DEFAULT ''")
         }
+        if (oldVersion < 10) createIndexes(db)
     }
 
     /** One row per completed occurrence – used by the monthly report. */
@@ -173,14 +182,45 @@ class TaskDb private constructor(private val appContext: Context) :
             }
         }
 
-    /** All tasks, kept in memory until the next change (widget, badge, summary and list share it). */
-    @Volatile private var cache: List<Task>? = null
-
+    /** Due time of the newest completed date of a task, or 0. */
     @Synchronized
-    fun all(): List<Task> = cache ?:
-        readableDatabase.query("tasks", null, null, null, null, null, "done ASC, due_at ASC").use { c ->
-            buildList { while (c.moveToNext()) add(c.toTask()) }
-        }.also { cache = it }
+    fun lastDoneDue(taskId: Long): Long =
+        readableDatabase.rawQuery("SELECT due_at FROM history WHERE task_id = ? ORDER BY id DESC LIMIT 1", arrayOf(taskId.toString()))
+            .use { if (it.moveToFirst()) it.getLong(0) else 0 }
+
+    /** Puts completions from a backup back (the report and the Done tab). */
+    @Synchronized
+    fun addHistory(rows: List<Done>) = inTransaction {
+        val db = writableDatabase
+        rows.forEach { h ->
+            db.insert("history", null, ContentValues().apply {
+                put("task_id", h.taskId); put("title", h.title); put("category", "")
+                put("due_at", h.dueAt); put("done_at", h.doneAt); put("note", h.note)
+            })
+        }
+    }
+
+    /**
+     * Every task by id, read once and then kept in step with each change, so ticking one task never
+     * reads the whole table again. [sorted] is the same tasks in list order, rebuilt when it is next asked for.
+     */
+    private var byId: HashMap<Long, Task>? = null
+    @Volatile private var sorted: List<Task>? = null
+    private var inBatch = false
+    private var batchChanged = false
+
+    private fun loaded(): HashMap<Long, Task> = byId ?: HashMap<Long, Task>().also { map ->
+        readableDatabase.query("tasks", null, null, null, null, null, null).use { c ->
+            val read = reader(c)
+            while (c.moveToNext()) read(c).let { map[it.id] = it }
+        }
+        byId = map
+    }
+
+    /** All tasks: pending first, then by due time (widget, badge, summary and list share this list). */
+    fun all(): List<Task> = sorted ?: synchronized(this) {
+        sorted ?: loaded().values.sortedWith(compareBy<Task> { it.done }.thenBy { it.dueAt }.thenBy { it.id }).also { sorted = it }
+    }
 
     /**
      * Runs [block] (many saves / deletes) as ONE database step: all of it or none of it, and much
@@ -188,14 +228,21 @@ class TaskDb private constructor(private val appContext: Context) :
      */
     @Synchronized
     fun <T> inTransaction(block: () -> T): T {
+        if (inBatch) return block() // already part of a bigger step
         val db = writableDatabase
         db.beginTransaction()
+        inBatch = true; batchChanged = false
+        var ok = false
         try {
             val result = block()
             db.setTransactionSuccessful()
+            ok = true
             return result
         } finally {
             db.endTransaction()
+            inBatch = false
+            if (!ok) { byId = null; sorted = null } // rolled back: read the real contents again
+            if (ok && batchChanged) changed()
         }
     }
 
@@ -212,9 +259,9 @@ class TaskDb private constructor(private val appContext: Context) :
     }
 
     @Synchronized
-    fun get(id: Long): Task? =
+    fun get(id: Long): Task? = byId?.let { return it[id] } ?:
         readableDatabase.query("tasks", null, "id=?", arrayOf(id.toString()), null, null, null).use { c ->
-            if (c.moveToFirst()) c.toTask() else null
+            if (c.moveToFirst()) reader(c)(c) else null
         }
 
     /** Inserts (id == 0) or updates. Returns the saved task with its id. */
@@ -224,11 +271,19 @@ class TaskDb private constructor(private val appContext: Context) :
         val saved = if (t.id == 0L) {
             t.copy(id = writableDatabase.insertOrThrow("tasks", null, v))
         } else {
-            writableDatabase.update("tasks", v, "id=?", arrayOf(t.id.toString()))
+            // Deleted meanwhile: nothing to update, and it must not come back in the list.
+            if (writableDatabase.update("tasks", v, "id=?", arrayOf(t.id.toString())) == 0) return t
             t
         }
-        changed()
+        remember(saved)
         return saved
+    }
+
+    /** Keeps the copy in memory the same as the row just written. */
+    private fun remember(t: Task) {
+        val clean = t.advances.filter { it > 0 }.distinct().sorted()
+        byId?.put(t.id, if (clean == t.advances) t else t.copy(advances = clean))
+        changed()
     }
 
     /** Puts back an exact earlier copy of a task (used by Undo, also after delete). */
@@ -236,7 +291,7 @@ class TaskDb private constructor(private val appContext: Context) :
     fun restore(t: Task): Task {
         val v = values(t).apply { put("id", t.id) }
         writableDatabase.insertWithOnConflict("tasks", null, v, SQLiteDatabase.CONFLICT_REPLACE)
-        changed()
+        remember(t)
         return t
     }
 
@@ -269,33 +324,60 @@ class TaskDb private constructor(private val appContext: Context) :
     @Synchronized
     fun delete(id: Long) {
         writableDatabase.delete("tasks", "id=?", arrayOf(id.toString()))
+        byId?.remove(id)
         changed()
     }
 
-    private fun Cursor.toTask() = Task(
-        id = getLong(getColumnIndexOrThrow("id")),
-        title = getString(getColumnIndexOrThrow("title")),
-        notes = getString(getColumnIndexOrThrow("notes")),
-        startAt = getLong(getColumnIndexOrThrow("start_at")),
-        dueAt = getLong(getColumnIndexOrThrow("due_at")),
-        repeat = runCatching { Repeat.valueOf(getString(getColumnIndexOrThrow("repeat"))) }.getOrDefault(Repeat.NONE),
-        important = getInt(getColumnIndexOrThrow("important")) == 1,
-        advances = parseAdvances(getString(getColumnIndexOrThrow("advance_list")), getInt(getColumnIndexOrThrow("advance_min"))),
-        remindType = runCatching { RemindType.valueOf(getString(getColumnIndexOrThrow("remind_type"))) }.getOrDefault(RemindType.ALARM),
-        priority = runCatching { Priority.valueOf(getString(getColumnIndexOrThrow("priority"))) }.getOrDefault(Priority.NONE),
-        endOffset = getInt(getColumnIndexOrThrow("end_offset")),
-        autoRepeat = getInt(getColumnIndexOrThrow("snooze_auto")) == 1,
-        checklist = Checklist.fromJson(getString(getColumnIndexOrThrow("checklist"))),
-        done = getInt(getColumnIndexOrThrow("done")) == 1,
-        snoozeUntil = getLong(getColumnIndexOrThrow("snooze_until")),
-        rangFor = getLong(getColumnIndexOrThrow("rang_for")),
-        advanceShownFor = getLong(getColumnIndexOrThrow("advance_shown_for")),
-        workday = runCatching { WorkdayRule.valueOf(getString(getColumnIndexOrThrow("workday"))) }.getOrDefault(WorkdayRule.SAME_DAY),
-        pausedUntil = getLong(getColumnIndexOrThrow("paused_until")),
-        snoozeCount = getInt(getColumnIndexOrThrow("snooze_count")),
-        labels = StrList.fromJson(getString(getColumnIndexOrThrow("labels"))),
-        attachments = StrList.fromJson(getString(getColumnIndexOrThrow("attachments"))),
-    )
+    /** Looks the columns up once and returns a function that reads the row the cursor is on (fast for long lists). */
+    private fun reader(cursor: Cursor): (Cursor) -> Task {
+        val cId = cursor.getColumnIndexOrThrow("id")
+        val cTitle = cursor.getColumnIndexOrThrow("title")
+        val cNotes = cursor.getColumnIndexOrThrow("notes")
+        val cStartAt = cursor.getColumnIndexOrThrow("start_at")
+        val cDueAt = cursor.getColumnIndexOrThrow("due_at")
+        val cRepeat = cursor.getColumnIndexOrThrow("repeat")
+        val cImportant = cursor.getColumnIndexOrThrow("important")
+        val cAdvanceList = cursor.getColumnIndexOrThrow("advance_list")
+        val cAdvanceMin = cursor.getColumnIndexOrThrow("advance_min")
+        val cRemindType = cursor.getColumnIndexOrThrow("remind_type")
+        val cPriority = cursor.getColumnIndexOrThrow("priority")
+        val cEndOffset = cursor.getColumnIndexOrThrow("end_offset")
+        val cSnoozeAuto = cursor.getColumnIndexOrThrow("snooze_auto")
+        val cChecklist = cursor.getColumnIndexOrThrow("checklist")
+        val cDone = cursor.getColumnIndexOrThrow("done")
+        val cSnoozeUntil = cursor.getColumnIndexOrThrow("snooze_until")
+        val cRangFor = cursor.getColumnIndexOrThrow("rang_for")
+        val cAdvanceShownFor = cursor.getColumnIndexOrThrow("advance_shown_for")
+        val cWorkday = cursor.getColumnIndexOrThrow("workday")
+        val cPausedUntil = cursor.getColumnIndexOrThrow("paused_until")
+        val cSnoozeCount = cursor.getColumnIndexOrThrow("snooze_count")
+        val cLabels = cursor.getColumnIndexOrThrow("labels")
+        val cAttachments = cursor.getColumnIndexOrThrow("attachments")
+        return { c -> Task(
+            id = c.getLong(cId),
+            title = c.getString(cTitle),
+            notes = c.getString(cNotes),
+            startAt = c.getLong(cStartAt),
+            dueAt = c.getLong(cDueAt),
+            repeat = runCatching { Repeat.valueOf(c.getString(cRepeat)) }.getOrDefault(Repeat.NONE),
+            important = c.getInt(cImportant) == 1,
+            advances = parseAdvances(c.getString(cAdvanceList), c.getInt(cAdvanceMin)),
+            remindType = runCatching { RemindType.valueOf(c.getString(cRemindType)) }.getOrDefault(RemindType.ALARM),
+            priority = runCatching { Priority.valueOf(c.getString(cPriority)) }.getOrDefault(Priority.NONE),
+            endOffset = c.getInt(cEndOffset),
+            autoRepeat = c.getInt(cSnoozeAuto) == 1,
+            checklist = Checklist.fromJson(c.getString(cChecklist)),
+            done = c.getInt(cDone) == 1,
+            snoozeUntil = c.getLong(cSnoozeUntil),
+            rangFor = c.getLong(cRangFor),
+            advanceShownFor = c.getLong(cAdvanceShownFor),
+            workday = runCatching { WorkdayRule.valueOf(c.getString(cWorkday)) }.getOrDefault(WorkdayRule.SAME_DAY),
+            pausedUntil = c.getLong(cPausedUntil),
+            snoozeCount = c.getInt(cSnoozeCount),
+            labels = StrList.fromJson(c.getString(cLabels)),
+            attachments = StrList.fromJson(c.getString(cAttachments)),
+        ) }
+    }
 
     private fun parseAdvances(list: String, single: Int): List<Int> {
         val parsed = list.split(",").mapNotNull { it.trim().toIntOrNull() }.filter { it > 0 }.distinct().sorted()

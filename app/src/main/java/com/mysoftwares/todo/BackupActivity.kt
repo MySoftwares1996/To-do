@@ -36,18 +36,33 @@ class BackupActivity : BaseActivity() {
 
     /** "Save a copy…": writes an extra backup file without changing the automatic one. */
     private val copyFile = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        val password = pendingPassword
+        pendingPassword = null
         if (uri != null) io.execute {
-            val r = runCatching { Backup.writeTo(this, uri, pendingPassword) }
-            pendingPassword = null
+            val r = runCatching {
+                // The phone closed the app while the file was being chosen: the password is gone, so nothing is written.
+                if (wantsPassword && password == null) error(getString(R.string.pw_again))
+                Backup.writeTo(this, uri, password)
+            }
             runOnUiThread {
-                TopToast.show(this, if (r.isSuccess) getString(R.string.backup_copy_saved) else getString(R.string.backup_failed, r.exceptionOrNull()?.message))
+                TopToast.show(this, if (r.isSuccess) getString(R.string.backup_copy_saved) else getString(R.string.backup_failed, r.exceptionOrNull()?.message), long = r.isFailure)
             }
         }
     }
 
     private lateinit var list: IosList
-    /** Password chosen for the file being saved (null = no password). */
-    private var pendingPassword: String? = null
+    companion object {
+        const val EXTRA_RESTORE_NOW = "restore_now"
+        /** Password chosen for the file being saved (null = no password). Kept while the file picker is open, also if this screen is rebuilt. */
+        private var pendingPassword: String? = null
+    }
+    /** The file being saved must have a password: it is never written without one by mistake. */
+    private var wantsPassword = false
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean("wants_password", wantsPassword)
+    }
 
     /** "Protect with a password?" Calls [then] with the password, or null for none. Cancel does nothing. */
     private fun askPassword(then: (String?) -> Unit) {
@@ -62,7 +77,11 @@ class BackupActivity : BaseActivity() {
             .setTitle(getString(R.string.pw_title))
             .setMessage(getString(R.string.pw_msg))
             .setView(box)
-            .setPositiveButton(getString(R.string.pw_protect)) { _, _ -> then(input.text.toString().takeIf { it.isNotBlank() }) }
+            .setPositiveButton(getString(R.string.pw_protect)) { _, _ -> 
+                // "Protect" with an empty box must not quietly save an open file.
+                val pw = input.text.toString()
+                if (pw.isBlank()) { TopToast.show(this, getString(R.string.pw_empty), long = true); askPassword(then) } else then(pw)
+            }
             .setNeutralButton(getString(R.string.pw_none)) { _, _ -> then(null) }
             .setNegativeButton(getString(R.string.ui_cancel), null)
             .show()
@@ -70,6 +89,7 @@ class BackupActivity : BaseActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        wantsPassword = savedInstanceState?.getBoolean("wants_password") ?: false
         setContentView(R.layout.activity_list)
         setTitle(R.string.backup_title)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
@@ -79,8 +99,6 @@ class BackupActivity : BaseActivity() {
             openFile.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*"))
         }
     }
-
-    companion object { const val EXTRA_RESTORE_NOW = "restore_now" }
 
     override fun onResume() {
         super.onResume()
@@ -143,7 +161,7 @@ class BackupActivity : BaseActivity() {
             if (tree != null && error == null) backupNow(tree) else pickFolder.launch(tree)
         }
         backup.row(getString(R.string.backup_save_copy), titleColor = accent) {
-            askPassword { pw -> pendingPassword = pw; copyFile.launch(Backup.fileNameNow()) }
+            askPassword { pw -> pendingPassword = pw; wantsPassword = pw != null; copyFile.launch(Backup.fileNameNow()) }
         }
         backup.row(getString(R.string.backup_share), titleColor = accent) { askPassword { pw -> share(pw) } }
 
@@ -199,7 +217,7 @@ class BackupActivity : BaseActivity() {
             val existing = TaskDb.get(this).all().map { it.title.trim().lowercase() to it.startAt }.toSet()
             val fresh = tasks.filter { (it.title.trim().lowercase() to it.startAt) !in existing }
             val saved = TaskDb.get(this).inTransaction { fresh.map { TaskDb.get(this).save(it) } }
-            saved.forEach { AlarmScheduler.schedule(this, it) }
+            AlarmScheduler.schedule(this, saved)
             runOnUiThread {
                 TopToast.show(this, getString(R.string.csv_added, fresh.size, tasks.size - fresh.size), long = true)
                 render()
@@ -326,7 +344,7 @@ class BackupActivity : BaseActivity() {
         io.execute {
             val r = runCatching { Backup.parseText(text) }
             runOnUiThread {
-                r.onSuccess { p -> confirmRestore(p.tasks, p.at, p.text) }
+                r.onSuccess { p -> confirmRestore(p) }
                     .onFailure { TopToast.show(this, it.message ?: getString(R.string.msg_could_not_read_the_file), long = true) }
             }
         }
@@ -360,7 +378,9 @@ class BackupActivity : BaseActivity() {
             .show()
     }
 
-    private fun confirmRestore(tasks: List<Task>, backupAt: Long = 0, text: String = "") {
+    private fun confirmRestore(p: Backup.Parsed) {
+        val tasks = p.tasks
+        val backupAt = p.at
         if (tasks.isEmpty()) {
             TopToast.show(this, getString(R.string.msg_this_backup_has_no_tasks), long = true); return
         }
@@ -379,21 +399,21 @@ class BackupActivity : BaseActivity() {
             .setNegativeButton(getString(R.string.ui_cancel), null)
         if (current == 0) {
             dialog.setMessage(from + preview + getString(R.string.msg_all_alarms_will_be_set_again))
-                .setPositiveButton(getString(R.string.ui_restore)) { _, _ -> doRestore(tasks, replace = true, text) }
+                .setPositiveButton(getString(R.string.ui_restore)) { _, _ -> doRestore(p, replace = true) }
         } else {
             dialog.setMessage(
                 from + preview + getString(R.string.restore_have, current)
             )
-                .setPositiveButton(getString(R.string.ui_add)) { _, _ -> doRestore(tasks, replace = false, text) }
-                .setNeutralButton(getString(R.string.msg_replace)) { _, _ -> doRestore(tasks, replace = true, text) }
+                .setPositiveButton(getString(R.string.ui_add)) { _, _ -> doRestore(p, replace = false) }
+                .setNeutralButton(getString(R.string.msg_replace)) { _, _ -> doRestore(p, replace = true) }
         }
         dialog.show()
     }
 
-    private fun doRestore(tasks: List<Task>, replace: Boolean, text: String) {
+    private fun doRestore(p: Backup.Parsed, replace: Boolean) {
         io.execute {
             val result = runCatching {
-                Backup.restore(this, tasks, replace).also { runCatching { Backup.restoreExtras(this, text, replace) } }
+                Backup.restore(this, p.tasks, replace, p.history).also { runCatching { Backup.restoreExtras(this, p.text, replace) } }
             }
             runOnUiThread {
                 result.onSuccess { n ->

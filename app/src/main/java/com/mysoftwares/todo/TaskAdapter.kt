@@ -45,7 +45,8 @@ enum class TaskFilter(private val labelRes: Int) {
 /** A row in the list. */
 sealed class Row {
     data class Banner(val problems: Int) : Row()
-    data class Summary(val text: String) : Row()
+    /** [key]: section it belongs to ("… and 120 more"). */
+    data class Summary(val text: String, val key: String = "") : Row()
     /** [action]: optional tappable text on the right instead of the count (e.g. "Move all to today"). */
     data class Header(val key: String, val title: String, val count: Int, val colorRes: Int?, val action: String? = null) : Row()
     /** [history] is set for a completed date of a repeating task; [task] then shows that date. */
@@ -53,6 +54,8 @@ sealed class Row {
         val task: Task, val first: Boolean, val last: Boolean, val history: TaskDb.Done? = null, val nextDue: Long = 0,
         /** Completion note shown on Done rows. */
         val doneNote: String = "",
+        /** Texts that depend on the clock. They are part of the row, so a row is redrawn when "in 21 min" changes. */
+        val time: String = "", val ring: String? = null, val stepRing: String? = null, val overdue: Boolean = false,
     ) : Row()
     data class Empty(val text: String) : Row()
 }
@@ -87,7 +90,7 @@ class TaskAdapter(
         val t = q.trim()
         if (t == highlight) return
         highlight = t
-        if (itemCount > 0) notifyItemRangeChanged(0, itemCount)
+        if (itemCount > 0) notifyItemRangeChanged(0, itemCount, IN_PLACE)
     }
 
     /** Title with the search text highlighted. */
@@ -108,10 +111,17 @@ class TaskAdapter(
     var onSelect: (Task) -> Unit = {}
     var onSelectHistory: (TaskDb.Done) -> Unit = {}
 
-    @android.annotation.SuppressLint("NotifyDataSetChanged")
     fun setSelection(on: Boolean, ids: Set<Long>, hist: Set<Long> = emptySet()) {
+        val all = on != selecting
+        val was = selected; val wasHist = selectedHist
         selecting = on; selected = ids; selectedHist = hist
-        notifyDataSetChanged()
+        // Only the rows that changed are drawn again.
+        currentList.forEachIndexed { i, row ->
+            if (row !is Row.Item) return@forEachIndexed
+            val changed = row.history?.let { (it.id in hist) != (it.id in wasHist) }
+                ?: ((row.task.id in ids) != (row.task.id in was))
+            if (all || changed) notifyItemChanged(i, IN_PLACE)
+        }
     }
 
     companion object {
@@ -125,11 +135,19 @@ class TaskAdapter(
         private val DIFF = object : DiffUtil.ItemCallback<Row>() {
             override fun areItemsTheSame(a: Row, b: Row) = when {
                 a is Row.Header && b is Row.Header -> a.key == b.key
+                a is Row.Summary && b is Row.Summary -> a.key == b.key
                 a is Row.Item && b is Row.Item -> a.task.id == b.task.id && a.history?.id == b.history?.id
                 else -> a::class == b::class && a !is Row.Item && a !is Row.Header
             }
             override fun areContentsTheSame(a: Row, b: Row) = a == b
+            /** A changed row is redrawn where it is: no fading old copy on top of the new one. */
+            override fun getChangePayload(a: Row, b: Row): Any = IN_PLACE
         }
+
+        private val IN_PLACE = Any()
+
+        /** Rows drawn per section. More would never be read by scrolling, and only make the list heavy. */
+        private const val MAX_ROWS = 300
 
         private fun day(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate()
 
@@ -138,21 +156,25 @@ class TaskAdapter(
          * Done tab entries: finished one-time tasks plus each completed date of a repeating
          * task (from the history), newest first.
          */
-        fun doneItems(tasks: List<Task>, history: List<TaskDb.Done>): List<Row.Item> {
-            val byId = tasks.associateBy { it.id }
-            val oneTime = tasks.filter { it.done }.map { t ->
-                Row.Item(t, false, false, doneNote = history.firstOrNull { it.taskId == t.id }?.note.orEmpty()) to t.dueAt
+        fun doneItems(tasks: List<Task>, history: List<TaskDb.Done>, query: String = ""): List<Row.Item> {
+            val byId = HashMap<Long, Task>()
+            val latest = HashMap<Long, TaskDb.Done>()
+            history.forEach { latest.putIfAbsent(it.taskId, it) } // newest first
+            val found = ArrayList<Triple<Long, Task, TaskDb.Done?>>()
+            fun hit(t: Task) = query.isEmpty() || t.title.contains(query, true) || t.notes.contains(query, true)
+            tasks.forEach { t ->
+                if (t.done) { if (hit(t)) found += Triple(latest[t.id]?.doneAt ?: t.dueAt, t, null) }
+                else if (t.repeat != Repeat.NONE && hit(t)) byId[t.id] = t
             }
-            val repeating = history.mapNotNull { h ->
-                val live = byId[h.taskId] ?: return@mapNotNull null // task deleted
-                if (live.done || live.repeat == Repeat.NONE) return@mapNotNull null // shown as a one-time task
-                val shown = live.copy(
-                    dueAt = h.dueAt, done = true, snoozeUntil = 0,
-                    checklist = live.checklist.map { it.copy(done = true) },
+            // Completed dates of repeating tasks; a deleted task's dates are not listed.
+            history.forEach { h -> byId[h.taskId]?.let { found += Triple(h.doneAt, it, h) } }
+            return found.sortedByDescending { it.first }.take(50).map { (_, t, h) ->
+                if (h == null) Row.Item(t, false, false, doneNote = latest[t.id]?.note.orEmpty())
+                else Row.Item(
+                    t.copy(dueAt = h.dueAt, done = true, snoozeUntil = 0, checklist = t.checklist.map { it.copy(done = true) }),
+                    false, false, history = h, nextDue = t.dueAt, doneNote = h.note,
                 )
-                Row.Item(shown, false, false, history = h, nextDue = live.dueAt, doneNote = h.note) to h.doneAt
             }
-            return (oneTime + repeating).sortedByDescending { it.second }.take(50).map { it.first }
         }
 
         fun buildRows(
@@ -165,12 +187,24 @@ class TaskAdapter(
             /** Only tasks due within these dates (inclusive). */
             range: Pair<LocalDate, LocalDate>? = null,
         ): List<Row> {
-            val inRange = if (range == null) allTasks else allTasks.filter { day(it.dueAt) >= range.first && day(it.dueAt) <= range.second }
+            val zone = ZoneId.systemDefault()
+            fun startOf(d: LocalDate) = d.atStartOfDay(zone).toInstant().toEpochMilli()
+            val inRange = if (range == null) allTasks else {
+                val from = startOf(range.first); val to = startOf(range.second.plusDays(1))
+                allTasks.filter { it.dueAt in from until to }
+            }
             val byFilter = if (filter == TaskFilter.ALL) inRange else inRange.filter(filter::matches)
             val tasks = if (label == null) byFilter else byFilter.filter { t -> t.labels.any { it.equals(label, true) } }
             val now = System.currentTimeMillis()
             val today = LocalDate.now()
+            val tomorrow = startOf(today.plusDays(1))
             val rows = mutableListOf<Row>()
+            fun items(key: String, list: List<Row.Item>) {
+                val n = minOf(list.size, MAX_ROWS)
+                for (i in 0 until n) rows += withClock(list[i], now).copy(first = i == 0, last = i == n - 1)
+                if (list.size > n) rows += Row.Summary(Res.f(R.string.list_more, list.size - n), key)
+            }
+            fun plain(list: List<Task>) = list.map { Row.Item(it, false, false) }
             val q = query.trim()
             if (q.isNotEmpty()) {
                 // Search covers all tasks (pending first, then completed), whatever the tab.
@@ -178,16 +212,14 @@ class TaskAdapter(
                     it.title.contains(q, true) || it.notes.contains(q, true)
                 }.sortedWith(compareBy<Task> { it.done }.thenByDescending { it.priority.ordinal }.thenBy { it.dueAt })
                 // Completed dates of repeating tasks match too.
-                val past = doneItems(tasks, history).filter {
-                    it.history != null && (it.task.title.contains(q, true) || it.task.notes.contains(q, true))
-                }
+                val past = doneItems(tasks, history, q).filter { it.history != null }
                 if (hits.isNotEmpty()) {
                     rows += Row.Header("results", Res.s(R.string.sec_results), hits.size, null)
-                    hits.forEachIndexed { i, t -> rows += Row.Item(t, i == 0, i == hits.lastIndex) }
+                    items("results", plain(hits))
                 }
                 if (past.isNotEmpty()) {
                     rows += Row.Header("results_past", Res.s(R.string.sec_completed_earlier), past.size, R.color.ios_secondary)
-                    past.forEachIndexed { i, it -> rows += it.copy(first = i == 0, last = i == past.lastIndex) }
+                    items("results_past", past)
                 }
                 if (hits.isEmpty() && past.isEmpty()) rows += Row.Empty(Res.f(R.string.empty_search, q))
                 return rows
@@ -197,7 +229,7 @@ class TaskAdapter(
             fun section(key: String, title: String, color: Int?, list: List<Task>, action: String? = null) {
                 if (list.isEmpty()) return
                 rows += Row.Header(key, title, list.size, color, action)
-                list.forEachIndexed { i, t -> rows += Row.Item(t, i == 0, i == list.lastIndex) }
+                items(key, plain(list))
             }
             // Within each section: higher priority first, then by time.
             val pending = tasks.filter { !it.done }
@@ -205,41 +237,50 @@ class TaskAdapter(
             when (tab) {
                 Tab.TODAY -> {
                     val overdue = pending.filter { it.dueAt < now }
-                    val due = pending.filter { it.dueAt >= now && day(it.dueAt) == today }
+                    val due = pending.filter { it.dueAt in now until tomorrow }
                     section("overdue", Res.s(R.string.sec_overdue), R.color.ios_red, overdue,
                         action = if (overdue.size > 1) Res.s(R.string.ovd_resched_all) else null)
                     section("today", Res.s(R.string.ui_today), null, due)
                     if (overdue.isEmpty() && due.isEmpty()) {
                         // Celebrate when something was finished today.
-                        val startOfDay = today.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                        val startOfDay = startOf(today)
                         val doneToday = history.count { it.doneAt >= startOfDay }
                         rows += Row.Empty(if (doneToday > 0) Res.f(R.string.empty_today_all_done, doneToday) else Res.s(R.string.empty_today))
                     }
                 }
                 Tab.UPCOMING -> {
-                    val future = pending.filter { it.dueAt >= now && day(it.dueAt).isAfter(today) }
+                    val future = pending.filter { it.dueAt >= maxOf(now, tomorrow) }
                     if (onlyDay != null) {
-                        val list = future.filter { day(it.dueAt) == onlyDay }
+                        val from = startOf(onlyDay); val to = startOf(onlyDay.plusDays(1))
+                        val list = future.filter { it.dueAt in from until to }
                         section("day", java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMM").format(onlyDay), null, list)
                         if (list.isEmpty()) rows += Row.Empty(Res.f(R.string.week_nothing, java.time.format.DateTimeFormatter.ofPattern("EEE, d MMM").format(onlyDay)))
                         return rows
                     }
-                    section("tomorrow", Res.s(R.string.sec_tomorrow), null, future.filter { day(it.dueAt) == today.plusDays(1) })
-                    section("week", Res.s(R.string.sec_week), null, future.filter {
-                        val d = day(it.dueAt); d.isAfter(today.plusDays(1)) && d.isBefore(today.plusDays(7))
-                    })
-                    section("later", Res.s(R.string.sec_later), null, future.filter { !day(it.dueAt).isBefore(today.plusDays(7)) })
+                    val dayAfter = startOf(today.plusDays(2)); val nextWeek = startOf(today.plusDays(7))
+                    section("tomorrow", Res.s(R.string.sec_tomorrow), null, future.filter { it.dueAt < dayAfter })
+                    section("week", Res.s(R.string.sec_week), null, future.filter { it.dueAt in dayAfter until nextWeek })
+                    section("later", Res.s(R.string.sec_later), null, future.filter { it.dueAt >= nextWeek })
                     if (future.isEmpty()) rows += Row.Empty(Res.s(R.string.empty_upcoming))
                 }
                 Tab.DONE -> {
                     val done = doneItems(tasks, history)
                     if (done.isNotEmpty()) {
                         rows += Row.Header("done", Res.s(R.string.sec_completed), done.size, R.color.ios_secondary)
-                        done.forEachIndexed { i, it -> rows += it.copy(first = i == 0, last = i == done.lastIndex) }
+                        items("done", done)
                     } else rows += Row.Empty(Res.s(R.string.empty_done))
                 }
             }
             return rows
+        }
+
+        private fun withClock(row: Row.Item, now: Long): Row.Item {
+            val t = row.task
+            return row.copy(
+                time = timeColumn(t, now), overdue = !t.done && t.dueAt < now,
+                ring = if (!t.done && day(t.alarmAt) == LocalDate.now()) ringText(t, now) else null,
+                stepRing = if (t.done) null else nextStepRing(t, now),
+            )
         }
 
         /** One-line summary shown under the title, e.g. "Fri, 27 Nov · 5 to do · 1 overdue". */
@@ -251,15 +292,15 @@ class TaskAdapter(
                 val n = tasks.count { it.title.contains(q, true) || it.notes.contains(q, true) }
                 return if (n == 0) Res.s(R.string.sum_no_results) else Res.f(R.string.sum_found, n)
             }
-            val pending = tasks.filter { !it.done }
-            val overdue = pending.count { it.dueAt < now }
+            val tomorrow = today.plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            val overdue = tasks.count { !it.done && it.dueAt < now }
             return when (tab) {
                 Tab.TODAY -> {
-                    val due = pending.count { it.dueAt >= now && day(it.dueAt) == today }
+                    val due = tasks.count { !it.done && it.dueAt in now until tomorrow }
                     val date = java.time.format.DateTimeFormatter.ofPattern("EEE, d MMM").format(today)
                     Res.f(R.string.sum_today, date, overdue + due) + if (overdue > 0) Res.f(R.string.sum_overdue, overdue) else ""
                 }
-                Tab.UPCOMING -> Res.f(R.string.sum_scheduled, pending.count { it.dueAt >= now && day(it.dueAt).isAfter(today) })
+                Tab.UPCOMING -> Res.f(R.string.sum_scheduled, tasks.count { !it.done && it.dueAt >= maxOf(now, tomorrow) })
                 Tab.DONE -> {
                     val n = doneItems(tasks, history).size
                     if (n == 0) Res.s(R.string.sum_no_done) else Res.f(R.string.sum_last_done, n)
@@ -288,19 +329,6 @@ class TaskAdapter(
                 else -> java.time.format.DateTimeFormatter.ofPattern(if (d.year == today.year) "d MMM" else "d MMM yy").format(d)
             }
             return "$dayText\n$time"
-        }
-
-        /** "Today, 10:00 AM" / "Tomorrow, 9:30 AM" / "1 Dec 2026, 10:00 AM" */
-        /** "Today" is left out: just the time; other days get "Tomorrow" or the date. */
-        private fun whenText(ms: Long): String {
-            val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(ms))
-            val d = day(ms)
-            val today = LocalDate.now()
-            return when (d) {
-                today -> time
-                today.plusDays(1) -> Res.s(R.string.sec_tomorrow) + ", " + time
-                else -> java.time.format.DateTimeFormatter.ofPattern("d MMM").format(d) + ", " + time // no year: short
-            }
         }
 
         /**
@@ -402,7 +430,7 @@ class TaskAdapter(
         val t = row.task
         val ctx = v.context
         val now = System.currentTimeMillis()
-        val overdue = !t.done && t.dueAt < now
+        val overdue = row.overdue
 
         // Rounded corners only at the top/bottom of each group (iOS inset grouped list).
         val bg = when {
@@ -416,9 +444,11 @@ class TaskAdapter(
         val d = ctx.resources.displayMetrics.density
         (v.layoutParams as? RecyclerView.LayoutParams)?.let {
             val m = if (grouped) 0 else (6 * d).toInt()
-            it.topMargin = m; it.bottomMargin = m
-            it.leftMargin = if (grouped) 0 else (2 * d).toInt(); it.rightMargin = it.leftMargin
-            v.layoutParams = it
+            val side = if (grouped) 0 else (2 * d).toInt()
+            if (it.topMargin != m || it.leftMargin != side) { // set once per row view, not on every draw
+                it.setMargins(side, m, side, m)
+                v.layoutParams = it
+            }
         }
         v.elevation = if (grouped) 0f else 3 * d
         v.findViewById<View>(R.id.divider).visibility = if (grouped && !row.last) View.VISIBLE else View.GONE
@@ -430,12 +460,12 @@ class TaskAdapter(
         title.setTextColor(ContextCompat.getColor(ctx, if (t.done) R.color.ios_secondary else R.color.ios_label))
 
         // Time column: bold time, then "in 21 min" / date in the accent colour (red when overdue).
-        val (line1, line2) = timeColumn(t, now).split("\n").let { it[0] to it.getOrElse(1) { "" } }
+        val (line1, line2) = row.time.split("\n").let { it[0] to it.getOrElse(1) { "" } }
         val accent = MaterialColors.getColor(v, androidx.appcompat.R.attr.colorPrimary)
         val red = ContextCompat.getColor(ctx, R.color.ios_red)
         val gray = ContextCompat.getColor(ctx, R.color.ios_secondary)
         // For today: line1 = time, line2 = "in 2 h". Otherwise line1 = day, line2 = time.
-        val todayStyle = !t.done && day(t.dueAt) == LocalDate.now() && t.dueAt >= now
+        val todayStyle = !t.done && !overdue && day(t.dueAt) == LocalDate.now()
         v.findViewById<TextView>(R.id.sub).apply {
             text = if (todayStyle) line1 else line2
             setTextColor(if (overdue) red else if (t.done) gray else ContextCompat.getColor(ctx, R.color.ios_label))
@@ -447,33 +477,35 @@ class TaskAdapter(
 
         // Small coloured tags
         val tags = v.findViewById<ViewGroup>(R.id.tags)
-        tags.removeAllViews()
-        fun tag(text: String, color: Int) {
-            tags.addView(TextView(ctx).apply {
-                this.text = text
+        // The tag views are kept and filled again: creating new ones for every row makes scrolling stutter.
+        var used = 0
+        fun tag(text: String, color: Int): TextView {
+            val tv = tags.getChildAt(used) as TextView? ?: TextView(ctx).apply {
                 textSize = 11f
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END // a very long tag still fits the card
-                setTextColor(color)
-                val d = ctx.resources.displayMetrics.density
                 setPadding((6 * d).toInt(), (1 * d).toInt(), (6 * d).toInt(), (1 * d).toInt())
                 layoutParams = ViewGroup.MarginLayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
                 ).apply { marginEnd = (5 * d).toInt() }
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    cornerRadius = 8 * d
-                    setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(color, 0x26))
-                }
-            })
+                background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 8 * d }
+                tags.addView(this)
+            }
+            used++
+            if (tv.text.toString() != text) tv.text = text
+            tv.setTextColor(color)
+            (tv.background as android.graphics.drawable.GradientDrawable).setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(color, 0x26))
+            tv.setOnClickListener(null); tv.isClickable = false
+            return tv
         }
         if (!t.done) {
             if (t.important) tag("⚠ " + ctx.getString(R.string.alarm_tag_important), ContextCompat.getColor(ctx, R.color.ios_orange))
             // When this task rings: its next alarm (a snooze or repeat shows ⟳ / ⏰), or when it last rang.
-            if (day(t.alarmAt) == LocalDate.now()) tag(ringText(t, now), when {
+            row.ring?.let { tag(it, when {
                 t.alarmAt <= now -> ContextCompat.getColor(ctx, R.color.ios_red) // today's alarm already went by
                 else -> accent
-            })
-            nextStepRing(t, now)?.let { tag(it, gray) }
+            }) }
+            row.stepRing?.let { tag(it, gray) }
         }
         if (row.history != null && row.nextDue > 0) {
             val next = java.time.format.DateTimeFormatter.ofPattern("d MMM").format(day(row.nextDue))
@@ -483,14 +515,15 @@ class TaskAdapter(
         if (t.attachments.isNotEmpty()) tag("📎 ${t.attachments.size}", gray)
         if (t.checklist.isNotEmpty()) {
             val n = t.checklist.count { it.done }
-            tag("☑ $n/${t.checklist.size}", if (n == t.checklist.size) ContextCompat.getColor(ctx, R.color.ios_green) else gray)
-            if (!t.done && row.history == null) tags.getChildAt(tags.childCount - 1).setOnClickListener { onChecklist(t) }
+            val steps = tag("☑ $n/${t.checklist.size}", if (n == t.checklist.size) ContextCompat.getColor(ctx, R.color.ios_green) else gray)
+            if (!t.done && row.history == null) steps.setOnClickListener { onChecklist(t) }
         }
         if (t.repeat != Repeat.NONE) tag("↻ " + t.repeatText, gray)
         if (t.isPaused(now) && !t.done) tag(ctx.getString(R.string.pause_tag,
             java.time.format.DateTimeFormatter.ofPattern("d MMM").format(day(t.pausedUntil))), accent)
         if (t.remindType == RemindType.NOTIFICATION) tag("🔔", gray)
-        tags.visibility = if (tags.childCount == 0) View.GONE else View.VISIBLE
+        if (tags.childCount > used) tags.removeViews(used, tags.childCount - used)
+        tags.visibility = if (used == 0) View.GONE else View.VISIBLE
 
         // First line of the notes
         v.findViewById<TextView>(R.id.repeat).apply {
@@ -569,7 +602,7 @@ class TaskAdapter(
         val now = System.currentTimeMillis()
         val d = ctx.resources.displayMetrics.density
         fun c(id: Int) = ContextCompat.getColor(ctx, id)
-        val overdue = !t.done && t.dueAt < now
+        val overdue = row.overdue
         val (bgRes, footRes, textRes) = when {
             t.done -> Triple(R.color.card_done, R.color.card_done_foot, R.color.ios_secondary)
             t.important || t.priority == Priority.HIGH -> Triple(R.color.card_hi, R.color.card_hi_foot, R.color.card_hi_text)
@@ -581,9 +614,8 @@ class TaskAdapter(
         v.clipToOutline = true
         v.elevation = 0f
         (v.layoutParams as? RecyclerView.LayoutParams)?.let {
-            it.topMargin = (5 * d).toInt(); it.bottomMargin = it.topMargin
-            it.leftMargin = (2 * d).toInt(); it.rightMargin = it.leftMargin
-            v.layoutParams = it
+            val m = (5 * d).toInt(); val side = (2 * d).toInt()
+            if (it.topMargin != m || it.leftMargin != side) { it.setMargins(side, m, side, m); v.layoutParams = it }
         }
 
         // Date chip: weekday for the coming week, month otherwise.
@@ -618,7 +650,7 @@ class TaskAdapter(
         if (!t.done) {
             if (t.important) parts += "⚠ " + ctx.getString(R.string.alarm_tag_important)
             if (t.priority != Priority.NONE) parts += t.priority.marks + " " + t.priority.label
-            if (day(t.alarmAt) == LocalDate.now()) parts += ringText(t, now)
+            row.ring?.let { parts += it }
         }
         if (t.repeat != Repeat.NONE) parts += "↻ " + t.repeatText
         if (t.isPaused(now) && !t.done) parts += ctx.getString(R.string.pause_tag,
@@ -643,8 +675,8 @@ class TaskAdapter(
         v.findViewById<TextView>(R.id.foot_left).text = parts.joinToString("  ·  ")
         v.findViewById<TextView>(R.id.foot_time).apply {
             val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(t.dueAt))
-            val (_, rel) = timeColumn(t, now).split("\n").let { it[0] to it.getOrElse(1) { "" } }
-            text = if (!t.done && day == today && t.dueAt >= now) "$time · $rel" else time
+            val (_, rel) = row.time.split("\n").let { it[0] to it.getOrElse(1) { "" } }
+            text = if (!t.done && !overdue && day == today) "$time · $rel" else time
             setTextColor(if (overdue) c(R.color.ios_red) else tint)
         }
 

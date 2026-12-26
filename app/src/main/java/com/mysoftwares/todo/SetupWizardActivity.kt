@@ -31,7 +31,12 @@ class SetupWizardActivity : BaseActivity() {
             val p = (24 * resources.displayMetrics.density).toInt()
             setPadding(p, p * 2, p, p)
         }
-        setContentView(content)
+        // Scrolls on a small phone or with large text; otherwise it fills the screen as before.
+        setContentView(android.widget.ScrollView(this).apply {
+            isFillViewport = true
+            setBackgroundColor(ContextCompat.getColor(context, R.color.ios_bg))
+            addView(content, android.view.ViewGroup.LayoutParams(-1, -2))
+        })
         step = savedInstanceState?.getInt("step") ?: -1 // -1 = the welcome screen
         // The notification question is asked here, so the main screen does not ask again.
         getSharedPreferences("main", MODE_PRIVATE).edit().putBoolean("asked_notifications", true).apply()
@@ -63,7 +68,7 @@ class SetupWizardActivity : BaseActivity() {
         fun card(emoji: String, title: String, msg: String, onClick: () -> Unit) = content.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(18), dp(20), dp(18))
-            background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = dp(28).toFloat(); setColor(0xFFFFFFFF.toInt()) }
+            background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = dp(28).toFloat(); setColor(ContextCompat.getColor(context, R.color.ios_cell)) }
             elevation = dp(2).toFloat()
             isClickable = true
             setOnClickListener { onClick() }

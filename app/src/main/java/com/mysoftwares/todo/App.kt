@@ -12,7 +12,15 @@ class App : Application() {
         CrashLog.install(this)
         AppLock.register(this)
         checkDatabaseDaily()
-        AppExecutors.io.execute { runCatching { TaskDb.get(this).pruneHistory() } }
+        AppExecutors.net.execute {
+            runCatching {
+                val db = TaskDb.get(this)
+                db.pruneHistory()
+                val tasks = db.all()
+                Attachments.sweep(this, tasks)
+                AlarmPrefs.forgetMissing(this, tasks.mapTo(HashSet()) { it.id })
+            }
+        }
         migrateDailyToWorkingDays()
     }
 

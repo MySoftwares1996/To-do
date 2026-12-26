@@ -103,13 +103,32 @@ object TaskActions {
         val now = System.currentTimeMillis()
         val list = db.all().filter { !it.done && !it.isPaused(now) && it.alarmAt < now }
             .sortedWith(compareByDescending<Task> { it.important }.thenByDescending { it.priority.ordinal }.thenBy { it.dueAt })
-        val given = mutableListOf<Long>()
-        list.forEach { t ->
-            val at = Slots.upcoming(context, t.id, 1, extraTaken = given).firstOrNull() ?: (now + 3_600_000L)
-            given += at
-            AlarmScheduler.schedule(context, db.save(t.copy(snoozeUntil = at, autoRepeat = false)))
+        val planned = Slots.plan(context, list)
+        val saved = db.inTransaction {
+            planned.mapNotNull { (t, at) ->
+                db.get(t.id)?.takeIf { !it.done && it.dueAt == t.dueAt }?.let { db.save(it.copy(snoozeUntil = at ?: (now + 3_600_000L), autoRepeat = false)) }
+            }
         }
-        return list.size
+        AlarmScheduler.schedule(context, saved)
+        return saved.size
+    }
+
+    /** "Move all to today": overdue tasks get the next free working-hours times as their new due time. Returns how many. */
+    fun moveOverdue(context: Context): Int {
+        val db = TaskDb.get(context)
+        val now = System.currentTimeMillis()
+        val list = db.all().filter { !it.done && it.dueAt < now }
+            .sortedWith(compareByDescending<Task> { it.priority.ordinal }.thenBy { it.dueAt })
+        val planned = Slots.plan(context, list)
+        val saved = db.inTransaction {
+            planned.mapNotNull { (t, free) ->
+                val at = free ?: (now + 3_600_000L)
+                db.get(t.id)?.takeIf { !it.done && it.dueAt == t.dueAt }
+                    ?.let { db.save(it.copy(dueAt = at, snoozeUntil = 0, rangFor = 0, advanceShownFor = at, autoRepeat = false)) }
+            }
+        }
+        AlarmScheduler.schedule(context, saved)
+        return saved.size
     }
 
     /** A ringing checklist step is done: tick it, stop ringing. The task itself stays pending. */
@@ -209,7 +228,7 @@ object TaskActions {
     fun resume(context: Context, id: Long): Task? {
         val db = TaskDb.get(context)
         val t = db.get(id) ?: return null
-        val next = Recurrence.nextAfter(t.startAt, t.repeat, System.currentTimeMillis(), t.workday, t.endOffset) ?: t.dueAt
+        val next = Recurrence.nextAfter(t.startAt, t.repeat, maxOf(System.currentTimeMillis(), db.lastDoneDue(id)), t.workday, t.endOffset) ?: t.dueAt
         return db.save(t.copy(dueAt = next, pausedUntil = 0, rangFor = 0, advanceShownFor = 0)).also { AlarmScheduler.schedule(context, it) }
     }
 
@@ -223,8 +242,9 @@ object TaskActions {
         }
     }
 
+    /** Attached files stay for a day (Undo brings them back; a copy of the task may use them): see [Attachments.sweep]. */
     fun delete(context: Context, id: Long) {
-        TaskDb.get(context).get(id)?.attachments?.forEach { Attachments.delete(context, it) }
+        TaskDb.get(context).get(id)?.attachments?.forEach { Attachments.touch(context, it) }
         AlarmScheduler.cancel(context, id)
         TaskDb.get(context).delete(id)
         finishAlarm(context, id)
@@ -244,14 +264,26 @@ object TaskActions {
         }
     }
 
+    private fun timeOfDay(ms: Long) = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()).toLocalTime()
+
     /** After the weekly off days change, move upcoming repeating tasks to their new dates. */
     fun recomputeWorkdays(context: Context) {
         val db = TaskDb.get(context)
         val now = System.currentTimeMillis()
-        db.all().filter { !it.done && it.repeat.usesWorkdayRule() && it.workday != WorkdayRule.SAME_DAY && it.dueAt > now }
-            .forEach { t ->
-                val due = Recurrence.nextAfter(t.startAt, t.repeat, now, t.workday, t.endOffset) ?: return@forEach
-                if (due != t.dueAt) AlarmScheduler.schedule(context, db.save(t.copy(dueAt = due, rangFor = 0, advanceShownFor = 0)))
+        val saved = db.inTransaction {
+            db.all().filter {
+                !it.done && it.dueAt > now &&
+                    (it.repeat == Repeat.MONTH_WORKDAY || (it.repeat.usesWorkdayRule() && it.workday != WorkdayRule.SAME_DAY))
+            }.mapNotNull { t ->
+                // A date already finished early does not come back, and a paused task stays paused.
+                val after = maxOf(now, db.lastDoneDue(t.id), t.pausedUntil - 1)
+                val due = Recurrence.nextAfter(t.startAt, t.repeat, after, t.workday, t.endOffset) ?: return@mapNotNull null
+                // Moved by the user to a time of its own ("Move all to today"): that date stays.
+                if (due == t.dueAt || timeOfDay(t.dueAt) != timeOfDay(t.startAt)) null
+                else db.save(t.copy(dueAt = due, rangFor = 0, advanceShownFor = 0,
+                    checklist = t.checklist.map { if (it.at >= 0) it.copy(at = it.at + due - t.dueAt) else it }))
             }
+        }
+        AlarmScheduler.schedule(context, saved)
     }
 }

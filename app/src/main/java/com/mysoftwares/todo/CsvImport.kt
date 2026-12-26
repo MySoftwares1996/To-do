@@ -11,7 +11,7 @@ import java.util.Locale
  * Bulk import of tasks from a CSV file (Excel / Sheets → Save as CSV).
  * Columns (first row = headers, any order, only Title and Date are required):
  *   Title, Date, Time, Repeat, Priority, Notes
- * Date: 2026-12-31, 31-12-2026, 31/12/2026 or 31 Dec 2026. Time: 17:30 or 5:30 PM (default 10:00).
+ * Date: 2026-12-31, 31-12-2026, 31/12/2026, 31/12/26 or 31 Dec 2026. Time: 17:30 or 5:30 PM (default 10:00).
  * Repeat: Daily, Weekly, Monthly, Month-end, Quarterly, Quarter-end, Yearly (empty = one time).
  * Priority: High, Medium, Low (empty = none).
  */
@@ -54,20 +54,31 @@ object CsvImport {
         return out
     }
 
-    private val DATE_FORMATS = listOf("yyyy-MM-dd", "dd-MM-yyyy", "d-M-yyyy", "dd/MM/yyyy", "d/M/yyyy", "d MMM yyyy", "dd MMM yyyy", "d-MMM-yyyy", "dd.MM.yyyy")
-        .map { DateTimeFormatter.ofPattern(it, Locale.ENGLISH) }
-    private val TIME_FORMATS = listOf("H:mm", "HH:mm", "h:mm a", "hh:mm a", "h a", "h:mma", "H.mm")
-        .map { DateTimeFormatter.ofPattern(it, Locale.ENGLISH) }
+    /** Strict: 31-02-2026 is reported as wrong, never turned into another date without telling. */
+    private val DATE_FORMATS = listOf(
+        "uuuu-M-d", "d-M-uuuu", "d/M/uuuu", "d.M.uuuu", "d MMM uuuu", "d-MMM-uuuu", "uuuu/M/d",
+        "d-M-uu", "d/M/uu", "d.M.uu", "d MMM uu", "d-MMM-uu",
+    ).map(::format)
+    private val TIME_FORMATS = listOf("H:mm", "h:mm a", "h a", "H.mm", "H:mm:ss", "h:mm:ss a").map(::format)
 
-    fun parseDate(s: String): LocalDate? {
-        val v = s.trim()
-        return DATE_FORMATS.firstNotNullOfOrNull { runCatching { LocalDate.parse(v, it) }.getOrNull() }
-    }
+    private fun format(pattern: String) = java.time.format.DateTimeFormatterBuilder().parseCaseInsensitive().appendPattern(pattern)
+        .toFormatter(Locale.ENGLISH).withResolverStyle(java.time.format.ResolverStyle.STRICT)
 
-    fun parseTime(s: String): LocalTime? {
-        val v = s.trim().uppercase().replace("AM", " AM").replace("PM", " PM").replace(Regex("\\s+"), " ").trim()
-        return TIME_FORMATS.firstNotNullOfOrNull { runCatching { LocalTime.parse(v, it) }.getOrNull() }
+    /** The format that fitted last is tried first: a sheet mostly uses one format for every row. */
+    private class Reader<T : Any>(private val formats: List<DateTimeFormatter>, private val read: (String, DateTimeFormatter) -> T) {
+        @Volatile private var last = formats.first()
+        private fun tryOne(v: String, f: DateTimeFormatter): T? = runCatching { read(v, f) }.getOrNull()
+        fun parse(v: String): T? = if (v.isEmpty()) null else tryOne(v, last)
+            ?: formats.firstNotNullOfOrNull { f -> tryOne(v, f)?.also { last = f } }
     }
+    private val dates = Reader(DATE_FORMATS) { v, f -> LocalDate.parse(v, f) }
+    private val times = Reader(TIME_FORMATS) { v, f -> LocalTime.parse(v, f) }
+    private val SPACES = Regex("\\s+")
+
+    fun parseDate(s: String): LocalDate? = dates.parse(s.trim())
+
+    fun parseTime(s: String): LocalTime? =
+        times.parse(s.trim().uppercase().replace("AM", " AM").replace("PM", " PM").replace(SPACES, " ").trim())
 
     fun parseRepeat(s: String): Repeat? = when (s.trim().lowercase().replace(Regex("[ _]"), "-")) {
         "", "none", "never", "once", "one-time" -> Repeat.NONE

@@ -39,14 +39,22 @@ object Updater {
     val currentVersionCode: Int get() = BuildConfig.VERSION_CODE
     val currentVersionName: String get() = BuildConfig.VERSION_NAME
 
-    /** True if an automatic check is due (at most every 6 hours). Records the check time. */
+    /** Last try since the app started (without internet the check is tried again after 10 minutes, not after 6 hours). */
+    @Volatile private var lastTry = 0L
+
+    /** True if an automatic check is due (at most every 6 hours after one that worked). */
     fun autoCheckDue(context: Context): Boolean {
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
         if (now - p.getLong(KEY_LAST_CHECK, 0) < AUTO_CHECK_INTERVAL) return false
-        p.edit().putLong(KEY_LAST_CHECK, now).apply()
+        if (now - lastTry < 10 * 60_000L) return false
+        lastTry = now
         return true
     }
+
+    /** GitHub answered: the next automatic check is in 6 hours. */
+    fun markChecked(context: Context) =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_LAST_CHECK, System.currentTimeMillis()).apply()
 
     /** Blocking network call – run off the main thread. Returns the latest release, or null. */
     fun fetchLatest(): Release? {

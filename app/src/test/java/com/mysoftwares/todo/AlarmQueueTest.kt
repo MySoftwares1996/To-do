@@ -146,7 +146,7 @@ class AlarmQueueTest {
         val gap = 20 * m
         val base = 1_000 * 60 * m
         // free = first time at least gap after the latest kept time that is not already blocked
-        val free = { from: Long, kept: List<Long> ->
+        val free = { from: Long, kept: Collection<Long> ->
             var t = from; while (kept.any { Slots.blocks(it, t, gap) }) t += 5 * m; t
         }
         val moves = Slots.respace(

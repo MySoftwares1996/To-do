@@ -28,7 +28,7 @@ class WorkDaysActivity : BaseActivity() {
             off.row(o.label, if (WorkDays.offDays == o) "✓" else "") {
                 if (WorkDays.offDays != o) {
                     WorkDays.set(this, o)
-                    TaskActions.recomputeWorkdays(this) // move upcoming tasks to their new working days
+                    AppExecutors.io.execute { TaskActions.recomputeWorkdays(applicationContext) } // move upcoming tasks to their new working days
                     render()
                 }
             }

@@ -19,6 +19,7 @@ import java.time.format.DateTimeFormatter
  * Daily tasks set to "Working days only" skip them; other repeats move to a working day.
  */
 class HolidaysActivity : BaseActivity() {
+    override val keptPickers = setOf("date", "range")
     private lateinit var list: IosList
     private val leaveMode by lazy { intent.getBooleanExtra(EXTRA_LEAVE, false) }
     private val days get() = if (leaveMode) WorkDays.leaves else WorkDays.holidays
@@ -105,7 +106,7 @@ class HolidaysActivity : BaseActivity() {
 
     private fun update(newList: Map<LocalDate, String>) {
         if (leaveMode) WorkDays.setLeaves(this, newList) else WorkDays.setHolidays(this, newList)
-        TaskActions.recomputeWorkdays(this) // move upcoming tasks off new holidays
+        AppExecutors.io.execute { TaskActions.recomputeWorkdays(applicationContext) } // move upcoming tasks off new holidays
         render()
     }
 

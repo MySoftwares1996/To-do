@@ -43,7 +43,9 @@ object Backup {
 
     // ---- JSON ----
 
-    fun toJson(tasks: List<Task>): String {
+    fun toJson(tasks: List<Task>): String = root(tasks).toString(2)
+
+    private fun root(tasks: List<Task>): JSONObject {
         val arr = JSONArray()
         tasks.forEach { t ->
             arr.put(JSONObject().apply {
@@ -68,6 +70,8 @@ object Backup {
                 put("workday", t.workday.name)
                 put("pausedUntil", t.pausedUntil)
                 put("labels", JSONArray(t.labels))
+                put("snoozeCount", t.snoozeCount)
+                put("attachments", JSONArray(t.attachments)) // names only: the files stay on this phone
             })
         }
         return JSONObject().apply {
@@ -75,18 +79,29 @@ object Backup {
             put("format", 1)
             put("exportedAt", System.currentTimeMillis())
             put("tasks", arr)
-        }.toString(2)
+        }
     }
 
-    /** Throws IllegalArgumentException if the file is not an My To do backup. */
-    fun fromJson(text: String): List<Task> {
-        val root = try { JSONObject(text) } catch (e: Exception) {
-            throw IllegalArgumentException("This file is not an My To do backup.")
-        }
-        if (root.optString("app") != "OfficeToDo") throw IllegalArgumentException("This file is not an My To do backup.")
+    /** Throws IllegalArgumentException if the file is not a My To do backup. */
+    fun fromJson(text: String): List<Task> = tasksOf(open(text))
+
+    private fun open(text: String): JSONObject {
+        val root = try { JSONObject(text) } catch (e: Exception) { null }
+        if (root?.optString("app") != "OfficeToDo") throw IllegalArgumentException("This file is not a My To do backup.")
+        return root
+    }
+
+    private fun strings(a: JSONArray?): List<String> = if (a == null) emptyList() else (0 until a.length()).map { a.getString(it) }
+
+    /** The tasks in the file. One damaged entry is left out; it does not make the whole backup unusable. */
+    private fun tasksOf(root: JSONObject): List<Task> {
         val arr = root.optJSONArray("tasks") ?: JSONArray()
-        return (0 until arr.length()).map { i ->
-            val o = arr.getJSONObject(i)
+        val tasks = (0 until arr.length()).mapNotNull { i -> runCatching { taskOf(arr.getJSONObject(i)) }.getOrNull() }
+        if (tasks.isEmpty() && arr.length() > 0) throw IllegalArgumentException("The tasks in this backup are damaged and cannot be read.")
+        return tasks
+    }
+
+    private fun taskOf(o: JSONObject) =
             Task(
                 id = o.optLong("id"),
                 title = o.getString("title"),
@@ -108,10 +123,10 @@ object Backup {
                 advanceShownFor = o.optLong("advanceShownFor"),
                 workday = runCatching { WorkdayRule.valueOf(o.optString("workday")) }.getOrDefault(WorkdayRule.SAME_DAY),
                 pausedUntil = o.optLong("pausedUntil", 0),
-                labels = o.optJSONArray("labels")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty(),
+                labels = strings(o.optJSONArray("labels")),
+                snoozeCount = o.optInt("snoozeCount"),
+                attachments = strings(o.optJSONArray("attachments")).filter { '/' !in it && '\\' !in it && it != ".." }, // plain file names only
             )
-        }
-    }
 
     // ---- Files ----
 
@@ -130,15 +145,15 @@ object Backup {
     fun readWithDate(context: Context, uri: Uri): Pair<List<Task>, Long> = readFull(context, uri).let { it.tasks to it.at }
 
     /** A backup file: its tasks, when it was made, and the raw text (for holidays, leave, templates, settings). */
-    class Parsed(val tasks: List<Task>, val at: Long, val text: String)
+    class Parsed(val tasks: List<Task>, val at: Long, val text: String, val history: List<TaskDb.Done> = emptyList())
 
     fun readText(context: Context, uri: Uri): String =
         context.contentResolver.openInputStream(uri)?.use { it.bufferedReader().readText() }
             ?: throw IllegalStateException("Cannot open the file")
 
     fun parseText(text: String): Parsed {
-        val at = runCatching { JSONObject(text).optLong("exportedAt", 0) }.getOrDefault(0)
-        return Parsed(fromJson(text), at, text)
+        val root = open(text)
+        return Parsed(tasksOf(root), root.optLong("exportedAt", 0), text, historyOf(root))
     }
 
     fun readFull(context: Context, uri: Uri): Parsed = parseText(readText(context, uri))
@@ -152,8 +167,9 @@ object Backup {
     } catch (_: Exception) { null }
 
     /** SharedPreferences → JSON with a type tag per value. */
-    private fun dump(p: android.content.SharedPreferences?): JSONObject = JSONObject().apply {
+    private fun dump(p: android.content.SharedPreferences?, skip: (String) -> Boolean = { false }): JSONObject = JSONObject().apply {
         p?.all?.forEach { (k, v) ->
+            if (skip(k)) return@forEach
             when (v) {
                 is String -> put(k, JSONObject().put("t", "s").put("v", v))
                 is Boolean -> put(k, JSONObject().put("t", "b").put("v", v))
@@ -165,11 +181,11 @@ object Backup {
         }
     }
 
-    private fun load(p: android.content.SharedPreferences?, o: JSONObject?, skip: Set<String> = emptySet()) {
+    private fun load(p: android.content.SharedPreferences?, o: JSONObject?, skip: (String) -> Boolean = { false }) {
         if (p == null || o == null) return
         val e = p.edit()
         o.keys().forEach { k ->
-            if (k in skip) return@forEach
+            if (skip(k)) return@forEach
             val v = o.optJSONObject(k) ?: return@forEach
             when (v.optString("t")) {
                 "s" -> e.putString(k, v.optString("v"))
@@ -183,15 +199,31 @@ object Backup {
         e.apply()
     }
 
-    /** Tasks plus holidays, leave, templates and settings. */
-    fun toFullJson(context: Context): String = JSONObject(toJson(TaskDb.get(context).all())).apply {
+    /** Completed work of the last 2 years: [task id, title, due, done, note] per row, so the monthly report survives a new phone. */
+    private fun historyJson(rows: List<TaskDb.Done>) = JSONArray().apply {
+        rows.forEach { put(JSONArray().put(it.taskId).put(it.title).put(it.dueAt).put(it.doneAt).put(it.note)) }
+    }
+
+    private fun historyOf(root: JSONObject): List<TaskDb.Done> {
+        val arr = root.optJSONArray("history") ?: return emptyList()
+        return (0 until arr.length()).mapNotNull { i ->
+            runCatching {
+                val a = arr.getJSONArray(i)
+                TaskDb.Done(title = a.getString(1), category = "", dueAt = a.getLong(2), doneAt = a.getLong(3), taskId = a.getLong(0), note = a.optString(4))
+            }.getOrNull()
+        }
+    }
+
+    /** Tasks plus completed work, holidays, leave, templates and settings. */
+    fun toFullJson(context: Context): String = root(TaskDb.get(context).all()).apply {
+        put("history", historyJson(TaskDb.get(context).history(0, Long.MAX_VALUE)))
         put("extras", JSONObject().apply {
             put("workdays", dump(runCatching { dpPrefs(context, "workdays") }.getOrNull()))
-            put("alarm", dump(runCatching { dpPrefs(context, "alarm") }.getOrNull()))
+            put("alarm", dump(runCatching { dpPrefs(context, "alarm") }.getOrNull(), AlarmPrefs::isTemporary))
             put("appearance", dump(cePrefs(context, "appearance")))
             put("templates", dump(cePrefs(context, "templates")))
         })
-    }.toString(2)
+    }.let { if (it.getJSONArray("tasks").length() > 200) it.toString() else it.toString(2) } // a long list: no spaces, half the size
 
     /**
      * Holidays, leave and templates are always added (merged). Weekly off, alarm and
@@ -228,7 +260,7 @@ object Backup {
             }
         }
         if (replace) {
-            load(runCatching { dpPrefs(context, "alarm") }.getOrNull(), ex.optJSONObject("alarm"), skip = setOf("done_cleared_at"))
+            load(runCatching { dpPrefs(context, "alarm") }.getOrNull(), ex.optJSONObject("alarm"), skip = AlarmPrefs::isTemporary)
             load(cePrefs(context, "appearance"), ex.optJSONObject("appearance"))
             Appearance.reload(context)
         }
@@ -244,23 +276,45 @@ object Backup {
     /**
      * Restores tasks and re-arms their alarms.
      * replace = true: delete current tasks first. false: add only tasks not already present.
+     * [history]: completed work from the file; it is added to what is here, nothing is counted twice.
      * Returns the number of tasks restored.
      */
-    fun restore(context: Context, tasks: List<Task>, replace: Boolean): Int {
+    fun restore(context: Context, tasks: List<Task>, replace: Boolean, history: List<TaskDb.Done> = emptyList()): Int {
         val db = TaskDb.get(context)
         val current = db.all()
         // One step: if anything fails halfway, the old tasks are still there (no half-restored list).
         val count = db.inTransaction {
             var n = 0
+            fun key(t: Task) = t.title.trim().lowercase() to t.startAt
+            val newId = HashMap<Long, Long>() // id in the file → id here, for the completed work
+            // A file from another phone names attachments that are not here: only the ones that exist are kept.
+            fun add(t: Task) {
+                newId[t.id] = db.save(t.copy(id = 0, attachments = t.attachments.filter { Attachments.file(context, it).exists() })).id
+                n++
+            }
             if (replace) {
-                current.forEach { AlarmScheduler.cancel(context, it.id); Notifications.cancel(context, it.id); db.delete(it.id) }
-                tasks.forEach { db.save(it.copy(id = 0)); n++ }
+                current.forEach { db.delete(it.id) }
+                tasks.forEach { add(it) }
             } else {
-                val existing = current.map { it.title.trim().lowercase() to it.startAt }.toSet()
-                tasks.filter { (it.title.trim().lowercase() to it.startAt) !in existing }
-                    .forEach { db.save(it.copy(id = 0)); n++ }
+                val existing = current.associateBy(::key)
+                tasks.forEach { t -> existing[key(t)]?.let { newId[t.id] = it.id } ?: add(t) }
+            }
+            if (history.isNotEmpty()) {
+                val here = db.history(0, Long.MAX_VALUE).associateBy { Triple(it.title, it.dueAt, it.doneAt) }
+                // After "Replace" the tasks have new ids, so rows that are already here are written again with them.
+                val rows = history.filter { replace || Triple(it.title, it.dueAt, it.doneAt) !in here }
+                if (replace) rows.forEach { h -> here[Triple(h.title, h.dueAt, h.doneAt)]?.let { db.deleteHistory(it.id) } }
+                db.addHistory(rows.map { it.copy(taskId = newId[it.taskId] ?: 0) })
             }
             n
+        }
+        if (replace) {
+            val shown = context.getSystemService(android.app.NotificationManager::class.java).activeNotifications.orEmpty().mapTo(HashSet()) { it.id }
+            current.forEach { t ->
+                AlarmScheduler.cancel(context, t.id)
+                if (AlarmService.isActive(t.id)) AlarmService.stopIfRinging(context, t.id)
+                if (t.id.toInt() in shown || Notifications.ADVANCE_ID_OFFSET + t.id.toInt() in shown) Notifications.cancel(context, t.id)
+            }
         }
         AlarmScheduler.rescheduleAll(context)
         return count

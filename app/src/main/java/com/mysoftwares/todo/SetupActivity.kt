@@ -77,8 +77,13 @@ class SetupActivity : BaseActivity() {
         val accent = com.google.android.material.color.MaterialColors.getColor(list.root, androidx.appcompat.R.attr.colorPrimary)
         list.group().row(getString(R.string.set_test_alarm_button), titleColor = accent, centered = true) {
             val at = System.currentTimeMillis() + 60_000
-            val t = TaskDb.get(this).save(Task(title = getString(R.string.msg_test_alarm), notes = getString(R.string.health_test_note), startAt = at, dueAt = at))
-            AlarmScheduler.schedule(this, t)
+            // The same as the test in Settings: exactly in one minute, once, and it does not keep coming back.
+            val t = Task(title = getString(R.string.msg_test_alarm), notes = getString(R.string.health_test_note), startAt = at, dueAt = at,
+                snoozeUntil = at, important = false)
+            AppExecutors.io.execute {
+                AlarmScheduler.schedule(this, TaskDb.get(this).save(t))
+                AlarmPrefs.markTested(this)
+            }
             TopToast.show(this, getString(R.string.msg_test_alarm_in_1_minute_lock_the_phone_), long = true)
         }
         list.footer(getString(R.string.health_force_stop))

@@ -86,17 +86,25 @@ object QuickAdd {
         // ---- date ----
         val today = now.toLocalDate()
         var date: LocalDate? = null
-        fun nextDayOfMonth(day: Int): LocalDate? {
-            var d = today
+        fun nextDayOfMonth(day: Int, from: LocalDate = today): LocalDate? {
+            var d = from
             repeat(14) {
                 val len = d.lengthOfMonth()
                 val candidate = d.withDayOfMonth(minOf(day, len))
-                if (day <= len && !candidate.isBefore(today)) return candidate
+                if (day <= len && !candidate.isBefore(from)) return candidate
                 d = d.withDayOfMonth(1).plusMonths(1)
             }
             return null
         }
-        take(Regex("""\s(?:on\s+)?(today|tonight)(?=\s)""", opt))?.let { date = today }
+        take(Regex("""\s(?:on\s+)?(today|tonight)(?=\s)""", opt))?.let {
+            date = today
+            if (time == null) { // no time given: later today, never a time that has already passed
+                val usual = LocalTime.of(if (it.groupValues[1].equals("tonight", true)) 20 else 10, 0)
+                val soon = now.plusHours(1).withMinute(0).withSecond(0).withNano(0)
+                time = if (usual.isAfter(now.toLocalTime())) usual
+                else if (soon.toLocalDate() == today && soon.isAfter(now)) soon.toLocalTime() else LocalTime.of(23, 55)
+            }
+        }
         if (date == null) take(Regex("""\s(?:on\s+)?(tomorrow|tmrw|tmr)(?=\s)""", opt))?.let { date = today.plusDays(1) }
         if (date == null) take(Regex("""\s(?:on\s+)?(\d{1,2})[/-](\d{1,2})[/-](\d{4})(?=\s)""", opt))?.let {
             date = runCatching { LocalDate.of(it.groupValues[3].toInt(), it.groupValues[2].toInt(), it.groupValues[1].toInt()) }.getOrNull()
@@ -122,7 +130,10 @@ object QuickAdd {
             }.getOrNull()
         }
         if (date == null) take(Regex("""\s(?:on\s+|by\s+)?(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)(?=\s)""", opt))?.let {
-            date = nextDayOfMonth(it.groupValues[1].toInt())
+            val day = it.groupValues[1].toInt()
+            date = nextDayOfMonth(day)
+            // "5th 9am" typed on the 5th after 9 AM means the 5th of next month.
+            if (date == today && !LocalDateTime.of(today, time ?: LocalTime.of(10, 0)).isAfter(now)) date = nextDayOfMonth(day, today.plusDays(1))
         }
         if (date == null) take(Regex("""\s(?:on\s+|next\s+)?(monday|tuesday|wednesday|thursday|friday|saturday|sunday|mon|tues|tue|wed|thurs|thur|thu|fri|sat|sun)(?=\s)""", opt))?.let {
             val dow = DAYS[it.groupValues[1].lowercase()]

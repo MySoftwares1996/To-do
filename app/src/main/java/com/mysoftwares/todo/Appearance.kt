@@ -122,6 +122,17 @@ open class BaseActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
     }
 
+    /** Date and time pickers whose answer this screen can still receive after it was rebuilt (screen turned). */
+    protected open val keptPickers: Set<String> = emptySet()
+
+    override fun onPostCreate(savedInstanceState: Bundle?) {
+        super.onPostCreate(savedInstanceState)
+        // Any other picker would stay open with an OK button that does nothing: close it.
+        if (savedInstanceState != null) supportFragmentManager.fragments
+            .filter { it is androidx.fragment.app.DialogFragment && it.tag != null && it.tag !in keptPickers }
+            .forEach { (it as androidx.fragment.app.DialogFragment).dismissAllowingStateLoss() }
+    }
+
     override fun onResume() {
         super.onResume()
         if (appliedStamp != Appearance.stamp) recreate()

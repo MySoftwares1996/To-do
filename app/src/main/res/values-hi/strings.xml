@@ -535,6 +535,9 @@
     <string name="dbbad_msg_backup">रोज़ की जाँच में कार्य डेटाबेस में समस्या मिली। आप अपना नवीनतम बैकअप रिस्टोर कर सकते हैं।</string>
     <string name="dbbad_restore">%1$s रिस्टोर करें</string>
     <string name="dbbad_done">नवीनतम बैकअप से रिस्टोर हुआ</string>
+    <string name="list_more">… और %1$d अन्य। उन्हें खोज या फ़िल्टर से देखें।</string>
+    <string name="pw_empty">पहले पासवर्ड लिखें, या बिना पासवर्ड वाला विकल्प चुनें।</string>
+    <string name="pw_again">जगह चुनते समय पासवर्ड खो गया। कुछ सहेजा नहीं गया। कृपया फिर कोशिश करें।</string>
     <string name="pw_title">पासवर्ड से सुरक्षित करें?</string>
     <string name="pw_msg">इसके बिना फ़ाइल नहीं खुलेगी। पासवर्ड सुरक्षित रखें: उसे वापस नहीं पाया जा सकता।</string>
     <string name="pw_hint">पासवर्ड</string>

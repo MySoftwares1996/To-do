@@ -31,6 +31,7 @@ class UpdateUi(private val a: AppCompatActivity) {
         if (manual) toast(a.getString(R.string.msg_checking_for_updates))
         io.execute {
             val rel = runCatching { Updater.fetchLatest() }.getOrNull()
+            if (rel != null) Updater.markChecked(this)
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 when {
@@ -94,7 +95,14 @@ class UpdateUi(private val a: AppCompatActivity) {
                 Updater.download(this, rel) { p -> runOnUiThread { bar.setProgressCompat(p, true) } }
             }
             runOnUiThread {
-                if (!isDestroyed) dialog.dismiss()
+                if (isDestroyed || isFinishing) { // the screen was turned or closed meanwhile: no dialogs, just open the installer
+                    result.onSuccess { apk ->
+                        if (Updater.sameSigner(this, apk) && (Build.VERSION.SDK_INT < 26 || packageManager.canRequestPackageInstalls()))
+                            runCatching { Updater.install(this, apk) }
+                    }
+                    return@runOnUiThread
+                }
+                dialog.dismiss()
                 result.onSuccess { apk ->
                     if (!Updater.sameSigner(this, apk)) { showReinstallHelp(); return@onSuccess }
                     if (!Updater.install(this, apk)) {

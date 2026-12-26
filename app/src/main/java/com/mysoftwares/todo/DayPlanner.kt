@@ -98,12 +98,15 @@ class DayPlanner(
         else activity.getString(R.string.plan_info, timeText(startMin), timeText(endMin), slotMin)
         val pending = TaskDb.get(activity).all().filter { !it.done && it.id != excludeId }
         val now = System.currentTimeMillis()
+        val slotMs = slotMin * 60_000L
+        val dayStart = day.atStartOfDay(zone).toInstant().toEpochMilli() - slotMs
+        val dayEnd = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() + slotMs
         rows.removeAllViews()
         if (off) { rows.addView(note(activity.getString(R.string.plan_off_hint))) }
-        val slotMs = slotMin * 60_000L
+        val near = pending.filter { it.alarmAt in dayStart..dayEnd } // only this day's tasks matter
         Slots.grid(startMin, endMin, slotMin).forEach { m ->
             val at = day.atTime(m / 60, m % 60).atZone(zone).toInstant().toEpochMilli()
-            val clash = pending.filter { Slots.blocks(it.alarmAt, at, slotMs) }.minByOrNull { kotlin.math.abs(it.alarmAt - at) }
+            val clash = near.filter { Slots.blocks(it.alarmAt, at, slotMs) }.minByOrNull { kotlin.math.abs(it.alarmAt - at) }
             val mine = current.toLocalDate() == day && current.hour * 60 + current.minute == m
             val past = at <= now
             rows.addView(row(timeText(m), when {

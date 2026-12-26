@@ -27,7 +27,7 @@ object Attachments {
         val stored = "${System.currentTimeMillis()}_$safe"
         val out = file(c, stored)
         var total = 0L
-        c.contentResolver.openInputStream(uri)?.use { input ->
+        try { c.contentResolver.openInputStream(uri)?.use { input ->
             out.outputStream().use { o ->
                 val buf = ByteArray(64 * 1024)
                 while (true) {
@@ -38,15 +38,26 @@ object Attachments {
                 }
             }
         } ?: throw java.io.IOException("cannot open")
+        } catch (e: Exception) { out.delete(); throw e } // no half-copied file is left behind
         stored
     } catch (_: Exception) { null }
 
     fun delete(c: Context, stored: String) { runCatching { file(c, stored).delete() } }
 
+    /** Not needed by this task any more: it goes at the next [sweep], a day from now, unless a task still uses it. */
+    fun touch(c: Context, stored: String) { runCatching { file(c, stored).setLastModified(System.currentTimeMillis()) } }
+
+    /** Deletes files that no task uses and that have been left alone for a day. */
+    fun sweep(c: Context, tasks: List<Task>) {
+        val used = tasks.flatMapTo(HashSet()) { it.attachments }
+        val dayAgo = System.currentTimeMillis() - 24 * 3_600_000L
+        dir(c).listFiles()?.forEach { if (it.name !in used && it.lastModified() < dayAgo) it.delete() }
+    }
+
     fun open(activity: Activity, stored: String): Boolean {
         val f = file(activity, stored)
         if (!f.exists()) return false
-        val ext = MimeTypeMap.getFileExtensionFromUrl(f.name).lowercase()
+        val ext = f.name.substringAfterLast('.', "").lowercase() // also for names with spaces
         val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext) ?: "*/*"
         val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", f)
         return runCatching {

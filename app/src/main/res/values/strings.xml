@@ -614,6 +614,9 @@
     <string name="dbbad_restore">Restore %1$s</string>
     <string name="dbbad_done">Restored from the latest backup</string>
     <!-- Password protected backup, restore preview -->
+    <string name="list_more">… and %1$d more. Use search or a filter to find them.</string>
+    <string name="pw_empty">Type a password first, or choose the option without a password.</string>
+    <string name="pw_again">The password was lost while choosing the place. Nothing was saved. Please try again.</string>
     <string name="pw_title">Protect with a password?</string>
     <string name="pw_msg">The file cannot be opened without it. Keep the password safe: it cannot be recovered.</string>
     <string name="pw_hint">Password</string>
