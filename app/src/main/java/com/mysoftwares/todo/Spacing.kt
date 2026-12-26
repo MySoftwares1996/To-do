@@ -8,12 +8,12 @@ object Spacing {
 
     /**
      * When the alarm of one checklist step should be armed: at its own time if that is ahead; a few seconds from now
-     * if it was due in the last 15 minutes and has not rung yet (phone was off); otherwise not at all.
+     * if it was due in the last 6 hours and has not rung yet (phone was off), like a whole task; otherwise not at all.
      */
     fun stepAlarmAt(stepAt: Long, now: Long, rungAt: Long): Long? = when {
         stepAt < 0 -> null
         stepAt > now -> stepAt
-        stepAt > now - 15 * 60_000L && rungAt != stepAt -> now + 3_000L
+        stepAt > now - 6 * 3_600_000L && rungAt != stepAt -> now + 3_000L
         else -> null
     }
 

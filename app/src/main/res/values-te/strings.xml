@@ -474,6 +474,7 @@
     <string name="today_w_more">+%1$d మరిన్ని</string>
     <string name="n_reminder_fallback">రిమైండర్</string>
     <string name="task_widget_label">నా టు-డు టాస్క్‌లు</string>
+    <string name="sun_slide">మళ్ళీ మోగే సమయం</string>
     <string name="later_title">నాకు గుర్తు చేయండి…</string>
     <string name="later_in">%1$s తర్వాత</string>
     <string name="later_today">ఈ రోజు తరువాత</string>

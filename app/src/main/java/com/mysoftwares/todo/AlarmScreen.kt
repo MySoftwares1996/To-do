@@ -28,8 +28,8 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * The alarm, kept very simple: the task, one big Done, two "later" buttons and a small "More".
- * A repeating task also has "Finish for good". Plain background, no pictures.
+ * The alarm: the sky is the working day. Slide the sun to the time it should ring again, or tap a ready time, or Done.
+ * A repeating task also has "Finish for good".
  *
  * The same view is used on top of other apps ([AlarmOverlay]) and over the lock screen ([AlarmActivity]).
  */
@@ -46,6 +46,9 @@ object AlarmScreen {
 
     /** The task whose long checklist was opened fully. */
     private var expandedFor = -1L
+    /** Where the sun was put for which task, so a redraw (a step ticked, another alarm joined) does not move it back. */
+    private var sunFor = -1L
+    private var sunAt: LocalDateTime? = null
 
     private const val WHITE = "#FFFFFF"
     private const val SOFT = "#C7FFFFFF"
@@ -56,8 +59,10 @@ object AlarmScreen {
     private const val DARK = "#14171C"
     private const val LINK = "#9CC0FF"
     private const val TIME = "#7BE3A6"
-    private const val BACK = "#FF111418"
     private const val WARN = "#FFB04D"
+    private const val INK = "#3A1C10"
+    private const val GROUND = "#1F565C"
+    private const val SUN = "#FFD27A"
 
     private const val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
     private const val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
@@ -114,7 +119,7 @@ object AlarmScreen {
             else Recurrence.nextAfter(task.startAt, task.repeat, maxOf(System.currentTimeMillis(), task.dueAt), task.workday, task.endOffset)
 
         val root = FrameLayout(c)
-        fun act(work: () -> Unit) { expandedFor = -1L; host.act(work) }
+        fun act(work: () -> Unit) { expandedFor = -1L; sunFor = -1L; sunAt = null; host.act(work) }
         fun ringAt(at: Long, tomorrow: Boolean = false) = act {
             if (step != null) {
                 val minutes = ((at - System.currentTimeMillis() + 59_999L) / 60_000L).toInt().coerceAtLeast(1)
@@ -132,18 +137,17 @@ object AlarmScreen {
         }
         fun LinearLayout.put(v: View, top: Int = 0, height: Int = WRAP) =
             addView(v, LinearLayout.LayoutParams(MATCH, height).apply { topMargin = dp(top) })
-        fun link(label: String, onClick: () -> Unit) = text(label, 16f, LINK, bold = true, center = true).apply {
+        fun link(label: String, color: String = LINK, onClick: () -> Unit) = text(label, 16f, color, bold = true, center = true).apply {
             minHeight = dp(48); setOnClickListener { onClick() }
         }
         /** A full-width button with an optional small second line. */
-        fun big(label: String, sub: String?, main: Boolean, onClick: () -> Unit) = LinearLayout(c).apply {
+        fun big(label: String, sub: String?, main: Boolean, fill: String = if (main) GREEN else GLASS, ink: String = if (main) ON_GREEN else WHITE, onClick: () -> Unit) = LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
-            minimumHeight = dp(if (main) 76 else 64)
+            minimumHeight = dp(60)
             setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = round(22, if (main) GREEN else GLASS)
-            val fg = if (main) ON_GREEN else WHITE
-            addView(text(label, if (main) 22f else 18f, fg, bold = true, center = true))
-            if (sub != null) addView(text(sub, 13f, if (main) ON_GREEN else SOFT, center = true))
+            background = round(22, fill)
+            addView(text(label, if (main) 20f else 16f, ink, bold = true, center = true))
+            if (sub != null) addView(text(sub, 13f, ink, center = true))
             setOnClickListener { onClick() }
             softPress(0.97f)
         }
@@ -231,9 +235,9 @@ object AlarmScreen {
         }
 
         val options = laterOptions(c)
-        val quick = options.take(2)
+        val quick = options.take(2) + options.last()
         fun moreSheet() = sheet(c.getString(R.string.later_title)) {
-            options.drop(2).forEach { o -> put(option(o.label, whenText(c, o.at)) { ringAt(o.at, o.tomorrow) }, 10) }
+            options.drop(2).dropLast(1).forEach { o -> put(option(o.label, whenText(c, o.at)) { ringAt(o.at, o.tomorrow) }, 10) }
             put(option(c.getString(R.string.later_pick), "›") { root.removeViewAt(root.childCount - 1); pickSheet() }, 8)
             put(option(c.getString(R.string.alarm_open_app), "›") { host.openApp() }, 8)
         }
@@ -257,52 +261,75 @@ object AlarmScreen {
             }
         }
 
-        // ---- what is due ----
-        val top = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(24), dp(56), dp(24), dp(12)) }
+        // ---- what is due (in the sky, dark letters) ----
+        val top = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(24), dp(48), dp(24), dp(8)) }
         top.put(TextClock(c).apply {
-            format12Hour = "h:mm a"; format24Hour = "HH:mm"; textSize = 20f; gravity = Gravity.CENTER
-            setTextColor(Color.parseColor(SOFT))
+            format12Hour = "h:mm a"; format24Hour = "HH:mm"; textSize = 16f; gravity = Gravity.CENTER
+            setTextColor(Color.parseColor(INK))
         })
-        top.put(text(step?.text ?: task.title, 32f, bold = true, center = true).apply { maxLines = 4; ellipsize = TextUtils.TruncateAt.END }, 40)
+        top.put(text(step?.text ?: task.title, 28f, INK, bold = true, center = true).apply { maxLines = 3; ellipsize = TextUtils.TruncateAt.END }, 8)
         val dueLine = if (step != null) c.getString(R.string.alarm_step_of, task.title)
             else TaskAdapter.friendlyTime(task.dueAt) + if (task.repeat != Repeat.NONE) " · " + task.repeatText else ""
-        top.put(text(dueLine, 17f, SOFT, center = true), 8)
-        if (task.important) top.put(text(c.getString(R.string.alarm_tag_important), 16f, WARN, bold = true, center = true), 8)
+        top.put(text(dueLine, 16f, INK, center = true), 4)
+        if (task.important) top.put(text(c.getString(R.string.alarm_tag_important), 15f, "#8A1C10", bold = true, center = true), 4)
         val waiting = AlarmService.queuedCount()
-        if (waiting > 0) top.put(link(c.getString(R.string.q_more_due, waiting) + " ›") { queueSheet() }, 4)
-        if (step == null && task.notes.isNotBlank()) top.put(text(task.notes, 16f, "#E6FFFFFF", center = true).apply { maxLines = 4; ellipsize = TextUtils.TruncateAt.END }, 12)
+        if (waiting > 0) top.put(link(c.getString(R.string.q_more_due, waiting) + " ›", INK) { queueSheet() })
+        if (step == null && task.notes.isNotBlank()) top.put(text(task.notes, 15f, INK, center = true).apply { maxLines = 4; ellipsize = TextUtils.TruncateAt.END }, 8)
 
         val items = task.checklist
         if (items.isNotEmpty()) {
             val shown = if (items.size <= 4 || expandedFor == taskId) items.size else 3
-            val list = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; background = round(18, "#1FFFFFFF") }
+            val list = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; background = round(18, "#59FFFFFF") }
             items.take(shown).forEachIndexed { i, item ->
                 list.put(LinearLayout(c).apply {
                     gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(52); setPadding(dp(14), dp(8), dp(14), dp(8))
-                    if (step != null && i == stepIdx) background = round(18, "#4D3563E9")
+                    if (step != null && i == stepIdx) background = round(18, "#8CFFFFFF")
                     addView(text(if (item.done) "✓" else "", 15f, ON_GREEN, bold = true, center = true).apply {
                         background = GradientDrawable().apply {
                             shape = GradientDrawable.OVAL
-                            if (item.done) setColor(Color.parseColor(GREEN)) else setStroke(dp(2), Color.parseColor("#99FFFFFF"))
+                            if (item.done) setColor(Color.parseColor(GREEN)) else setStroke(dp(2), Color.parseColor("#993A1C10"))
                         }
                     }, LinearLayout.LayoutParams(dp(26), dp(26)))
-                    addView(text(item.text, 17f, if (item.done) "#99FFFFFF" else WHITE).apply {
+                    addView(text(item.text, 16f, if (item.done) "#B33A1C10" else INK).apply {
                         if (item.done) paintFlags = paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
                         setPadding(dp(12), 0, dp(8), 0)
                     }, LinearLayout.LayoutParams(0, WRAP, 1f))
-                    if (item.hasTime) addView(text(item.timeText(), 13f, SOFT))
+                    if (item.hasTime) addView(text(item.timeText(), 13f, INK))
                     setOnClickListener {
                         if (step != null && i == stepIdx) act { TaskActions.stepDone(c, taskId, i) } // ticking the ringing step answers it
                         else AppExecutors.io.execute { runCatching { TaskActions.toggleStep(c, taskId, i) }; host.rebuild() }
                     }
                 })
             }
-            if (items.size > shown) list.put(link(c.getString(R.string.alarm_show_steps, items.size - shown)) { expandedFor = taskId; host.rebuild() })
+            if (items.size > shown) list.put(link(c.getString(R.string.alarm_show_steps, items.size - shown), INK) { expandedFor = taskId; host.rebuild() })
             top.put(list, 16)
         }
 
-        // ---- what to do ----
-        val dock = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(6), dp(16), dp(20)) }
+        // ---- the sun: when to ring again ----
+        val zone = ZoneId.systemDefault()
+        fun ms(t: LocalDateTime) = t.atZone(zone).toInstant().toEpochMilli()
+        val path = SunPath.range(LocalDateTime.now(), AlarmPrefs.workStartMinutes(c), AlarmPrefs.workEndMinutes(c), WorkDays::isWorkingDay)
+        if (sunFor != taskId) { sunFor = taskId; sunAt = null }
+        val first = sunAt?.takeIf { !it.isBefore(path.from) && !it.isAfter(path.to) }
+            ?: path.at(path.fraction(LocalDateTime.now().plusMinutes(maxOf(60, AlarmPrefs.snooze2(c)).toLong())))
+        val sky = GradientDrawable().apply { orientation = GradientDrawable.Orientation.TOP_BOTTOM }
+        fun paintSky(t: LocalDateTime) { val (a, b) = SunPath.sky(t.hour * 60 + t.minute); sky.colors = intArrayOf(a, b) }
+        val ringText = text("", 19f, INK, bold = true, center = true).apply { background = round(22, SUN); minHeight = dp(56); softPress(0.97f) }
+        fun setTime(t: LocalDateTime) { ringText.text = c.getString(R.string.later_ring_at, whenText(c, ms(t))); paintSky(t) }
+        val sunView = SunView(c, path, first, c.getString(R.string.sun_slide), { clock(ms(it)) }, { whenText(c, ms(it)) }) { sunAt = it; setTime(it) }
+        setTime(first)
+        // The screen may have been open for a while: never a time that has gone by.
+        ringText.setOnClickListener { val at = ms(sunView.time); if (at > System.currentTimeMillis()) ringAt(at) else host.rebuild() }
+
+        // ---- what to do (on the ground) ----
+        val dock = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(14), dp(16), dp(16)); setBackgroundColor(Color.parseColor(GROUND)) }
+        dock.put(ringText)
+        dock.put(LinearLayout(c).apply {
+            quick.forEachIndexed { i, o ->
+                val label = if (o.tomorrow) o.label else AlarmPrefs.label(((o.at - System.currentTimeMillis() + 30_000L) / 60_000L).toInt())
+                addView(big(label, clock(o.at), false) { ringAt(o.at, o.tomorrow) }, LinearLayout.LayoutParams(0, MATCH, 1f).apply { if (i > 0) marginStart = dp(9) })
+            }
+        }, 10)
         val mainLabel = c.getString(when {
             step != null -> R.string.alarm_step_done
             partial -> R.string.done_anyway // some steps are still open
@@ -310,24 +337,22 @@ object AlarmScreen {
             task.repeat == Repeat.DAILY -> R.string.done_today
             else -> R.string.done_this_time
         })
-        dock.put(big(mainLabel, nextDate?.let { c.getString(R.string.done_rings_again, whenText(c, it)) }, true) {
+        dock.put(big(mainLabel, nextDate?.let { c.getString(R.string.done_rings_again, whenText(c, it)) }, true, WHITE, "#17484E") {
             act { if (step != null) TaskActions.stepDone(c, taskId, stepIdx) else TaskActions.done(c, taskId, due, offerUndo = true) }
-        })
-        dock.put(LinearLayout(c).apply {
-            quick.forEachIndexed { i, o ->
-                addView(big(o.label, whenText(c, o.at), false) { ringAt(o.at, o.tomorrow) }, LinearLayout.LayoutParams(0, MATCH, 1f).apply { if (i > 0) marginStart = dp(12) })
-            }
-        }, 12)
-        dock.put(LinearLayout(c).apply {
-            addView(link(c.getString(R.string.later_more)) { moreSheet() }, LinearLayout.LayoutParams(0, WRAP, 1f))
-            if (nextDate != null) addView(link(c.getString(R.string.finish_good)) { finishSheet() }, LinearLayout.LayoutParams(0, WRAP, 1f))
         }, 10)
+        dock.put(LinearLayout(c).apply {
+            addView(link(c.getString(R.string.later_more), WHITE) { moreSheet() }, LinearLayout.LayoutParams(0, WRAP, 1f))
+            if (nextDate != null) addView(link(c.getString(R.string.finish_good), WHITE) { finishSheet() }, LinearLayout.LayoutParams(0, WRAP, 1f))
+        }, 4)
 
-        root.setBackgroundColor(Color.parseColor(BACK))
+        root.background = sky
         root.isClickable = true // swallows taps so nothing underneath is pressed
+        val screen = c.resources.displayMetrics
+        val sunHeight = (screen.heightPixels * 0.30f).toInt().coerceIn(dp(170), dp(270))
         root.addView(LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL
             addView(ScrollView(c).apply { isVerticalScrollBarEnabled = false; addView(top) }, LinearLayout.LayoutParams(MATCH, 0, 1f))
+            addView(sunView, LinearLayout.LayoutParams(MATCH, sunHeight))
             addView(dock, LinearLayout.LayoutParams(MATCH, WRAP))
         }, FrameLayout.LayoutParams(MATCH, MATCH))
         return root

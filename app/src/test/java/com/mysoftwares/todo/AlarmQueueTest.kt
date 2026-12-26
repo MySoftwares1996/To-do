@@ -166,7 +166,8 @@ class AlarmQueueTest {
         assertEquals(now + 30 * m, Spacing.stepAlarmAt(now + 30 * m, now, 0))          // ahead: at its time
         assertEquals(now + 3_000L, Spacing.stepAlarmAt(now - 5 * m, now, 0))           // missed 5 min ago: ring now
         assertEquals(null, Spacing.stepAlarmAt(now - 5 * m, now, now - 5 * m))         // already rang
-        assertEquals(null, Spacing.stepAlarmAt(now - 60 * m, now, 0))                  // long past: stays quiet
+        assertEquals(now + 3_000L, Spacing.stepAlarmAt(now - 60 * m, now, 0))          // phone was off for an hour: ring now
+        assertEquals(null, Spacing.stepAlarmAt(now - 7 * 60 * m, now, 0))              // long past: stays quiet
         assertEquals(null, Spacing.stepAlarmAt(-1, now, 0))                            // no date
     }
 

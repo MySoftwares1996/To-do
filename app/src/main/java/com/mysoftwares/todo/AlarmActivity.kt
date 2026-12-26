@@ -18,6 +18,16 @@ class AlarmActivity : BaseActivity() {
 
     private var taskId: Long = -1
     private lateinit var frame: FrameLayout
+    private var started = false
+    /** This screen showed the task while it was ringing. */
+    private var sawRinging = false
+    /** The ringing session changed: follow it to the next task, or close when the ringing has ended. */
+    private val onQueue: () -> Unit = {
+        if (!isFinishing && !isDestroyed && !busy) {
+            val now = AlarmService.ringingTaskId
+            if (sawRinging && now != taskId) next() else render()
+        }
+    }
     /** True while a button press is being saved, so a double tap cannot act twice. */
     private var busy = false
 
@@ -36,6 +46,7 @@ class AlarmActivity : BaseActivity() {
         }
         override fun rebuild() { if (!isFinishing && !isDestroyed) render() }
         override fun openApp() {
+            AlarmService.userOpenedApp(taskId)
             startActivity(Intent(this@AlarmActivity, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             finish()
         }
@@ -65,11 +76,13 @@ class AlarmActivity : BaseActivity() {
         taskId = intent.getLongExtra(AlarmScheduler.EXTRA_TASK_ID, -1)
         // One alarm, one screen: the overlay is already showing this task, so do not open a second one.
         if (AlarmOverlay.isShowingFor(taskId)) { finish(); return }
-        visibleFor = taskId
+        if (started) visibleFor = taskId
+        sawRinging = false
         render()
     }
 
     private fun render() {
+        if (AlarmService.ringingTaskId == taskId) sawRinging = true
         val v: View? = AlarmScreen.build(this, taskId, host)
         if (v == null) { next(); return }
         frame.removeAllViews()
@@ -81,7 +94,8 @@ class AlarmActivity : BaseActivity() {
         val nextId = AlarmService.ringingTaskId
         if (nextId >= 0 && nextId != taskId) {
             taskId = nextId
-            visibleFor = nextId
+            if (started) visibleFor = nextId
+            sawRinging = false
             render()
         } else finish()
     }
@@ -89,11 +103,18 @@ class AlarmActivity : BaseActivity() {
     override fun onStart() {
         super.onStart()
         // "+N more due now" changes as other alarms come in.
-        AlarmService.onQueueChanged = { if (!isFinishing && !isDestroyed) render() }
+        started = true
+        if (AlarmOverlay.isShowingFor(taskId)) { finish(); return } // drawn over other apps meanwhile
+        visibleFor = taskId
+        AlarmService.onQueueChanged = onQueue
+        onQueue()
     }
 
     override fun onStop() {
-        if (AlarmService.onQueueChanged != null) AlarmService.onQueueChanged = null
+        started = false
+        // Not in front any more (Home pressed, screen off): the app must not think the alarm screen is still up.
+        if (visibleFor == taskId) visibleFor = -1L
+        if (AlarmService.onQueueChanged === onQueue) AlarmService.onQueueChanged = null
         super.onStop()
     }
 

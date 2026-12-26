@@ -52,6 +52,7 @@ object AlarmOverlay {
             }
             override fun rebuild() { main.post { if (isShowingFor(taskId)) show(c, taskId) } }
             override fun openApp() {
+                AlarmService.userOpenedApp(taskId)
                 dismiss(c)
                 runCatching { c.startActivity(Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             }

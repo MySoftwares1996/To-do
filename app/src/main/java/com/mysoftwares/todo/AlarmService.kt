@@ -72,6 +72,10 @@ class AlarmService : Service() {
             s.handler.post { s.finishTask(id) }
         }
 
+        /** The user went into the app from this task's alarm screen: it is not put back on top of the app. */
+        @Volatile private var leftFor = -1L
+        fun userOpenedApp(id: Long) { leftFor = id }
+
         private fun notifyQueueChanged() {
             val cb = onQueueChanged ?: return
             Handler(Looper.getMainLooper()).post { cb() }
@@ -80,6 +84,20 @@ class AlarmService : Service() {
 
     private val handler = Handler(Looper.getMainLooper())
     private var lastStartId = 0
+    /** No alarm screen could be drawn (phone locked or screen off): draw it once the phone is unlocked. */
+    private var needScreen = false
+    /** When each waiting task joined, so one that joined just before the end still gets its own ringing time. */
+    private val joinedAt = HashMap<Long, Long>()
+
+    private fun phoneInUse(): Boolean = !getSystemService(KeyguardManager::class.java).isKeyguardLocked &&
+        getSystemService(PowerManager::class.java).isInteractive
+
+    /** Unlocked while it rings: the alarm must have a screen with buttons, not only a sound. */
+    private fun showScreenAfterUnlock(id: Long) {
+        if (leftFor == id || AlarmOverlay.isShowing() || AlarmActivity.visibleFor >= 0) return
+        if (!phoneInUse()) needScreen = true
+        else if (needScreen) { needScreen = false; openAlarmScreen(id) }
+    }
 
     private fun finishTask(id: Long) {
         val changed = queue.remove(id)
@@ -108,7 +126,7 @@ class AlarmService : Service() {
     private var ringStartedAt = 0L
 
     /**
-     * Safety net, every 5 seconds: the ringing stops by itself if the task is gone, done, moved to later, paused,
+     * Safety net, every 2 seconds: the ringing stops by itself if the task is gone, done, moved to later, paused,
      * or if it has rung longer than the ring time (plus a minute). So an alarm can never ring on and on, whatever
      * screen changed the task or whichever message got lost.
      */
@@ -120,10 +138,11 @@ class AlarmService : Service() {
             if (now - ringStartedAt > AlarmPrefs.ringMinutes(this@AlarmService) * 60_000L + 60_000L) { onTimeout(); return }
             val t = TaskDb.get(this@AlarmService).get(id)
             if (!isDueNow(t, now) && AlarmPrefs.stepDue(this@AlarmService, id) < 0) stopIfRinging(this@AlarmService, id)
-            handler.postDelayed(this, 5_000)
+            else showScreenAfterUnlock(id)
+            handler.postDelayed(this, 2_000)
         }
     }
-    private fun startWatch() { ringStartedAt = System.currentTimeMillis(); handler.removeCallbacks(watch); handler.postDelayed(watch, 5_000) }
+    private fun startWatch() { ringStartedAt = System.currentTimeMillis(); handler.removeCallbacks(watch); handler.postDelayed(watch, 2_000) }
     private val beep = object : Runnable {
         override fun run() {
             tone?.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 1000)
@@ -163,19 +182,19 @@ class AlarmService : Service() {
     private fun screenWillShow(): Boolean {
         if (AlarmActivity.visibleFor >= 0 || AlarmOverlay.isShowing()) return true
         if (!Settings.canDrawOverlays(this)) return false
-        val locked = getSystemService(KeyguardManager::class.java).isKeyguardLocked
-        val on = getSystemService(PowerManager::class.java).isInteractive
-        return !locked && on
+        return phoneInUse()
     }
 
     /** Foreground notification for the task that rings now, with "+N more due" when others wait. */
     fun showCurrent() {
         handler.post {
             val t = TaskDb.get(this).get(ringingTaskId) ?: return@post
+            leftFor = -1L
             val up = openAlarmScreen(t.id)
             // Quiet only when the alarm screen really is up; otherwise the notification must pop up with its buttons.
             Notifications.notify(this, FG_ID, Notifications.buildAlarm(this, t, fallback = false, more = queuedCount(), quiet = up))
             Notifications.cancel(this, t.id)
+            startRinging() // keeps the sound that is playing; renews the wake lock
             handler.removeCallbacks(timeout)
             handler.postDelayed(timeout, AlarmPrefs.ringMinutes(this) * 60_000L)
             startWatch()
@@ -190,7 +209,7 @@ class AlarmService : Service() {
         // Another task is already ringing: this one waits in the queue (one session, no second sound).
         val ringing = if (ringingTaskId >= 0 && ringingTaskId != id) TaskDb.get(this).get(ringingTaskId) else null
         val queueing = ringing != null && !ringing.done && task != null && !task.done
-        if (queueing) queue.add(task!!.id)
+        if (queueing && queue.add(task!!.id)) joinedAt[task.id] = System.currentTimeMillis()
 
         // Must call startForeground() promptly after startForegroundService().
         val shown = if (queueing) ringing!! else task ?: Task(title = getString(R.string.n_reminder_fallback), startAt = 0, dueAt = System.currentTimeMillis())
@@ -215,6 +234,7 @@ class AlarmService : Service() {
         starting.remove(id)
         if (queueing) { notifyQueueChanged(); return START_NOT_STICKY }
         ringingTaskId = task.id
+        leftFor = -1L
         Notifications.cancel(this, task.id)
         startRinging()
         if (!openAlarmScreen(task.id) && screenWillShow()) {
@@ -234,9 +254,7 @@ class AlarmService : Service() {
      */
     private fun openAlarmScreen(id: Long): Boolean {
         if (!Settings.canDrawOverlays(this)) { AlarmOverlay.note(this, "skipped: Display over other apps is off"); return false }
-        val locked = getSystemService(KeyguardManager::class.java).isKeyguardLocked
-        val on = getSystemService(PowerManager::class.java).isInteractive
-        if (locked || !on) { AlarmOverlay.note(this, "skipped: phone locked or screen off (lock-screen alarm used)"); return false }
+        if (!phoneInUse()) { needScreen = true; AlarmOverlay.note(this, "skipped: phone locked or screen off (lock-screen alarm used)"); return false }
         if (AlarmActivity.visibleFor == id) { AlarmOverlay.note(this, "skipped: alarm screen already open"); return true }
         try { AlarmOverlay.show(this, id) } catch (e: Exception) {
             Log.w("AlarmService", "alarm overlay failed", e)
@@ -249,8 +267,9 @@ class AlarmService : Service() {
         if (wakeLock == null) {
             wakeLock = getSystemService(PowerManager::class.java)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "OfficeToDo:ringing")
-                .apply { acquire(AlarmPrefs.ringMinutes(this@AlarmService) * 60_000L + 30_000) }
+                .apply { setReferenceCounted(false) }
         }
+        wakeLock?.acquire(AlarmPrefs.ringMinutes(this) * 60_000L + 90_000) // renewed for every task of the session
         if (player != null || tone != null || vibrator != null) return
         val vibrateOnly = AlarmPrefs.vibrateOnly(this)
 
@@ -325,12 +344,17 @@ class AlarmService : Service() {
     /** Nobody answered: the ringing task and every waiting one stay as reminders (and nag if important). */
     private fun onTimeout() {
         val db = TaskDb.get(this)
-        val all = listOf(ringingTaskId) + queuedIds()
-        queue.clear()
-        all.forEach { id -> db.get(id)?.let { if (!it.done) handleUnanswered(it) } }
-        ringingTaskId = -1
+        val now = System.currentTimeMillis()
+        // A task that joined in the last minute was hardly heard: it rings on for its own time.
+        val (late, waited) = queuedIds().partition { now - (joinedAt[it] ?: 0L) < 60_000L }
+        val ended = listOf(ringingTaskId) + waited
+        waited.forEach { queue.remove(it) }
+        ended.forEach { id -> joinedAt.remove(id); db.get(id)?.let { if (!it.done) handleUnanswered(it) } }
+        val next = if (late.isEmpty()) -1 else queue.popNext { isDueNow(db.get(it), now) || AlarmPrefs.stepDue(this, it) >= 0 }
+        ringingTaskId = next
+        if (next >= 0) showCurrent()
+        else { handler.removeCallbacks(watch); stopSelfResult(lastStartId) } // not if a new alarm is already on its way
         notifyQueueChanged()
-        stopSelf()
     }
 
     override fun onDestroy() {

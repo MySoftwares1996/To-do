@@ -714,6 +714,7 @@
     <string name="today_w_more">+%1$d more</string>
     <string name="n_reminder_fallback">Reminder</string>
     <string name="task_widget_label">My To do tasks</string>
+    <string name="sun_slide">Ring again at</string>
     <string name="later_title">Remind me…</string>
     <string name="later_in">In %1$s</string>
     <string name="later_today">Later today</string>

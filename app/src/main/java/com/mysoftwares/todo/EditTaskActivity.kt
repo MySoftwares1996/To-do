@@ -918,6 +918,7 @@ class EditTaskActivity : BaseActivity() {
                     labels = labels.toList(), attachments = attachments.toList(), snoozeCount = 0,
                 )
             )
+            pastStepsStayQuiet(old, task)
             AlarmScheduler.schedule(this, task)
             commitEdit(isNew = false)
             if (markDone == true) TaskActions.done(this, task.id, task.dueAt)
@@ -978,6 +979,7 @@ class EditTaskActivity : BaseActivity() {
         )
         Notifications.cancel(this, task.id)
         AlarmPrefs.setAdvanceDefer(this, task.id, 0) // a postponed early reminder belonged to the old time
+        pastStepsStayQuiet(old, task)
         AlarmScheduler.schedule(this, task)
         commitEdit(isNew = old == null)
         if (markDone == true) TaskActions.done(this, task.id, task.dueAt)
@@ -988,6 +990,14 @@ class EditTaskActivity : BaseActivity() {
             long = true
         )
         finish()
+    }
+
+    /** A step given a time that has already passed does not ring the moment the task is saved. */
+    private fun pastStepsStayQuiet(old: Task?, saved: Task) {
+        val now = System.currentTimeMillis()
+        saved.checklist.forEachIndexed { i, s ->
+            if (s.at in 0..now && old?.checklist?.getOrNull(i)?.at != s.at) AlarmPrefs.markStepRang(this, saved.id, i, s.at)
+        }
     }
 
     /** After a successful save: files taken off the task are deleted for good; a new task's choices are remembered. */

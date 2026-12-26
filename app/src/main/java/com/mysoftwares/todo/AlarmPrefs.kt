@@ -78,7 +78,7 @@ object AlarmPrefs {
     fun setSummaryMinutes(c: Context, m: Int) = prefs(c).edit().putInt("summary_at", m).apply()
 
     /** Time used by "Snooze until tomorrow" (minutes after midnight, default 9:00). */
-    fun morningMinutes(c: Context) = prefs(c).getInt("morning", 9 * 60)
+    fun morningMinutes(c: Context) = prefs(c).getInt("morning", workStartMinutes(c)) // not chosen: when work starts
 
     /** Overdue count on the app icon. */
     fun badgeOn(c: Context) = prefs(c).getBoolean("badge_on", true)
