@@ -164,6 +164,7 @@ class EditTaskActivity : BaseActivity() {
         findViewById<View>(R.id.bar_cancel).setOnClickListener { cancelEdit() }
         findViewById<View>(R.id.bar_save).setOnClickListener { save() }
         findViewById<View>(R.id.save_big).setOnClickListener { save() }
+        findViewById<View>(R.id.save_big).softPress(0.97f)
         updateSaveEnabled()
         renderChecklist()
         renderAttachments()
@@ -416,6 +417,7 @@ class EditTaskActivity : BaseActivity() {
         }
         layoutParams = android.widget.LinearLayout.LayoutParams(-2, -2).apply { marginEnd = (8 * d).toInt() }
         setOnClickListener { onTap() }
+        softPress(0.94f)
     }
 
     private fun showSelections() {

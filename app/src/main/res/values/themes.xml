@@ -19,6 +19,28 @@
         <item name="materialAlertDialogTheme">@style/IosDialog</item>
         <item name="chipStyle">@style/IosChip</item>
         <item name="bottomSheetDialogTheme">@style/IosBottomSheetDialog</item>
+        <item name="android:windowAnimationStyle">@style/SoftScreenAnim</item>
+    </style>
+
+    <!-- Screens glide in and out softly (a small slide with a fade) -->
+    <style name="SoftScreenAnim" parent="@android:style/Animation.Activity">
+        <item name="android:activityOpenEnterAnimation">@anim/soft_enter</item>
+        <item name="android:activityOpenExitAnimation">@anim/soft_exit</item>
+        <item name="android:activityCloseEnterAnimation">@anim/soft_back_enter</item>
+        <item name="android:activityCloseExitAnimation">@anim/soft_back_exit</item>
+    </style>
+
+    <!-- The alarm screen only fades: it must appear calmly and at once -->
+    <style name="SoftFadeAnim" parent="@android:style/Animation.Activity">
+        <item name="android:activityOpenEnterAnimation">@anim/soft_fade_in</item>
+        <item name="android:activityOpenExitAnimation">@anim/soft_fade_out</item>
+        <item name="android:activityCloseEnterAnimation">@anim/soft_fade_in</item>
+        <item name="android:activityCloseExitAnimation">@anim/soft_fade_out</item>
+    </style>
+
+    <style name="SoftDialogAnim" parent="@android:style/Animation.Dialog">
+        <item name="android:windowEnterAnimation">@anim/soft_dialog_in</item>
+        <item name="android:windowExitAnimation">@anim/soft_dialog_out</item>
     </style>
 
     <style name="Theme.OfficeToDo.Alarm" parent="Theme.OfficeToDo">
@@ -27,6 +49,7 @@
         <item name="android:navigationBarColor">@color/alarm_bg</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar" tools:targetApi="27">false</item>
+        <item name="android:windowAnimationStyle">@style/SoftFadeAnim</item>
     </style>
 
     <!-- Equal snooze pills on the alarm screen -->
@@ -104,6 +127,7 @@
     <style name="IosDialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
         <item name="shapeAppearanceOverlay">@style/IosDialogShape</item>
         <item name="colorSurfaceContainerHigh">@color/ios_cell</item>
+        <item name="android:windowAnimationStyle">@style/SoftDialogAnim</item>
     </style>
 
     <style name="IosDialogShape" parent="">

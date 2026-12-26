@@ -153,7 +153,8 @@ class MainActivity : BaseActivity() {
         adapter.onSelectHistory = { h -> if (!histSelection.remove(h.id)) histSelection += h.id; updateSelect() }
         list.layoutManager = LinearLayoutManager(this)
         list.adapter = adapter
-        list.itemAnimator?.changeDuration = 150
+        list.itemAnimator?.apply { addDuration = 240; removeDuration = 200; moveDuration = 260; changeDuration = 160 }
+        findViewById<View>(R.id.fab_add).softPress(0.92f)
 
         buildFilterChips()
         findViewById<View>(R.id.fab_add).setOnClickListener {
@@ -242,6 +243,7 @@ class MainActivity : BaseActivity() {
             cornerRadius = (16 * dd).toInt(); insetTop = 0; insetBottom = 0; elevation = 0f; stateListAnimator = null
             minHeight = (48 * dd).toInt(); minimumHeight = (48 * dd).toInt(); setPadding((8 * dd).toInt(), (10 * dd).toInt(), (8 * dd).toInt(), (10 * dd).toInt())
             setOnClickListener { onTap() }
+            softPress(0.97f)
         }
         // Two quick buttons at the top: Clear completed, Test alarm
         val buttons = android.widget.LinearLayout(this).apply { orientation = android.widget.LinearLayout.HORIZONTAL }
@@ -557,6 +559,7 @@ class MainActivity : BaseActivity() {
                     onlyDay = if (onlyDay == date) null else date
                     updateBackState(); refresh()
                 }
+                softPress(0.94f)
             }
             val sec = ContextCompat.getColor(this, R.color.ios_secondary)
             val txt = ContextCompat.getColor(this, R.color.ios_label)
@@ -612,6 +615,7 @@ class MainActivity : BaseActivity() {
                     filter = if (filter == f) TaskFilter.ALL else f
                     buildFilterChips(); updateBackState(); refresh()
                 }
+                softPress(0.94f)
             }, android.widget.LinearLayout.LayoutParams(-2, -2).apply { marginEnd = (6 * d).toInt() })
         }
         // 📅 date range
