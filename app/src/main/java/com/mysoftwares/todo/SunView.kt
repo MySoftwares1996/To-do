@@ -21,7 +21,7 @@ import kotlin.math.sin
 @SuppressLint("ViewConstructor")
 class SunView(
     context: Context, private val range: SunPath.Range, start: LocalDateTime,
-    private val caption: String, private val label: (LocalDateTime) -> String, private val clock: (LocalDateTime) -> String,
+    private val caption: String, private val clock: (LocalDateTime) -> String,
     private val onMove: (LocalDateTime) -> Unit,
 ) : View(context) {
     var time: LocalDateTime = start
@@ -43,12 +43,12 @@ class SunView(
     private val side = dp(44f)
     private val cx get() = width / 2f
     private val rx get() = width / 2f - side
-    private val cy get() = height - dp(44f)
-    private val ry get() = cy - dp(40f)
+    private val cy get() = height - dp(54f)
+    private val ry get() = cy - dp(38f)
 
     init { isFocusable = true; describe() }
 
-    private fun describe() { contentDescription = caption + " " + label(time) }
+    private fun describe() { contentDescription = caption + " " + clock(time) }
 
     override fun onDraw(c: Canvas) {
         c.drawArc(RectF(cx - rx, cy - ry, cx + rx, cy + ry), 180f, 180f, false, line)
@@ -68,8 +68,10 @@ class SunView(
             c.drawText(s, x, y, text)
         }
         val inside = rx * 1.45f
-        put(caption, 16f, false, cx, cy - dp(58f), inside)
-        put(label(time), 38f, true, cx, cy - dp(14f), inside)
+        // A low path (small phone) has no room for two lines inside: the caption goes between the two end times.
+        if (ry < dp(110f)) put(caption, 14f, false, cx, height - dp(8f), width * 0.4f)
+        else put(caption, 16f, false, cx, cy - dp(58f), inside)
+        put(clock(time), 38f, true, cx, cy - dp(14f), inside)
         put(clock(range.from), 14f, true, dp(20f), height - dp(8f), width * 0.45f, Paint.Align.LEFT)
         put(clock(range.to), 14f, true, width - dp(20f), height - dp(8f), width * 0.45f, Paint.Align.RIGHT)
     }

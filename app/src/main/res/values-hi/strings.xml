@@ -640,7 +640,7 @@
     <string name="today_w_more">+%1$d और</string>
     <string name="n_reminder_fallback">रिमाइंडर</string>
     <string name="task_widget_label">मेरे टू-डू टास्क</string>
-    <string name="sun_slide">फिर बजे</string>
+    <string name="sun_slide">फिर बजेगा</string>
     <string name="later_title">मुझे याद दिलाएँ…</string>
     <string name="later_in">%1$s में</string>
     <string name="later_today">आज बाद में</string>

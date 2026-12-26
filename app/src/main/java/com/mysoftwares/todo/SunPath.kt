@@ -43,7 +43,8 @@ object SunPath {
         if (dy <= 0f) (if (dx < 0f) 0f else 1f) else (1.0 - atan2(dy.toDouble(), dx.toDouble()) / PI).toFloat()
 
     private val SKY = listOf(
-        9 * 60 to (0xFF9D6C to 0xFFE7C2),   // morning
+        10 * 60 to (0xFF9D6C to 0xFFE7C2),  // morning
+        11 * 60 + 15 to (0xFBCB8B to 0xFFF0CE),
         12 * 60 + 30 to (0x7CC4F5 to 0xE3F4FF),
         15 * 60 + 30 to (0x8CCBF2 to 0xFFF1D6),
         19 * 60 to (0xE58BB0 to 0xFFD9A8),  // evening

@@ -262,12 +262,13 @@ object AlarmScreen {
         }
 
         // ---- what is due (in the sky, dark letters) ----
-        val top = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(24), dp(48), dp(24), dp(8)) }
+        val small = c.resources.displayMetrics.heightPixels < dp(720)
+        val top = LinearLayout(c).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL; setPadding(dp(24), dp(if (small) 30 else 48), dp(24), dp(8)) }
         top.put(TextClock(c).apply {
             format12Hour = "h:mm a"; format24Hour = "HH:mm"; textSize = 16f; gravity = Gravity.CENTER
             setTextColor(Color.parseColor(INK))
         })
-        top.put(text(step?.text ?: task.title, 28f, INK, bold = true, center = true).apply { maxLines = 3; ellipsize = TextUtils.TruncateAt.END }, 8)
+        top.put(text(step?.text ?: task.title, if (small) 23f else 28f, INK, bold = true, center = true).apply { maxLines = 3; ellipsize = TextUtils.TruncateAt.END }, 8)
         val dueLine = if (step != null) c.getString(R.string.alarm_step_of, task.title)
             else TaskAdapter.friendlyTime(task.dueAt) + if (task.repeat != Repeat.NONE) " · " + task.repeatText else ""
         top.put(text(dueLine, 16f, INK, center = true), 4)
@@ -316,7 +317,9 @@ object AlarmScreen {
         fun paintSky(t: LocalDateTime) { val (a, b) = SunPath.sky(t.hour * 60 + t.minute); sky.colors = intArrayOf(a, b) }
         val ringText = text("", 19f, INK, bold = true, center = true).apply { background = round(22, SUN); minHeight = dp(56); softPress(0.97f) }
         fun setTime(t: LocalDateTime) { ringText.text = c.getString(R.string.later_ring_at, whenText(c, ms(t))); paintSky(t) }
-        val sunView = SunView(c, path, first, c.getString(R.string.sun_slide), { clock(ms(it)) }, { whenText(c, ms(it)) }) { sunAt = it; setTime(it) }
+        val sunCaption = if (path.from.toLocalDate() == LocalDate.now()) c.getString(R.string.sun_slide)
+            else DateTimeFormatter.ofPattern("EEE d MMM", Locale.getDefault()).format(path.from)
+        val sunView = SunView(c, path, first, sunCaption, { clock(ms(it)) }) { sunAt = it; setTime(it) }
         setTime(first)
         // The screen may have been open for a while: never a time that has gone by.
         ringText.setOnClickListener { val at = ms(sunView.time); if (at > System.currentTimeMillis()) ringAt(at) else host.rebuild() }
@@ -326,7 +329,10 @@ object AlarmScreen {
         dock.put(ringText)
         dock.put(LinearLayout(c).apply {
             quick.forEachIndexed { i, o ->
-                val label = if (o.tomorrow) o.label else AlarmPrefs.label(((o.at - System.currentTimeMillis() + 30_000L) / 60_000L).toInt())
+                val label = if (o.tomorrow) { // short: "Tomorrow", or the day when tomorrow is an off day
+                    val d = Instant.ofEpochMilli(o.at).atZone(zone).toLocalDate()
+                    if (d == LocalDate.now().plusDays(1)) c.getString(R.string.resched_tomorrow) else DateTimeFormatter.ofPattern("EEEE", Locale.getDefault()).format(d)
+                } else AlarmPrefs.label(((o.at - System.currentTimeMillis() + 30_000L) / 60_000L).toInt())
                 addView(big(label, clock(o.at), false) { ringAt(o.at, o.tomorrow) }, LinearLayout.LayoutParams(0, MATCH, 1f).apply { if (i > 0) marginStart = dp(9) })
             }
         }, 10)
@@ -348,7 +354,7 @@ object AlarmScreen {
         root.background = sky
         root.isClickable = true // swallows taps so nothing underneath is pressed
         val screen = c.resources.displayMetrics
-        val sunHeight = (screen.heightPixels * 0.30f).toInt().coerceIn(dp(170), dp(270))
+        val sunHeight = (screen.heightPixels * if (small) 0.24f else 0.30f).toInt().coerceIn(dp(150), dp(270))
         root.addView(LinearLayout(c).apply {
             orientation = LinearLayout.VERTICAL
             addView(ScrollView(c).apply { isVerticalScrollBarEnabled = false; addView(top) }, LinearLayout.LayoutParams(MATCH, 0, 1f))
