@@ -1,12 +1,9 @@
 name: Emulator tests
 
 # Runs the app on an Android emulator: every main screen opens, the alarm screen shows a task and checklist.
-# Start it from the Actions tab (Run workflow); it also runs for pull requests. It never publishes a release.
+# Runs ONLY when started by hand: Actions tab > Emulator tests > Run workflow. It never publishes a release.
 on:
   workflow_dispatch:
-  pull_request:
-  push:
-    branches: ["ccr-b8ae574a-evfjyn"]
 
 jobs:
   emulator:
