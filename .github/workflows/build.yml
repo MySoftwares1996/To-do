@@ -1,8 +1,9 @@
 name: Build APK
 
+# Builds only when an update is published (push to the main branch) or when started by hand.
 on:
   push:
-  pull_request:
+    branches: ["ccr-26dafc39-ww3d3i"]
   workflow_dispatch:
 
 permissions:
