@@ -426,6 +426,7 @@ object AlarmOverlay {
             addView(text(c, label, if (big) 19f else 15f, fg, bold = true, center = true).apply { maxLines = 1 })
             if (sub != null) addView(text(c, sub, 11f, "#A6FFFFFF", center = true).apply { maxLines = 1 })
             setOnClickListener { onClick() }
+            softPress(0.96f)
         }
         dockAdd(pill(when {
             step != null -> c.getString(R.string.alarm_step_done)
