@@ -58,7 +58,9 @@ jobs:
             exit 1
           fi
       - name: Rename APK
-        run: cp app/build/outputs/apk/release/app-release.apk OfficeToDo.apk
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk OfficeToDo.apk
+          sha256sum OfficeToDo.apk > OfficeToDo.apk.sha256
       - name: Lint report (does not block the release)
         continue-on-error: true
         run: gradle --no-daemon lintRelease
@@ -112,5 +114,7 @@ jobs:
           name: My To do 1.0.${{ env.VERSION_CODE }}
           target_commitish: ${{ github.sha }}
           body: ${{ github.event.head_commit.message }}
-          files: OfficeToDo.apk
+          files: |
+            OfficeToDo.apk
+            OfficeToDo.apk.sha256
           make_latest: "true"

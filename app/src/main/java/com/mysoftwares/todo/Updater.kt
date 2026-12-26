@@ -32,6 +32,8 @@ object Updater {
         val apkUrl: String,
         val notes: String,
         val sha256: String?,
+        /** Our own "OfficeToDo.apk.sha256" release file, used when GitHub gives no digest. */
+        val sha256Url: String? = null,
     )
 
     val currentVersionCode: Int get() = BuildConfig.VERSION_CODE
@@ -60,6 +62,11 @@ object Updater {
             val tag = json.optString("tag_name")
             val code = Regex("(\\d+)$").find(tag)?.groupValues?.get(1)?.toIntOrNull() ?: return null
             val assets = json.optJSONArray("assets") ?: return null
+            var sumUrl: String? = null
+            for (i in 0 until assets.length()) {
+                val a = assets.getJSONObject(i)
+                if (a.optString("name").endsWith(".apk.sha256")) sumUrl = a.optString("browser_download_url").ifBlank { null }
+            }
             for (i in 0 until assets.length()) {
                 val a = assets.getJSONObject(i)
                 if (a.optString("name").endsWith(".apk")) {
@@ -71,6 +78,7 @@ object Updater {
                             .filterNot { it.startsWith("Co-Authored-By:") || it.startsWith("Claude-Session:") }
                             .joinToString("\n").trim(),
                         sha256 = a.optString("digest").takeIf { it.startsWith("sha256:") }?.removePrefix("sha256:"),
+                        sha256Url = sumUrl,
                     )
                 }
             }
@@ -123,7 +131,15 @@ object Updater {
         } finally {
             conn.disconnect()
         }
-        release.sha256?.let { expected ->
+        val expectedSum = release.sha256 ?: release.sha256Url?.let { u ->
+            // GitHub gave no digest: use the checksum file published next to the APK (null if it cannot be read).
+            runCatching {
+                val c = URL(u).openConnection() as HttpURLConnection
+                c.connectTimeout = 15_000; c.readTimeout = 15_000
+                try { c.inputStream.bufferedReader().readText().trim().split(Regex("\\s+")).firstOrNull()?.takeIf { it.length == 64 } } finally { c.disconnect() }
+            }.getOrNull()
+        }
+        expectedSum?.let { expected ->
             val actual = digest.digest().joinToString("") { "%02x".format(it) }
             if (!actual.equals(expected, ignoreCase = true)) {
                 out.delete()
