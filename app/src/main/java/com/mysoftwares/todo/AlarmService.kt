@@ -140,8 +140,9 @@ class AlarmService : Service() {
     fun showCurrent() {
         handler.post {
             val t = TaskDb.get(this).get(ringingTaskId) ?: return@post
-            openAlarmScreen(t.id)
-            Notifications.notify(this, FG_ID, Notifications.buildAlarm(this, t, fallback = false, more = queuedCount(), quiet = screenWillShow()))
+            val up = openAlarmScreen(t.id)
+            // Quiet only when the alarm screen really is up; otherwise the notification must pop up with its buttons.
+            Notifications.notify(this, FG_ID, Notifications.buildAlarm(this, t, fallback = false, more = queuedCount(), quiet = up))
             Notifications.cancel(this, t.id)
             handler.removeCallbacks(timeout)
             handler.postDelayed(timeout, AlarmPrefs.ringMinutes(this) * 60_000L)
@@ -181,7 +182,11 @@ class AlarmService : Service() {
         ringingTaskId = task.id
         Notifications.cancel(this, task.id)
         startRinging()
-        openAlarmScreen(task.id)
+        if (!openAlarmScreen(task.id) && screenWillShow()) {
+            // The alarm screen could not be drawn although it should have been: bring the loud notification back,
+            // so the alarm is always reachable (pop-up with Done / Snooze buttons).
+            Notifications.notify(this, FG_ID, Notifications.buildAlarm(this, task, fallback = false, more = queuedCount(), quiet = false))
+        }
         handler.removeCallbacks(timeout)
         handler.postDelayed(timeout, AlarmPrefs.ringMinutes(this) * 60_000L)
         return START_NOT_STICKY
@@ -191,16 +196,17 @@ class AlarmService : Service() {
      * Phone in use (unlocked, screen on): the full-screen alarm is drawn as an overlay window, which works on every
      * phone that allows "Display over other apps". On the lock screen the notification's full-screen intent is used.
      */
-    private fun openAlarmScreen(id: Long) {
-        if (!Settings.canDrawOverlays(this)) { AlarmOverlay.note(this, "skipped: Display over other apps is off"); return }
+    private fun openAlarmScreen(id: Long): Boolean {
+        if (!Settings.canDrawOverlays(this)) { AlarmOverlay.note(this, "skipped: Display over other apps is off"); return false }
         val locked = getSystemService(KeyguardManager::class.java).isKeyguardLocked
         val on = getSystemService(PowerManager::class.java).isInteractive
-        if (locked || !on) { AlarmOverlay.note(this, "skipped: phone locked or screen off (lock-screen alarm used)"); return }
-        if (AlarmActivity.visibleFor == id) { AlarmOverlay.note(this, "skipped: alarm screen already open"); return }
+        if (locked || !on) { AlarmOverlay.note(this, "skipped: phone locked or screen off (lock-screen alarm used)"); return false }
+        if (AlarmActivity.visibleFor == id) { AlarmOverlay.note(this, "skipped: alarm screen already open"); return true }
         try { AlarmOverlay.show(this, id) } catch (e: Exception) {
             Log.w("AlarmService", "alarm overlay failed", e)
             AlarmOverlay.note(this, "failed: ${e.javaClass.simpleName} ${e.message}")
         }
+        return AlarmOverlay.isShowing() || AlarmActivity.visibleFor == id
     }
 
     private fun startRinging() {

@@ -19,7 +19,7 @@ object Notifications {
     /** Used if the ringing service could not start: the notification itself loops the alarm sound. */
     const val CH_ALARM_FALLBACK = "alarm_fallback_v1"
     /** Same alarm notification, but silent and without a pop-up banner: used while the full-screen alarm is already on screen. */
-    const val CH_ALARM_QUIET = "alarm_quiet_v1"
+    const val CH_ALARM_QUIET = "alarm_quiet_v2"
     /** Advance reminders and "you missed this" reminders. */
     const val CH_REMINDER = "reminder_v1"
     /** Early reminders: silent channel, the app plays the sound 5 times itself (EarlyChime). */
@@ -48,8 +48,9 @@ object Notifications {
                 setBypassDnd(true)
             }
         )
+        runCatching { nm.deleteNotificationChannel("alarm_quiet_v1") } // old, low-importance version
         nm.createNotificationChannel(
-            NotificationChannel(CH_ALARM_QUIET, context.getString(R.string.ch_alarm_quiet), NotificationManager.IMPORTANCE_LOW).apply {
+            NotificationChannel(CH_ALARM_QUIET, context.getString(R.string.ch_alarm_quiet), NotificationManager.IMPORTANCE_DEFAULT).apply {
                 setSound(null, null)
                 enableVibration(false)
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
@@ -131,7 +132,7 @@ object Notifications {
                 alarmText(task) + (if (more > 0) "\n" + context.getString(R.string.q_more_due, more) else "") +
                     if (task.notes.isNotBlank()) "\n${task.notes}" else ""))
             .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .setPriority(if (quiet) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_MAX)
+            .setPriority(if (quiet) NotificationCompat.PRIORITY_DEFAULT else NotificationCompat.PRIORITY_MAX)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setAutoCancel(false)
