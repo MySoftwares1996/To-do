@@ -27,14 +27,14 @@ class SetupWizardActivity : BaseActivity() {
         content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setBackgroundColor(ContextCompat.getColor(context, R.color.ios_bg))
+            setBackgroundResource(R.drawable.bg_glass)
             val p = (24 * resources.displayMetrics.density).toInt()
             setPadding(p, p * 2, p, p)
         }
         // Scrolls on a small phone or with large text; otherwise it fills the screen as before.
         setContentView(android.widget.ScrollView(this).apply {
             isFillViewport = true
-            setBackgroundColor(ContextCompat.getColor(context, R.color.ios_bg))
+            setBackgroundResource(R.drawable.bg_glass)
             addView(content, android.view.ViewGroup.LayoutParams(-1, -2))
         })
         step = savedInstanceState?.getInt("step") ?: -1 // -1 = the welcome screen

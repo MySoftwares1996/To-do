@@ -15,13 +15,13 @@
     <color name="widget_bg">#FFFFFF</color>
     <color name="widget_text">#14161C</color>
     <color name="widget_sub">#6B7280</color>
-    <color name="ios_bg">#F4F5F9</color>
-    <color name="ios_cell">#FFFFFF</color>
-    <color name="ios_separator">#E3E6EE</color>
-    <color name="ios_label">#14161C</color>
-    <color name="ios_secondary">#6B7280</color>
-    <color name="ios_fill">#EEF0F5</color>
-    <color name="ios_gray">#666D7C</color>
+    <color name="ios_bg">#ECEDF9</color>
+    <color name="ios_cell">#B3FFFFFF</color>
+    <color name="ios_separator">#1F1E285A</color>
+    <color name="ios_label">#1B1D2A</color>
+    <color name="ios_secondary">#4E5368</color>
+    <color name="ios_fill">#17323C78</color>
+    <color name="ios_gray">#565C72</color>
     <color name="ios_red">#E5484D</color>
     <color name="ios_orange">#F59E0B</color>
     <color name="ios_green">#22A06B</color>
@@ -50,9 +50,9 @@
     <color name="accent_pink_container">#FFDDE4</color>
     <color name="accent_pink_on">#FFFFFF</color>
     <color name="accent_pink_on_container">#000000</color>
-    <color name="ios_tabbar">#FFFFFF</color>
+    <color name="ios_tabbar">#F6F6FD</color>
     <color name="alarm_button">#2C2C2E</color>
-    <color name="ios_search">#ECEEF4</color>
+    <color name="ios_search">#99FFFFFF</color>
     <!-- Colour cards (task list style) -->
     <color name="card_hi">#FDECEC</color>
     <color name="card_hi_foot">#F8D9D9</color>
@@ -60,11 +60,11 @@
     <color name="card_md">#FFF4E5</color>
     <color name="card_md_foot">#FFE6C2</color>
     <color name="card_md_text">#9A5B00</color>
-    <color name="card_no">#FFFFFF</color>
-    <color name="card_no_foot">#EEF0F5</color>
+    <color name="card_no">#B3FFFFFF</color>
+    <color name="card_no_foot">#14323C78</color>
     <color name="card_no_text">#2C4FB8</color>
-    <color name="card_done">#FFFFFF</color>
-    <color name="card_done_foot">#F2F3F7</color>
+    <color name="card_done">#99FFFFFF</color>
+    <color name="card_done_foot">#0F323C78</color>
     <color name="card_chip">#BFFFFFFF</color>
     <color name="card_bar_track">#14000000</color>
     <color name="ios_teal">#30B0C7</color>
@@ -72,4 +72,11 @@
     <color name="amber_text">#B45309</color>
     <!-- The empty tick circle -->
     <color name="circle">#B9C0CF</color>
+    <color name="glass_start">#DCE8FF</color>
+    <color name="glass_mid">#F3E6FA</color>
+    <color name="glass_end">#E2F6F0</color>
+    <color name="glass_edge">#CCFFFFFF</color>
+    <color name="sheet">#FCFCFF</color>
+    <color name="switch_off">#47323C78</color>
+    <color name="wcard_no">#FFFFFF</color>
 </resources>

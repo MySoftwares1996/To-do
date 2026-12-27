@@ -375,7 +375,7 @@ class MainActivity : BaseActivity() {
             val cover = android.widget.LinearLayout(this).apply {
                 orientation = android.widget.LinearLayout.VERTICAL
                 gravity = android.view.Gravity.CENTER
-                setBackgroundColor(ContextCompat.getColor(context, R.color.ios_bg))
+                setBackgroundResource(R.drawable.bg_glass)
                 isClickable = true; isFocusable = true // blocks touches to the list behind
                 elevation = 100f
                 addView(android.widget.TextView(context).apply {

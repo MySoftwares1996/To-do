@@ -2,10 +2,10 @@
     <style name="Theme.OfficeToDo" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="colorPrimary">@color/brand</item>
         <item name="colorSecondary">@color/brand</item>
-        <item name="android:windowBackground">@color/ios_bg</item>
+        <item name="android:windowBackground">@drawable/bg_glass</item>
         <item name="android:colorBackground">@color/ios_bg</item>
-        <item name="android:statusBarColor">@color/ios_bg</item>
-        <item name="android:navigationBarColor">@color/ios_bg</item>
+        <item name="android:statusBarColor">@color/glass_start</item>
+        <item name="android:navigationBarColor">@color/glass_end</item>
         <item name="android:windowLightStatusBar">@bool/light_bars</item>
         <item name="android:windowLightNavigationBar" tools:targetApi="27">@bool/light_bars</item>
         <item name="android:windowOptOutEdgeToEdgeEnforcement" tools:targetApi="35">true</item>
@@ -70,7 +70,7 @@
 
     <!-- Navigation bar: centred bold title, ‹ back arrow in accent colour -->
     <style name="IosToolbar" parent="Widget.Material3.Toolbar">
-        <item name="android:background">@color/ios_bg</item>
+        <item name="android:background">@android:color/transparent</item>
         <item name="titleCentered">true</item>
         <item name="titleTextAppearance">@style/IosNavTitle</item>
         <item name="navigationIconTint">?attr/colorPrimary</item>
@@ -119,14 +119,15 @@
 
     <style name="IosChip" parent="Widget.Material3.Chip.Assist">
         <item name="chipBackgroundColor">@color/ios_cell</item>
-        <item name="chipStrokeWidth">0dp</item>
+        <item name="chipStrokeWidth">1dp</item>
+        <item name="chipStrokeColor">@color/glass_edge</item>
         <item name="chipCornerRadius">16dp</item>
         <item name="android:textColor">?attr/colorPrimary</item>
     </style>
 
     <style name="IosDialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
         <item name="shapeAppearanceOverlay">@style/IosDialogShape</item>
-        <item name="colorSurfaceContainerHigh">@color/ios_cell</item>
+        <item name="colorSurfaceContainerHigh">@color/sheet</item>
         <item name="android:windowAnimationStyle">@style/SoftDialogAnim</item>
     </style>
 
@@ -140,13 +141,15 @@
     </style>
 
     <style name="IosBottomSheet" parent="Widget.Material3.BottomSheet.Modal">
-        <item name="backgroundTint">@color/ios_cell</item>
+        <item name="backgroundTint">@color/sheet</item>
     </style>
 
     <!-- White rounded group (like an iOS inset grouped table) -->
     <style name="IosGroup" parent="Widget.Material3.CardView.Filled">
         <item name="cardBackgroundColor">@color/ios_cell</item>
-        <item name="cardCornerRadius">22dp</item>
+        <item name="cardCornerRadius">24dp</item>
+        <item name="strokeColor">@color/glass_edge</item>
+        <item name="strokeWidth">1dp</item>
         <item name="cardElevation">0dp</item>
     </style>
 

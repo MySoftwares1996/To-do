@@ -4,16 +4,16 @@
     android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/ios_bg">
+    android:background="@android:color/transparent">
 
     <!-- Large title that shrinks into a centred title on scroll -->
     <com.google.android.material.appbar.AppBarLayout
         android:id="@+id/appbar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/ios_bg"
+        android:background="@android:color/transparent"
         app:elevation="0dp"
-        app:liftOnScroll="true">
+        app:liftOnScroll="false">
 
         <!-- One-line title bar: title + summary on the left, search and + on the right -->
         <!-- Title bar: grows with the phone's text size so nothing is cut off -->
@@ -22,7 +22,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:minHeight="56dp"
-            android:background="@color/ios_bg"
+            android:background="@android:color/transparent"
             app:contentInsetStart="16dp"
             app:titleCentered="false">
 

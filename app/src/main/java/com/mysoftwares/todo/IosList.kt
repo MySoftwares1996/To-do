@@ -42,13 +42,14 @@ class IosList(private val ctx: Context, val root: LinearLayout) {
         })
     }
 
-    /** A white rounded group; add rows with [Group.row]. */
+    /** A see-through rounded group; add rows with [Group.row]. */
     fun group(): Group {
         val card = MaterialCardView(ctx, null, 0).apply {
             setCardBackgroundColor(ContextCompat.getColor(ctx, R.color.ios_cell))
-            radius = 22 * d
+            radius = 24 * d
             cardElevation = 0f
-            strokeWidth = 0
+            strokeWidth = dp(1)
+            strokeColor = ContextCompat.getColor(ctx, R.color.glass_edge)
         }
         val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         card.addView(box)
