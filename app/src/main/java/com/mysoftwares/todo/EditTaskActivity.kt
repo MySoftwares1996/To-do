@@ -85,6 +85,8 @@ class EditTaskActivity : BaseActivity() {
 
         title = findViewById(R.id.title)
         notes = findViewById(R.id.notes)
+        title.filters += android.text.InputFilter.LengthFilter(TaskDb.MAX_TITLE)
+        notes.filters += android.text.InputFilter.LengthFilter(TaskDb.MAX_NOTES)
         important = findViewById(R.id.important)
         whenDate = findViewById(R.id.when_date)
         whenTime = findViewById(R.id.when_time)

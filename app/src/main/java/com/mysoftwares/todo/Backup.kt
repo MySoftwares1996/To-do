@@ -101,13 +101,16 @@ object Backup {
         return tasks
     }
 
+    /** A damaged or hand-edited file can hold times no calendar has; reckoning with them would crash the app. */
+    private fun time(ms: Long) = ms.coerceIn(0L, 7_258_118_400_000L) // 1970 to 2200
+
     private fun taskOf(o: JSONObject) =
             Task(
                 id = o.optLong("id"),
                 title = o.getString("title"),
                 notes = o.optString("notes"),
-                startAt = o.optLong("startAt", o.getLong("dueAt")),
-                dueAt = o.getLong("dueAt"),
+                startAt = time(o.optLong("startAt", o.getLong("dueAt"))),
+                dueAt = time(o.getLong("dueAt")),
                 repeat = runCatching { Repeat.valueOf(o.optString("repeat")) }.getOrDefault(Repeat.NONE),
                 important = o.optBoolean("important", true),
                 advances = o.optJSONArray("advances")?.let { a -> (0 until a.length()).map { a.getInt(it) } }
@@ -118,11 +121,11 @@ object Backup {
                 autoRepeat = o.optBoolean("autoRepeat"),
                 checklist = Checklist.fromJson(o.optString("checklist")),
                 done = o.optBoolean("done"),
-                snoozeUntil = o.optLong("snoozeUntil"),
-                rangFor = o.optLong("rangFor"),
-                advanceShownFor = o.optLong("advanceShownFor"),
+                snoozeUntil = time(o.optLong("snoozeUntil")),
+                rangFor = time(o.optLong("rangFor")),
+                advanceShownFor = time(o.optLong("advanceShownFor")),
                 workday = runCatching { WorkdayRule.valueOf(o.optString("workday")) }.getOrDefault(WorkdayRule.SAME_DAY),
-                pausedUntil = o.optLong("pausedUntil", 0),
+                pausedUntil = time(o.optLong("pausedUntil", 0)),
                 labels = strings(o.optJSONArray("labels")),
                 snoozeCount = o.optInt("snoozeCount"),
                 attachments = strings(o.optJSONArray("attachments")).filter { '/' !in it && '\\' !in it && it != ".." }, // plain file names only

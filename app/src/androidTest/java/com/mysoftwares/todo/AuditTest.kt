@@ -30,6 +30,7 @@ class AuditTest {
     private fun day(t: Long): LocalDate = Instant.ofEpochMilli(t).atZone(zone).toLocalDate()
 
     @Before fun setUp() {
+        AppExecutors.io.submit {}.get() // the app's start-up upgrade step edits daily tasks: let it finish first
         c.getSharedPreferences("main", Context.MODE_PRIVATE).edit().putBoolean("setup_done", true).putBoolean("asked_notifications", true).apply()
         WorkDays.setHolidays(c, emptyMap()); WorkDays.setLeaves(c, emptyMap())
         AlarmPrefs.setGapMinutes(c, 0)
@@ -137,13 +138,13 @@ class AuditTest {
     @Test fun aDoneTaskIsLoggedOnce() {
         val t = db.save(Task(title = "Pay TDS", startAt = now + 60_000, dueAt = now + 60_000, repeat = Repeat.DAILY))
         val before = db.history(0, Long.MAX_VALUE).size
-        repeat(30) {
-            val due = db.get(t.id)!!.dueAt
+        repeat(30) { i ->
+            val was = db.get(t.id)!!
             val gate = java.util.concurrent.CountDownLatch(1)
-            val th = List(4) { Thread { gate.await(); TaskActions.done(c, t.id, due) }.apply { start() } }
+            val th = List(4) { Thread { gate.await(); TaskActions.done(c, t.id, was.dueAt) }.apply { start() } }
             gate.countDown(); th.forEach { it.join() }
+            assertEquals("round $i, workday ${was.workday} -> ${db.get(t.id)!!.workday}", before + i + 1, db.history(0, Long.MAX_VALUE).size)
         }
-        assertEquals(before + 30, db.history(0, Long.MAX_VALUE).size)
     }
 
     @Test fun lockDoesNotAskAgainWhileTheAppIsInUse() {
@@ -171,5 +172,19 @@ class AuditTest {
     @Test fun everyFixedNotificationIdIsListed() {
         val ids = NotificationIds::class.java.declaredFields.filter { it.type == Int::class.javaPrimitiveType }.map { it.isAccessible = true; it.get(null) as Int }
         assertEquals(ids.toSet(), NotificationIds.ALL.toSet()); assertEquals(ids.size, ids.toSet().size)
+    }
+
+    @Test fun aHugePastedNoteCanStillBeReadAfterwards() {
+        val t = db.save(Task(title = "Statement " + "t".repeat(2_000_000), notes = "n".repeat(3_000_000), startAt = now + 60_000, dueAt = now + 60_000))
+        for (field in listOf("byId", "sorted")) TaskDb::class.java.getDeclaredField(field).apply { isAccessible = true }.set(db, null) // as after a restart
+        assertNotNull(db.get(t.id))
+    }
+
+    @Test fun aRowThatIsAlreadyTooBigIsRepairedNotFatal() {
+        val t = db.save(Task(title = "Old row", startAt = now + 60_000, dueAt = now + 60_000))
+        db.writableDatabase.execSQL("UPDATE tasks SET notes = replace(hex(zeroblob(1500000)), '0', 'n') WHERE id = ${t.id}") // 30 lakh characters, as an older version could leave
+        for (field in listOf("byId", "sorted")) TaskDb::class.java.getDeclaredField(field).apply { isAccessible = true }.set(db, null)
+        assertEquals("Old row", db.get(t.id)!!.title)
+        assertEquals(TaskDb.MAX_NOTES, db.all().single { it.id == t.id }.notes.length)
     }
 }

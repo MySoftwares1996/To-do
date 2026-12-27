@@ -36,6 +36,28 @@ class TaskDb private constructor(private val appContext: Context) :
     private var pendingSync: java.util.concurrent.ScheduledFuture<*>? = null
 
     companion object {
+        /*
+         * The longest texts a row may hold. Android cannot read back a row of about 2 MB: saving one "worked", and then
+         * the list could never be opened again. Far more than anyone types; a whole file pasted into Notes is cut here.
+         */
+        const val MAX_TITLE = 20_000
+        const val MAX_NOTES = 200_000
+        private const val MAX_STEPS = 200
+        private const val MAX_STEP = 1_000
+
+        private fun cut(s: String, max: Int) = if (s.length <= max) s else s.take(max).trimEnd { it.isHighSurrogate() }
+
+        /** [t] with its texts within the limits (the same object when it already is). */
+        fun readable(t: Task): Task =
+            if (t.title.length <= MAX_TITLE && t.notes.length <= MAX_NOTES && t.checklist.size <= MAX_STEPS &&
+                t.checklist.all { it.text.length <= MAX_STEP } && t.labels.size <= 50 && t.labels.all { it.length <= 100 }
+            ) t
+            else t.copy(
+                title = cut(t.title, MAX_TITLE), notes = cut(t.notes, MAX_NOTES),
+                checklist = t.checklist.take(MAX_STEPS).map { it.copy(text = cut(it.text, MAX_STEP)) },
+                labels = t.labels.take(50).map { cut(it, 100) },
+            )
+
         @Volatile private var instance: TaskDb? = null
         fun get(context: Context): TaskDb =
             instance ?: synchronized(this) {
@@ -134,7 +156,7 @@ class TaskDb private constructor(private val appContext: Context) :
     fun logDone(t: Task, doneAt: Long, note: String = "") {
         writableDatabase.insert("history", null, ContentValues().apply {
             put("task_id", t.id); put("title", t.title); put("category", "")
-            put("due_at", t.dueAt); put("done_at", doneAt); put("note", note)
+            put("due_at", t.dueAt); put("done_at", doneAt); put("note", cut(note, 10_000))
         })
     }
 
@@ -162,7 +184,7 @@ class TaskDb private constructor(private val appContext: Context) :
 
     /** Completions with done_at in [from, to). */
     @Synchronized
-    fun history(from: Long, to: Long): List<Done> =
+    fun history(from: Long, to: Long): List<Done> = reading {
         readableDatabase.query(
             "history", null, "done_at >= ? AND done_at < ?", arrayOf(from.toString(), to.toString()),
             null, null, "done_at ASC"
@@ -181,6 +203,7 @@ class TaskDb private constructor(private val appContext: Context) :
                 )
             }
         }
+    }
 
     /** Due time of the newest completed date of a task, or 0. */
     @Synchronized
@@ -209,12 +232,25 @@ class TaskDb private constructor(private val appContext: Context) :
     private var inBatch = false
     private var batchChanged = false
 
-    private fun loaded(): HashMap<Long, Task> = byId ?: HashMap<Long, Task>().also { map ->
+    private fun loaded(): HashMap<Long, Task> = byId ?: reading {
+        val map = HashMap<Long, Task>()
         readableDatabase.query("tasks", null, null, null, null, null, null).use { c ->
             val read = reader(c)
             while (c.moveToNext()) read(c).let { map[it.id] = it }
         }
-        byId = map
+        map.also { byId = it }
+    }
+
+    /** Older versions could save a row too big to read back: cut its texts to the limits and read again. */
+    private fun <T> reading(read: () -> T): T = try {
+        read()
+    } catch (e: android.database.sqlite.SQLiteBlobTooBigException) {
+        android.util.Log.e("TaskDb", "A row is too big to read; its texts are cut to the limits", e)
+        val db = writableDatabase
+        db.execSQL("UPDATE tasks SET title = substr(title, 1, $MAX_TITLE), notes = substr(notes, 1, $MAX_NOTES)")
+        db.execSQL("UPDATE tasks SET checklist = '' WHERE length(checklist) > 600000")
+        db.execSQL("UPDATE history SET title = substr(title, 1, $MAX_TITLE), note = substr(note, 1, 10000)")
+        read()
     }
 
     /** All tasks: pending first, then by due time (widget, badge, summary and list share this list). */
@@ -259,14 +295,16 @@ class TaskDb private constructor(private val appContext: Context) :
     }
 
     @Synchronized
-    fun get(id: Long): Task? = byId?.let { return it[id] } ?:
+    fun get(id: Long): Task? = byId?.let { return it[id] } ?: reading {
         readableDatabase.query("tasks", null, "id=?", arrayOf(id.toString()), null, null, null).use { c ->
             if (c.moveToFirst()) reader(c)(c) else null
         }
+    }
 
     /** Inserts (id == 0) or updates. Returns the saved task with its id. */
     @Synchronized
-    fun save(t: Task): Task {
+    fun save(task: Task): Task {
+        val t = readable(task)
         val v = values(t)
         val saved = if (t.id == 0L) {
             t.copy(id = writableDatabase.insertOrThrow("tasks", null, v))
@@ -292,7 +330,8 @@ class TaskDb private constructor(private val appContext: Context) :
 
     /** Puts back an exact earlier copy of a task (used by Undo, also after delete). */
     @Synchronized
-    fun restore(t: Task): Task {
+    fun restore(task: Task): Task {
+        val t = readable(task)
         val v = values(t).apply { put("id", t.id) }
         writableDatabase.insertWithOnConflict("tasks", null, v, SQLiteDatabase.CONFLICT_REPLACE)
         remember(t)

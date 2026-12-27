@@ -249,13 +249,14 @@ object AlarmPrefs {
     fun setOnTimeMinutes(c: Context, m: Int) = prefs(c).edit().putInt("on_time", m).apply()
 
     /** True if a task done at [doneAt] counts as on time for [dueAt]. */
-    fun isOnTime(c: Context, dueAt: Long, doneAt: Long): Boolean {
+    fun isOnTime(c: Context, dueAt: Long, doneAt: Long): Boolean = onTimeRule(c)(dueAt, doneAt)
+
+    /** The same, with the setting read once: the report asks this for every completed task. */
+    fun onTimeRule(c: Context): (Long, Long) -> Boolean {
         val m = onTimeMinutes(c)
-        if (m >= 0) return doneAt <= dueAt + m * 60_000L
         val zone = java.time.ZoneId.systemDefault()
-        val dueDay = java.time.Instant.ofEpochMilli(dueAt).atZone(zone).toLocalDate()
-        val doneDay = java.time.Instant.ofEpochMilli(doneAt).atZone(zone).toLocalDate()
-        return !doneDay.isAfter(dueDay)
+        fun day(ms: Long) = java.time.Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
+        return { dueAt, doneAt -> if (m >= 0) doneAt <= dueAt + m * 60_000L else !day(doneAt).isAfter(day(dueAt)) }
     }
 
     /** "10 min", "1 hour", "2 hours" */

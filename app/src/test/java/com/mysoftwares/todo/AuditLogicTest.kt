@@ -37,4 +37,22 @@ class AuditLogicTest {
         assertEquals("-500", CsvImport.noFormula("-500"))
         assertEquals("Pay GST", CsvImport.noFormula("Pay GST"))
     }
+
+    @Test fun pdfRowsNeverReachThePageNumber() {
+        assertEquals(listOf(24, 24, 2), pdfPageSizes(List(50) { false }))
+        assertEquals(emptyList<Int>(), pdfPageSizes(emptyList()))
+        val sizes = pdfPageSizes(List(1000) { true })
+        assertEquals(1000, sizes.sum())
+        sizes.forEachIndexed { page, n -> // last baseline of a page: its top + rows before it + the note line
+            assertTrue("page $page", (if (page == 0) 116 else 70) + (n - 1) * 30 + 12 <= 800)
+        }
+    }
+
+    @Test fun impossibleTimesInADamagedBackupAreBroughtIntoRange() {
+        val t = Backup.fromJson("""{"app":"OfficeToDo","tasks":[{"title":"x","dueAt":9223372036854775807,"startAt":-9000000000000000000,"repeat":"MONTHLY","snoozeUntil":-1}]}""").single()
+        assertEquals(7_258_118_400_000L, t.dueAt)
+        assertEquals(0L, t.startAt)
+        assertEquals(0L, t.snoozeUntil)
+        assertTrue(Recurrence.nextAfter(t.startAt, t.repeat, t.dueAt) != null)
+    }
 }

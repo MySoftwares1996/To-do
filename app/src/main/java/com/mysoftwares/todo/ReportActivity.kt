@@ -19,6 +19,24 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Date
 
+/**
+ * How many rows go on each page of the PDF report: at most 24, fewer when completion notes (a second line each)
+ * would run into the page number at the bottom. The first page also has the title.
+ */
+internal fun pdfPageSizes(hasNote: List<Boolean>): List<Int> {
+    val pages = ArrayList<Int>()
+    var rows = 0
+    var y = 116 // first row on page 1 (A4 is 842 high; the other pages start at 70)
+    for (note in hasNote) {
+        val lastLine = y + if (note) 12 else 0
+        if (rows == 24 || lastLine > 800) { pages += rows; rows = 0; y = 70 }
+        rows++
+        y += if (note) 30 else 18
+    }
+    if (rows > 0) pages += rows
+    return pages
+}
+
 /** Settings → Monthly report: completed tasks for a month, shared as a CSV file (opens in Excel / Sheets). */
 class ReportActivity : BaseActivity() {
     private lateinit var list: IosList
@@ -63,19 +81,20 @@ class ReportActivity : BaseActivity() {
         val d = resources.displayMetrics.density
         list.root.addView(monthStrip(d), LinearLayout.LayoutParams(-1, -2).apply { topMargin = (12 * d).toInt() })
         val done = perMonth.last()
-        val late = done.count { !AlarmPrefs.isOnTime(this, it.dueAt, it.doneAt) }
+        val isOnTime = AlarmPrefs.onTimeRule(this)
+        val late = done.count { !isOnTime(it.dueAt, it.doneAt) }
         list.root.addView(totals(done.size, late, d), LinearLayout.LayoutParams(-1, -2).apply { topMargin = (14 * d).toInt() })
         // On-time percentage of the last 6 months, and the tasks that are most often late
         list.label(getString(R.string.chart_title))
         val chart = BarChartView(this).apply {
             labels = months.map { DateTimeFormatter.ofPattern("MMM").format(it) }
             values = perMonth.map { h ->
-                if (h.isEmpty()) null else 100f * h.count { AlarmPrefs.isOnTime(this@ReportActivity, it.dueAt, it.doneAt) } / h.size
+                if (h.isEmpty()) null else 100f * h.count { isOnTime(it.dueAt, it.doneAt) } / h.size
             }
         }
         list.group().custom(chart)
         val lateTitles = perMonth.takeLast(3).flatten()
-            .filter { !AlarmPrefs.isOnTime(this, it.dueAt, it.doneAt) }
+            .filter { !isOnTime(it.dueAt, it.doneAt) }
             .groupingBy { it.title.trim() }.eachCount()
             .entries.sortedByDescending { it.value }.take(5)
         if (lateTitles.isNotEmpty()) {
@@ -204,10 +223,11 @@ class ReportActivity : BaseActivity() {
             val n = p.breakText(text, true, maxOf(0f, width - p.measureText("…")), null)
             return text.take(n).trimEnd { it.isHighSurrogate() } + "…"
         }
-        val lateCount = done.count { !AlarmPrefs.isOnTime(this, it.dueAt, it.doneAt) }
-        val perPage = 24 // room for completion notes
-        val pages = maxOf(1, (done.size + perPage - 1) / perPage)
-        val chunks = done.chunked(perPage)
+        val isOnTime = AlarmPrefs.onTimeRule(this)
+        val lateCount = done.count { !isOnTime(it.dueAt, it.doneAt) }
+        var next = 0
+        val chunks = pdfPageSizes(done.map { it.note.isNotBlank() }).map { n -> done.subList(next, next + n).also { next += n } }
+        val pages = maxOf(1, chunks.size)
         for (pi in 0 until pages) {
             val page = pdf.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(w, h, pi + 1).create())
             val c = page.canvas
@@ -221,7 +241,7 @@ class ReportActivity : BaseActivity() {
                 .forEachIndexed { i, r -> c.drawText(getString(r), cols[i], y, head) }
             y += 6; c.drawLine(margin, y, w - margin, y, line); y += 14
             chunks.getOrNull(pi).orEmpty().forEach { d ->
-                val onTime = AlarmPrefs.isOnTime(this, d.dueAt, d.doneAt)
+                val onTime = isOnTime(d.dueAt, d.doneAt)
                 c.drawText(fit(d.title, body, cols[1] - cols[0] - 8), cols[0], y, body)
                 c.drawText(fit(dt.format(Date(d.dueAt)), body, cols[2] - cols[1] - 6), cols[1], y, body)
                 c.drawText(fit(dt.format(Date(d.doneAt)), body, cols[3] - cols[2] - 6), cols[2], y, body)
@@ -241,12 +261,13 @@ class ReportActivity : BaseActivity() {
     private fun csvFile(done: List<TaskDb.Done>): File {
         val dt = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
         fun q(s: String) = "\"" + CsvImport.noFormula(s).replace("\"", "\"\"") + "\""
+        val isOnTime = AlarmPrefs.onTimeRule(this)
         val csv = buildString {
             append("Task,Due,Completed,On time,Note\r\n")
             done.forEach {
                 append(listOf(
                     q(it.title), q(dt.format(Date(it.dueAt))), q(dt.format(Date(it.doneAt))),
-                    if (AlarmPrefs.isOnTime(this@ReportActivity, it.dueAt, it.doneAt)) "Yes" else "No",
+                    if (isOnTime(it.dueAt, it.doneAt)) "Yes" else "No",
                     q(it.note),
                 ).joinToString(",")).append("\r\n")
             }
