@@ -270,8 +270,13 @@ object AlarmScreen {
         })
         top.put(text(step?.text ?: task.title, if (small) 23f else 28f, INK, bold = true, center = true).apply { maxLines = 3; ellipsize = TextUtils.TruncateAt.END }, 8)
         val dueLine = if (step != null) c.getString(R.string.alarm_step_of, task.title)
-            else TaskAdapter.friendlyTime(task.dueAt) + if (task.repeat != Repeat.NONE) " · " + task.repeatText else ""
+            else TaskAdapter.friendlyTime(task.dueAt)
         top.put(text(dueLine, 16f, INK, center = true), 4)
+        // How often it comes back, on every alarm: "Done" means something else for a repeating task.
+        val repeats = if (task.repeat == Repeat.NONE) c.getString(R.string.alarm_once) else c.getString(R.string.alarm_repeats, task.repeatText)
+        top.put(text(repeats, 15f, INK, bold = true, center = true).apply { background = round(14, "#59FFFFFF"); setPadding(dp(14), dp(5), dp(14), dp(5)) }.let { pill ->
+            FrameLayout(c).apply { addView(pill, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER_HORIZONTAL)) }
+        }, 8)
         if (task.important) top.put(text(c.getString(R.string.alarm_tag_important), 15f, "#8A1C10", bold = true, center = true), 4)
         val waiting = AlarmService.queuedCount()
         if (waiting > 0) top.put(link(c.getString(R.string.q_more_due, waiting) + " ›", INK) { queueSheet() })

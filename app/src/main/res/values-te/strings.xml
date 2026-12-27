@@ -507,4 +507,6 @@
         <item quantity="one">%d ఫైల్</item>
         <item quantity="other">%d ఫైళ్లు</item>
     </plurals>
+    <string name="alarm_repeats">↻ పునరావృతం: %1$s</string>
+    <string name="alarm_once">ఒక్కసారి మాత్రమే</string>
 </resources>

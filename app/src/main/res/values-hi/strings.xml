@@ -673,4 +673,6 @@
         <item quantity="one">%d फ़ाइल</item>
         <item quantity="other">%d फ़ाइलें</item>
     </plurals>
+    <string name="alarm_repeats">↻ दोहराव: %1$s</string>
+    <string name="alarm_once">सिर्फ़ एक बार</string>
 </resources>

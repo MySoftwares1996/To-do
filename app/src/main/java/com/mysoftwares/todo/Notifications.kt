@@ -112,7 +112,7 @@ object Notifications {
         else Res.f(R.string.n_due, formatTime(task.dueAt))
 
     /** The ringing notification: full-screen alarm over the lock screen + Done/Snooze buttons. */
-    fun buildAlarm(context: Context, task: Task, fallback: Boolean, more: Int = 0, quiet: Boolean = false, takeScreen: Boolean = true): Notification {
+    fun buildAlarm(context: Context, task: Task, fallback: Boolean, more: Int = 0, quiet: Boolean = false, reminder: Boolean = false): Notification {
         val fullScreen = PendingIntent.getActivity(
             context, task.id.toInt(),
             Intent(context, AlarmActivity::class.java)
@@ -123,7 +123,7 @@ object Notifications {
         // A checklist step is ringing: its text is the title and the buttons act on that step only.
         val stepIdx = AlarmPrefs.stepDue(context, task.id)
         val step = task.checklist.getOrNull(stepIdx)?.takeIf { stepIdx >= 0 && !it.done }
-        val b = NotificationCompat.Builder(context, if (fallback) CH_ALARM_FALLBACK else if (quiet) CH_ALARM_QUIET else CH_ALARM)
+        val b = NotificationCompat.Builder(context, if (reminder) CH_REMINDER else if (fallback) CH_ALARM_FALLBACK else if (quiet) CH_ALARM_QUIET else CH_ALARM)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle((if (task.important) "⚠ " else "⏰ ") + (step?.text ?: task.title))
             .setContentText((if (step != null) context.getString(R.string.alarm_step_of, task.title) else alarmText(task)) +
@@ -134,9 +134,9 @@ object Notifications {
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(if (quiet) NotificationCompat.PRIORITY_DEFAULT else NotificationCompat.PRIORITY_MAX)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setOngoing(true)
+            .setOngoing(!reminder)
             .setAutoCancel(false)
-            .apply { if (quiet) setSilent(true) else if (takeScreen) setFullScreenIntent(fullScreen, true) }
+            .apply { if (quiet) setSilent(true) else if (!reminder) setFullScreenIntent(fullScreen, true) }
             .setContentIntent(fullScreen)
         if (step != null) {
             b.addAction(0, context.getString(R.string.alarm_step_done), ActionReceiver.stepIntent(context, task.id, stepIdx, ActionReceiver.ACTION_STEP_DONE))

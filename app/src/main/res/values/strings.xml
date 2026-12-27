@@ -746,4 +746,6 @@
         <item quantity="one">%d file</item>
         <item quantity="other">%d files</item>
     </plurals>
+    <string name="alarm_repeats">↻ Repeats: %1$s</string>
+    <string name="alarm_once">One time only</string>
 </resources>

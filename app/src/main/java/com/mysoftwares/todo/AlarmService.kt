@@ -105,6 +105,7 @@ class AlarmService : Service() {
     private fun finishTask(id: Long) {
         val changed = queue.remove(id)
         if (ringingTaskId != id) { if (changed) notifyQueueChanged(); return }
+        if (poppedUp == id) { Notifications.cancel(this, id); poppedUp = -1L }
         val db = TaskDb.get(this)
         val now = System.currentTimeMillis()
         val next = queue.popNext(rank = { q -> db.get(q)?.let { Spacing.urgency(it.important, it.priority.ordinal) } ?: 0 }) {
@@ -189,14 +190,18 @@ class AlarmService : Service() {
     }
 
     /**
-     * The alarm screen was left for the app: the notification, kept quiet under that screen, pops up again with
-     * Done / Snooze, without opening the screen on top of the app.
+     * The alarm screen was left for the app: a second notification with Done / Snooze pops up on the reminder channel.
+     * Some phones (ColorOS) never show the ringing service's own notification, but they do show this channel.
      */
     private fun popUpButtons(id: Long) {
         if (ringingTaskId != id) return
         val t = TaskDb.get(this).get(id) ?: return
-        Notifications.notify(this, FG_ID, Notifications.buildAlarm(this, t, fallback = false, more = queuedCount(), takeScreen = false))
+        Notifications.notify(this, t.id.toInt(), Notifications.buildAlarm(this, t, fallback = false, more = queuedCount(), reminder = true))
+        poppedUp = id
     }
+
+    /** The task whose second notification is out; it goes when that task stops ringing here. */
+    private var poppedUp = -1L
 
     /** Foreground notification for the task that rings now, with "+N more due" when others wait. */
     fun showCurrent() {
