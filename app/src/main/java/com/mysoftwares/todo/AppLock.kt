@@ -38,15 +38,26 @@ object AppLock {
     }
 
     fun needsUnlock(c: Context): Boolean =
-        enabled(c) && (!unlocked || (leftAt > 0 && SystemClock.elapsedRealtime() - leftAt > RELOCK_MS))
+        enabled(c) && (!unlocked || awayTooLong()) &&
+            available(c) // the phone's screen lock was removed: nobody could ever unlock the app
+
+    private fun awayTooLong() = leftAt > 0 && SystemClock.elapsedRealtime() - leftAt > RELOCK_MS
 
     private var started = 0
 
     /** Counts visible screens; when the last one goes to the background the 1-minute timer starts. */
     fun register(app: android.app.Application) {
         app.registerActivityLifecycleCallbacks(object : android.app.Application.ActivityLifecycleCallbacks {
-            override fun onActivityStarted(a: android.app.Activity) { started++ }
+            // The alarm is shown without unlocking, so it does not count as using the app.
+            override fun onActivityStarted(a: android.app.Activity) {
+                if (a is AlarmActivity) return
+                if (started++ == 0) {
+                    if (awayTooLong()) unlocked = false
+                    leftAt = 0 // back in the app: the minute starts again when it is left
+                }
+            }
             override fun onActivityStopped(a: android.app.Activity) {
+                if (a is AlarmActivity) return
                 started = (started - 1).coerceAtLeast(0)
                 if (started == 0 && !a.isChangingConfigurations) leftAt = SystemClock.elapsedRealtime()
             }

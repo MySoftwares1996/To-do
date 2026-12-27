@@ -235,7 +235,6 @@ class AlarmSettingsActivity : BaseActivity() {
             .show()
     }
 
-    /** Time used by "Snooze until tomorrow" on the alarm screen. */
     /** Existing tasks that are closer than the gap: show what would move, then move them on "Move". */
     private fun respaceExisting() {
         val plan = Slots.planRespace(this)
@@ -281,6 +280,7 @@ class AlarmSettingsActivity : BaseActivity() {
         picker.show(supportFragmentManager, "work_time")
     }
 
+    /** Time used by "Snooze until tomorrow" on the alarm screen. */
     private fun pickMorning() {
         val m = AlarmPrefs.morningMinutes(this)
         val picker = com.google.android.material.timepicker.MaterialTimePicker.Builder()

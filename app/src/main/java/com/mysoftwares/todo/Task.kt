@@ -130,8 +130,17 @@ data class CheckItem(val text: String, val done: Boolean = false, val minutes: I
     /** True if this step has a date or time. */
     val hasTime: Boolean get() = at >= 0 || minutes >= 0
 
+    /** The task went to another of its dates, [shiftMs] away: this step's date moves with it (from the time the user set). */
+    fun shifted(shiftMs: Long) = copy(at = if (at >= 0) (if (base >= 0) base else at) + shiftMs else -1L, base = -1L)
+
     /** Fresh copy for the next date of a repeating task: unticked, and its date moved by [shiftMs] like the task's. */
-    fun nextRound(shiftMs: Long) = copy(done = false, at = if (at >= 0) (if (base >= 0) base else at) + shiftMs else -1L, base = -1L)
+    fun nextRound(shiftMs: Long) = shifted(shiftMs).copy(done = false)
+
+    /**
+     * Only the task was put on another time, [shiftMs] away ("Move all to today", "Change time"): this step still rings
+     * when it was going to, but the next date is counted from where it belongs now.
+     */
+    fun dueMoved(shiftMs: Long) = if (at < 0) this else copy(base = (if (base >= 0) base else at) + shiftMs)
 
     /** Rings at [time] this once; the next date keeps the original time. */
     fun movedTo(time: Long) = copy(at = time, minutes = -1, base = if (base >= 0) base else at)

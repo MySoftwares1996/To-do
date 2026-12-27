@@ -164,7 +164,7 @@ object Slots {
             val now = db.get(t.id) ?: return@forEach
             if (now.done || now.alarmAt != m.from) return@forEach // changed meanwhile
             val moved = if (now.snoozeUntil > 0) now.copy(snoozeUntil = m.to, autoRepeat = false)
-            else now.copy(dueAt = m.to, rangFor = 0, autoRepeat = false)
+            else now.copy(dueAt = m.to, rangFor = 0, autoRepeat = false, checklist = now.checklist.map { it.dueMoved(m.to - now.dueAt) })
             saved += db.save(moved)
         } }
         AlarmScheduler.schedule(c, saved)

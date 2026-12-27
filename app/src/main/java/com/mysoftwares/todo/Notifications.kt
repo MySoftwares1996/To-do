@@ -186,9 +186,10 @@ object Notifications {
         notify(context, task.id.toInt(), n)
     }
 
-    /** Due-time reminder for tasks set to "Notification" (no ringing screen). */
+    /** When the last due-time reminder made a sound. */
     @Volatile private var lastDueSound = 0L
 
+    /** Due-time reminder for tasks set to "Notification" (no ringing screen). */
     fun showDue(context: Context, task: Task, silent: Boolean = false) {
         // Several notification reminders at the same time: only the first one makes a sound.
         val nowMs = System.currentTimeMillis()
@@ -412,6 +413,12 @@ object Notifications {
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.cancel(taskId.toInt())
         nm.cancel(ADVANCE_ID_OFFSET + taskId.toInt())
+    }
+
+    /** Removes the notices of many tasks; asks the phone first which ones are really shown. */
+    fun cancelShown(context: Context, taskIds: List<Long>) {
+        val shown = context.getSystemService(NotificationManager::class.java).activeNotifications.orEmpty().mapTo(HashSet()) { it.id }
+        taskIds.forEach { if (it.toInt() in shown || ADVANCE_ID_OFFSET + it.toInt() in shown) cancel(context, it) }
     }
 
     fun notify(context: Context, id: Int, n: Notification) {

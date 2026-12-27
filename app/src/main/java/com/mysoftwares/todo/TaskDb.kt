@@ -279,6 +279,10 @@ class TaskDb private constructor(private val appContext: Context) :
         return saved
     }
 
+    /** Like [save], but a task that was deleted meanwhile (from another screen) is put back: the user pressed Save on it. */
+    @Synchronized
+    fun saveOrPutBack(t: Task): Task = if (t.id != 0L && get(t.id) == null) restore(t) else save(t)
+
     /** Keeps the copy in memory the same as the row just written. */
     private fun remember(t: Task) {
         val clean = t.advances.filter { it > 0 }.distinct().sorted()

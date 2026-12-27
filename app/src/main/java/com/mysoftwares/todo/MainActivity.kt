@@ -455,7 +455,12 @@ class MainActivity : BaseActivity() {
     private fun askRestoreFromBackup() {
         val main = getSharedPreferences("main", MODE_PRIVATE)
         val tree = Backup.autoTree(this)
-        val latest = tree?.let { runCatching { Backup.listBackups(this, it).firstOrNull() }.getOrNull() }
+        // The list of files is read in the background: a cloud folder can take a long time to answer.
+        bg({ tree?.let { runCatching { Backup.listBackups(this, it).firstOrNull() }.getOrNull() } }) { offerRestore(tree, it) }
+    }
+
+    private fun offerRestore(tree: android.net.Uri?, latest: Pair<String, String>?) {
+        val main = getSharedPreferences("main", MODE_PRIVATE)
         val b = AlertDialog.Builder(this)
             .setTitle(getString(R.string.dbbad_title))
             .setMessage(getString(if (latest != null) R.string.dbbad_msg_backup else R.string.dbbad_msg))
@@ -917,18 +922,7 @@ class MainActivity : BaseActivity() {
             bg({ TaskActions.snooze(this, task.id, 60) }) { refresh() }
         }
         actions += getString(R.string.menu_duplicate) to {
-            // Same settings, new task; the user can change the date afterwards.
-            // A copy of a past task must not ring straight away: repeating tasks move to their next
-            // date; one-time tasks keep their date but are marked as already rung (edit to change it).
-            val now = System.currentTimeMillis()
-            val nextDue = if (task.dueAt > now) task.dueAt
-            else Recurrence.nextAfter(task.startAt, task.repeat, now, task.workday, task.endOffset) ?: task.dueAt
-            val copy = task.copy(
-                id = 0, title = getString(R.string.menu_copy_suffix, task.title), done = false,
-                dueAt = nextDue, snoozeUntil = 0, advanceShownFor = 0, autoRepeat = false,
-                rangFor = if (nextDue <= now) nextDue else 0,
-            )
-            bg({ AlarmScheduler.schedule(this, TaskDb.get(this).save(copy)) }) {
+            bg({ TaskActions.duplicate(this, task, getString(R.string.menu_copy_suffix, task.title)) }) {
                 refresh()
                 toast(getString(R.string.menu_duplicated))
             }
@@ -1072,10 +1066,7 @@ class MainActivity : BaseActivity() {
                 val at = date.atTime(tp.hour, tp.minute).atZone(zone).toInstant().toEpochMilli()
                 if (at <= System.currentTimeMillis()) { toast(getString(R.string.resched_past)); return@addOnPositiveButtonClickListener }
                 bg({
-                    TaskDb.get(this).get(task.id)?.let { t ->
-                        AlarmScheduler.schedule(this, TaskDb.get(this).save(t.copy(
-                            dueAt = at, snoozeUntil = 0, rangFor = 0, advanceShownFor = 0, autoRepeat = false, snoozeCount = 0)))
-                    }
+                    TaskActions.changeTime(this, task.id, at)
                 }) { refresh(); toast(getString(R.string.chg_done, TaskAdapter.friendlyTime(at))) }
             }
             tp.show(supportFragmentManager, "chg_time")

@@ -289,7 +289,9 @@ object Backup {
             val newId = HashMap<Long, Long>() // id in the file → id here, for the completed work
             // A file from another phone names attachments that are not here: only the ones that exist are kept.
             fun add(t: Task) {
-                newId[t.id] = db.save(t.copy(id = 0, attachments = t.attachments.filter { Attachments.file(context, it).exists() })).id
+                val saved = db.save(t.copy(id = 0, attachments = t.attachments.filter { Attachments.file(context, it).exists() }))
+                newId[t.id] = saved.id
+                if (!t.done) TaskActions.pastStepsStayQuiet(context, null, saved) // steps that rang this morning do not ring again
                 n++
             }
             if (replace) {

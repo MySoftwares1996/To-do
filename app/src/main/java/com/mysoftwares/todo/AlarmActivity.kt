@@ -37,10 +37,11 @@ class AlarmActivity : BaseActivity() {
             if (busy) return
             busy = true
             AppExecutors.io.execute {
-                runCatching(work).onFailure { android.util.Log.e("AlarmActivity", "action failed", it) }
+                val saved = runCatching(work).onFailure { android.util.Log.e("AlarmActivity", "action failed", it) }.isSuccess
                 runOnUiThread {
                     busy = false
-                    if (!isFinishing && !isDestroyed) next()
+                    // If saving fails the alarm must not be left ringing with no screen: show it again.
+                    if (!isFinishing && !isDestroyed) { if (saved) next() else render() }
                 }
             }
         }

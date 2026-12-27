@@ -924,10 +924,16 @@ class EditTaskActivity : BaseActivity() {
         if (old != null && sameWhen && old.repeat == rep &&
             (!rep.usesWorkdayRule() || old.workday == rule) && old.endOffset == offset
         ) {
-            // The alarm may have rung or been snoozed while this form was open: keep what it is now.
-            val current = TaskDb.get(this).get(old.id)?.takeIf { it.done == old.done && it.dueAt == old.dueAt } ?: old
+            // It may have rung, been snoozed or marked done while this form was open: keep what it is now.
+            val current = TaskDb.get(this).get(old.id) ?: old
+            val movedOn = current.dueAt != old.dueAt || current.done != old.done
+            val steps = when {
+                checklist == old.checklist -> current.checklist // steps not touched here: keep the ticks made meanwhile
+                current.dueAt != old.dueAt -> checklist.map { it.nextRound(current.dueAt - old.dueAt) }
+                else -> checklist
+            }
             saving = true
-            val task = TaskDb.get(this).save(
+            val task = TaskDb.get(this).saveOrPutBack(
                 current.copy(
                     title = name,
                     notes = notes.text?.toString()?.trim().orEmpty(),
@@ -935,14 +941,14 @@ class EditTaskActivity : BaseActivity() {
                     advances = advances.sorted(),
                     remindType = remindType,
                     priority = priority,
-                    checklist = checklist,
+                    checklist = steps,
                     labels = labels.toList(), attachments = attachments.toList(), snoozeCount = 0,
                 )
             )
-            pastStepsStayQuiet(old, task)
+            TaskActions.pastStepsStayQuiet(this, old, task)
             AlarmScheduler.schedule(this, task)
             commitEdit(isNew = false)
-            if (markDone == true) TaskActions.done(this, task.id, task.dueAt)
+            if (markDone == true && !movedOn) TaskActions.done(this, task.id, task.dueAt)
             else TopToast.show(this, getString(R.string.msg_saved))
             finish()
             return
@@ -950,7 +956,21 @@ class EditTaskActivity : BaseActivity() {
 
         // First occurrence (moved to a working day if asked) that is still in the future; a paused task stays paused.
         val pausedTo = old?.takeIf { rep != Repeat.NONE && it.isPaused(now) }?.pausedUntil ?: 0L
-        var due = if (rep == Repeat.NONE) startMs else Recurrence.nextAfter(startMs, rep, maxOf(now, pausedTo) - 1, rule, endOffset, keepThisPeriod = true)!!
+        // A repeating task whose date was not touched (only the time or the working-day rule) keeps its schedule: the
+        // shown date may be one that a weekly off, a short month or "Move all to today" moved, and must not become the rule.
+        var shownDue = 0L
+        var after = maxOf(now, pausedTo) - 1
+        if (old != null && oldWhen != null && rep != Repeat.NONE && !rep.dateFromRule() && old.repeat == rep &&
+            old.endOffset == offset && oldWhen.toLocalDate() == whenAt.toLocalDate()
+        ) {
+            val zone = ZoneId.systemDefault()
+            startMs = Instant.ofEpochMilli(old.startAt).atZone(zone).toLocalDate().atTime(whenAt.toLocalTime())
+                .atZone(zone).toInstant().toEpochMilli()
+            if (!rep.usesWorkdayRule() || old.workday == rule) shownDue = whenAt.atZone(zone).toInstant().toEpochMilli()
+            else after = maxOf(after, TaskDb.get(this).lastDoneDue(old.id))
+        }
+        var due = if (rep == Repeat.NONE) startMs else if (shownDue > now) shownDue
+        else Recurrence.nextAfter(startMs, rep, after, rule, endOffset, keepThisPeriod = true)!!
         if (due <= now) {
             if (rep == Repeat.NONE) {
                 AlertDialog.Builder(this)
@@ -978,7 +998,7 @@ class EditTaskActivity : BaseActivity() {
 
         saving = true
         val base = existing ?: Task(title = name, startAt = startMs, dueAt = due)
-        val task = TaskDb.get(this).save(
+        val task = TaskDb.get(this).saveOrPutBack(
             base.copy(
                 title = name,
                 notes = notes.text?.toString()?.trim().orEmpty(),
@@ -1003,7 +1023,7 @@ class EditTaskActivity : BaseActivity() {
         )
         Notifications.cancel(this, task.id)
         AlarmPrefs.setAdvanceDefer(this, task.id, 0) // a postponed early reminder belonged to the old time
-        pastStepsStayQuiet(old, task)
+        TaskActions.pastStepsStayQuiet(this, old, task)
         AlarmScheduler.schedule(this, task)
         commitEdit(isNew = old == null)
         if (markDone == true) TaskActions.done(this, task.id, task.dueAt)
@@ -1014,14 +1034,6 @@ class EditTaskActivity : BaseActivity() {
             long = true
         )
         finish()
-    }
-
-    /** A step given a time that has already passed does not ring the moment the task is saved. */
-    private fun pastStepsStayQuiet(old: Task?, saved: Task) {
-        val now = System.currentTimeMillis()
-        saved.checklist.forEachIndexed { i, s ->
-            if (s.at in 0..now && old?.checklist?.getOrNull(i)?.at != s.at) AlarmPrefs.markStepRang(this, saved.id, i, s.at)
-        }
     }
 
     /** After a successful save: files taken off the task are deleted for good; a new task's choices are remembered. */

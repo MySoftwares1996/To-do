@@ -17,10 +17,6 @@ object Spacing {
         else -> null
     }
 
-    /**
-     * The longest a reminder may be held back, counted from its own due time. Past that it rings
-     * (it joins the ringing session when another is ringing) instead of waiting behind others.
-     */
     /** The time a new reminder is counted from: the start of the group it joins, or now when it starts a new one. */
     fun groupStart(now: Long, lastAt: Long, groupMs: Long, sameTask: Boolean): Long =
         if (!sameTask && groupMs > 0 && lastAt > 0 && now - lastAt in 0..groupMs) lastAt else now

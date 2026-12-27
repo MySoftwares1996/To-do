@@ -263,6 +263,25 @@ class AlarmService : Service() {
         return AlarmOverlay.isShowing() || AlarmActivity.visibleFor == id
     }
 
+    /** Plays [uri] over and over, or null when this phone cannot read it. */
+    private fun play(uri: android.net.Uri, attrs: AudioAttributes): MediaPlayer? {
+        val p = MediaPlayer()
+        return try {
+            p.setAudioAttributes(attrs)
+            p.setDataSource(this, uri)
+            p.isLooping = true
+            p.prepare()
+            val top = AlarmPrefs.ringVolume(this) / 100f
+            if (AlarmPrefs.riseVolume(this)) p.setVolume(0.15f * top, 0.15f * top) else p.setVolume(top, top)
+            p.start()
+            p
+        } catch (e: Exception) {
+            Log.w("AlarmService", "Alarm sound failed: $uri", e)
+            p.release()
+            null
+        }
+    }
+
     private fun startRinging() {
         if (wakeLock == null) {
             wakeLock = getSystemService(PowerManager::class.java)
@@ -288,26 +307,15 @@ class AlarmService : Service() {
             .setUsage(AudioAttributes.USAGE_ALARM)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
-        if (!vibrateOnly) try {
-            player = MediaPlayer().apply {
-                setAudioAttributes(attrs)
-                val high = TaskDb.get(this@AlarmService).get(ringingTaskId)
-                    ?.let { it.priority == Priority.HIGH } == true
-                val uri = (if (high) AlarmPrefs.soundHigh(this@AlarmService) else null)
-                    ?: AlarmPrefs.sound(this@AlarmService) ?: Notifications.alarmSound()!!
-                setDataSource(this@AlarmService, uri)
-                isLooping = true
-                prepare()
-                val top = AlarmPrefs.ringVolume(this@AlarmService) / 100f
-                if (AlarmPrefs.riseVolume(this@AlarmService)) setVolume(0.15f * top, 0.15f * top) else setVolume(top, top)
-                start()
+        if (!vibrateOnly) {
+            val high = TaskDb.get(this).get(ringingTaskId)?.priority == Priority.HIGH
+            // The chosen sound may be gone (file deleted, settings restored on another phone): then the phone's own alarm sound.
+            for (uri in listOfNotNull(if (high) AlarmPrefs.soundHigh(this) else null, AlarmPrefs.sound(this), Notifications.alarmSound()).distinct()) {
+                player = play(uri, attrs)
+                if (player != null) break
             }
-            if (AlarmPrefs.riseVolume(this)) startRise()
-        } catch (e: Exception) {
-            // e.g. ringtone file not readable before first unlock – use a built-in tone.
-            Log.w("AlarmService", "Alarm sound failed, using beep tone", e)
-            player?.release(); player = null
-            try {
+            if (player != null) { if (AlarmPrefs.riseVolume(this)) startRise() }
+            else try { // nothing readable, e.g. before the first unlock: a built-in tone
                 tone = ToneGenerator(AudioManager.STREAM_ALARM, AlarmPrefs.ringVolume(this))
                 handler.post(beep)
             } catch (_: Exception) { }

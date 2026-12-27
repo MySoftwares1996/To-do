@@ -11,7 +11,7 @@ import android.os.Bundle
 class ShareReceiverActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val text = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty().trim()
+        val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty().trim() // some apps share styled text
         val form = Intent(this, EditTaskActivity::class.java)
         val shared = TaskShare.decode(text)
         if (shared != null) {

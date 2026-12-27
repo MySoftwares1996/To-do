@@ -12,13 +12,13 @@ object TaskActions {
      */
     fun done(context: Context, id: Long, expectedDue: Long? = null, note: String = "", offerUndo: Boolean = false) {
         val db = TaskDb.get(context)
-        val t = db.get(id)
-        if (t != null && !t.done && (expectedDue == null || expectedDue == t.dueAt)) {
+        // Checked, logged and moved on in one step: Done pressed in two places at once counts once.
+        val saved = db.inTransaction {
+            val t = db.get(id)?.takeIf { !it.done && (expectedDue == null || expectedDue == it.dueAt) } ?: return@inTransaction null
             if (offerUndo) rememberForUndo(context, t)
-            AlarmPrefs.setAdvanceDefer(context, id, 0) // a postponed early reminder belonged to this date
             db.logDone(t, System.currentTimeMillis(), note.trim()) // for the monthly report and the Done tab
             val next = Recurrence.nextAfter(t.startAt, t.repeat, maxOf(System.currentTimeMillis(), t.dueAt), t.workday, t.endOffset)
-            val saved = if (next == null) {
+            if (next == null) {
                 db.save(t.copy(done = true, snoozeUntil = 0, autoRepeat = false))
             } else {
                 // Repeating task: move on to the next occurrence.
@@ -27,6 +27,9 @@ object TaskActions {
                     checklist = t.checklist.map { it.nextRound(next - t.dueAt) }, // fresh checklist for the next date, step dates move too
                 ))
             }
+        }
+        if (saved != null) {
+            AlarmPrefs.setAdvanceDefer(context, id, 0) // a postponed early reminder belonged to this date
             AlarmScheduler.schedule(context, saved)
         }
         finishAlarm(context, id)
@@ -35,12 +38,15 @@ object TaskActions {
     /** Finishes a repeating task completely: logged as done now, and it never rings again. Undo brings it back. */
     fun finishForGood(context: Context, id: Long, expectedDue: Long? = null) {
         val db = TaskDb.get(context)
-        val t = db.get(id)
-        if (t != null && !t.done && (expectedDue == null || expectedDue == t.dueAt)) {
+        val saved = db.inTransaction {
+            val t = db.get(id)?.takeIf { !it.done && (expectedDue == null || expectedDue == it.dueAt) } ?: return@inTransaction null
             rememberForUndo(context, t)
-            AlarmPrefs.setAdvanceDefer(context, id, 0)
             db.logDone(t, System.currentTimeMillis(), "")
-            AlarmScheduler.schedule(context, db.save(t.copy(done = true, snoozeUntil = 0, autoRepeat = false)))
+            db.save(t.copy(done = true, snoozeUntil = 0, autoRepeat = false))
+        }
+        if (saved != null) {
+            AlarmPrefs.setAdvanceDefer(context, id, 0)
+            AlarmScheduler.schedule(context, saved)
         }
         finishAlarm(context, id)
     }
@@ -124,11 +130,55 @@ object TaskActions {
             planned.mapNotNull { (t, free) ->
                 val at = free ?: (now + 3_600_000L)
                 db.get(t.id)?.takeIf { !it.done && it.dueAt == t.dueAt }
-                    ?.let { db.save(it.copy(dueAt = at, snoozeUntil = 0, rangFor = 0, advanceShownFor = at, autoRepeat = false)) }
+                    ?.let { db.save(it.copy(dueAt = at, snoozeUntil = 0, rangFor = 0, advanceShownFor = at, autoRepeat = false,
+                        checklist = it.checklist.map { s -> s.dueMoved(at - it.dueAt) })) }
             }
         }
         AlarmScheduler.schedule(context, saved)
+        // Their "not done yet" notices belong to the old time: Done on them would do nothing.
+        Notifications.cancelShown(context, saved.map { it.id })
         return saved.size
+    }
+
+    /** "Change time": the task goes to [at], once; its later dates stay as they are. */
+    fun changeTime(context: Context, id: Long, at: Long): Task? {
+        val db = TaskDb.get(context)
+        val saved = db.inTransaction {
+            db.get(id)?.let { t ->
+                db.save(t.copy(dueAt = at, snoozeUntil = 0, rangFor = 0, advanceShownFor = 0, autoRepeat = false, snoozeCount = 0,
+                    checklist = t.checklist.map { it.dueMoved(at - t.dueAt) }))
+            }
+        } ?: return null
+        AlarmPrefs.setAdvanceDefer(context, id, 0) // a postponed early reminder belonged to the old time
+        Notifications.cancel(context, id)
+        AlarmScheduler.schedule(context, saved)
+        return saved
+    }
+
+    /**
+     * Same settings, new task; the user can change the date afterwards. A copy of a past task must not ring straight
+     * away: a repeating one goes to its next date, a one-time one keeps its date but counts as already rung.
+     */
+    fun duplicate(context: Context, t: Task, title: String): Task {
+        val now = System.currentTimeMillis()
+        val due = if (t.dueAt > now) t.dueAt
+        else Recurrence.nextAfter(t.startAt, t.repeat, now, t.workday, t.endOffset) ?: t.dueAt
+        val saved = TaskDb.get(context).save(t.copy(
+            id = 0, title = title, done = false, dueAt = due, snoozeUntil = 0, advanceShownFor = 0, autoRepeat = false,
+            rangFor = if (due <= now) due else 0,
+            checklist = if (due != t.dueAt) t.checklist.map { it.shifted(due - t.dueAt) } else t.checklist,
+        ))
+        pastStepsStayQuiet(context, null, saved)
+        AlarmScheduler.schedule(context, saved)
+        return saved
+    }
+
+    /** A step given a time that has already passed does not ring the moment the task is saved. */
+    fun pastStepsStayQuiet(context: Context, old: Task?, saved: Task) {
+        val now = System.currentTimeMillis()
+        saved.checklist.forEachIndexed { i, s ->
+            if (s.at in 0..now && old?.checklist?.getOrNull(i)?.at != s.at) AlarmPrefs.markStepRang(context, saved.id, i, s.at)
+        }
     }
 
     /** A ringing checklist step is done: tick it, stop ringing. The task itself stays pending. */
@@ -202,7 +252,7 @@ object TaskActions {
             dueAt = h.dueAt, snoozeUntil = 0, autoRepeat = false,
             rangFor = if (h.dueAt <= now) h.dueAt else 0,
             advanceShownFor = if (h.dueAt <= now) h.dueAt - 1 else 0,
-            checklist = t.checklist.map { it.copy(done = true) },
+            checklist = t.checklist.map { it.shifted(h.dueAt - t.dueAt).copy(done = true) }, // their dates go back too
         ))
         db.deleteHistory(h.id)
         AlarmScheduler.schedule(context, back)
@@ -229,7 +279,13 @@ object TaskActions {
         val db = TaskDb.get(context)
         val t = db.get(id) ?: return null
         val next = Recurrence.nextAfter(t.startAt, t.repeat, maxOf(System.currentTimeMillis(), db.lastDoneDue(id)), t.workday, t.endOffset) ?: t.dueAt
-        return db.save(t.copy(dueAt = next, pausedUntil = 0, rangFor = 0, advanceShownFor = 0)).also { AlarmScheduler.schedule(context, it) }
+        val saved = db.save(t.copy(
+            dueAt = next, pausedUntil = 0, rangFor = 0, advanceShownFor = 0,
+            checklist = if (next != t.dueAt) t.checklist.map { it.shifted(next - t.dueAt) } else t.checklist,
+        ))
+        pastStepsStayQuiet(context, t, saved)
+        AlarmScheduler.schedule(context, saved)
+        return saved
     }
 
     fun undoDone(context: Context, id: Long) {
@@ -281,7 +337,7 @@ object TaskActions {
                 // Moved by the user to a time of its own ("Move all to today"): that date stays.
                 if (due == t.dueAt || timeOfDay(t.dueAt) != timeOfDay(t.startAt)) null
                 else db.save(t.copy(dueAt = due, rangFor = 0, advanceShownFor = 0,
-                    checklist = t.checklist.map { if (it.at >= 0) it.copy(at = it.at + due - t.dueAt) else it }))
+                    checklist = t.checklist.map { it.shifted(due - t.dueAt) }))
             }
         }
         AlarmScheduler.schedule(context, saved)

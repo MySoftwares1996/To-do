@@ -16,5 +16,5 @@ object NotificationIds {
     const val UNDO = Int.MAX_VALUE - 9
     const val BACKUP_FAILED = Int.MAX_VALUE - 10
 
-    val ALL = listOf(SUMMARY, BADGE, ALARM_FOREGROUND, CAUGHT_UP, UNDO, BACKUP_FAILED)
+    val ALL = listOf(SUMMARY, QUIET, BADGE, ALARM_FOREGROUND, CAUGHT_UP, UNDO, BACKUP_FAILED)
 }

@@ -26,24 +26,27 @@ object CsvImport {
             "Insurance premium,${DateTimeFormatter.ofPattern("dd/MM/yyyy").format(today.plusMonths(2).withDayOfMonth(15))},10:00 AM,Yearly,,Policy no. in notes\r\n"
     }
 
+    /** For files we write: a sheet must show a title such as "=1+1" (perhaps from a shared task) as text, never run it. */
+    fun noFormula(s: String) = if (s.isNotEmpty() && s[0] in "=+-@\t\r" && s.toDoubleOrNull() == null) "'$s" else s
+
     class Result(val tasks: List<Task>, val skipped: List<String>)
 
-    /** Splits CSV text into rows of cells ("" quotes, commas and line breaks inside quotes; ; also accepted). */
+    /** Splits CSV text into rows of cells ("" quotes, commas and line breaks inside quotes; ; also accepted). An empty line is an empty row. */
     fun rows(text: String): List<List<String>> {
         val t = text.removePrefix("﻿")
-        val delimiter = if (t.lineSequence().firstOrNull().orEmpty().let { it.count { c -> c == ';' } > it.count { c -> c == ',' } }) ';' else ','
+        val delimiter = if (t.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().let { it.count { c -> c == ';' } > it.count { c -> c == ',' } }) ';' else ','
         val out = mutableListOf<List<String>>()
         var row = mutableListOf<String>()
         val cell = StringBuilder()
         var inQuotes = false
         var i = 0
         fun endCell() { row += cell.toString().trim(); cell.clear() }
-        fun endRow() { endCell(); if (row.any { it.isNotEmpty() }) out += row; row = mutableListOf() }
+        fun endRow() { endCell(); out += if (row.any { it.isNotEmpty() }) row else emptyList(); row = mutableListOf() }
         while (i < t.length) {
             val c = t[i]
             when {
                 inQuotes && c == '"' && i + 1 < t.length && t[i + 1] == '"' -> { cell.append('"'); i++ }
-                c == '"' -> inQuotes = !inQuotes
+                c == '"' && (inQuotes || cell.isBlank()) -> inQuotes = !inQuotes // a lone " inside a text (5" pipe) is just a character
                 !inQuotes && c == delimiter -> endCell()
                 !inQuotes && (c == '\n' || c == '\r') -> { if (c == '\r' && i + 1 < t.length && t[i + 1] == '\n') i++; endRow() }
                 else -> cell.append(c)
@@ -103,8 +106,9 @@ object CsvImport {
     /** Parses the file. Rows that cannot be read are listed in [Result.skipped] ("row 4: date not understood"). */
     fun parse(text: String, now: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault()): Result {
         val data = rows(text)
-        if (data.isEmpty()) return Result(emptyList(), emptyList())
-        val header = data.first().map { it.lowercase().trim() }
+        val first = data.indexOfFirst { it.isNotEmpty() }
+        if (first < 0) return Result(emptyList(), emptyList())
+        val header = data[first].map { it.lowercase().trim() }
         fun col(vararg names: String) = header.indexOfFirst { it in names }
         val cTitle = col("title", "task", "name", "task name")
         val cDate = col("date", "due", "due date")
@@ -116,8 +120,8 @@ object CsvImport {
 
         val tasks = mutableListOf<Task>()
         val skipped = mutableListOf<String>()
-        data.drop(1).forEachIndexed { idx, r ->
-            val n = idx + 2 // line number in the sheet
+        data.drop(first + 1).forEachIndexed { idx, r ->
+            val n = first + idx + 2 // row number in the sheet
             fun cell(c: Int) = r.getOrNull(c).orEmpty()
             val title = cell(cTitle)
             if (title.isBlank()) return@forEachIndexed

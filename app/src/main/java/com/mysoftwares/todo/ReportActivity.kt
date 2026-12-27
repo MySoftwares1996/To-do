@@ -200,9 +200,9 @@ class ReportActivity : BaseActivity() {
         val cols = floatArrayOf(margin, 290f, 400f, 510f) // Task | Due | Completed | On time
         fun fit(text: String, p: android.graphics.Paint, width: Float): String {
             if (p.measureText(text) <= width) return text
-            var t = text
-            while (t.isNotEmpty() && p.measureText("$t…") > width) t = t.dropLast(1)
-            return "$t…"
+            // Found in one pass: cutting one letter at a time freezes on a very long title or note.
+            val n = p.breakText(text, true, maxOf(0f, width - p.measureText("…")), null)
+            return text.take(n).trimEnd { it.isHighSurrogate() } + "…"
         }
         val lateCount = done.count { !AlarmPrefs.isOnTime(this, it.dueAt, it.doneAt) }
         val perPage = 24 // room for completion notes
@@ -240,7 +240,7 @@ class ReportActivity : BaseActivity() {
 
     private fun csvFile(done: List<TaskDb.Done>): File {
         val dt = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
-        fun q(s: String) = "\"" + s.replace("\"", "\"\"") + "\""
+        fun q(s: String) = "\"" + CsvImport.noFormula(s).replace("\"", "\"\"") + "\""
         val csv = buildString {
             append("Task,Due,Completed,On time,Note\r\n")
             done.forEach {

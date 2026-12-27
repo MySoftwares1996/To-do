@@ -75,13 +75,13 @@ object Appearance {
 
     val wallpaperSupported get() = Build.VERSION.SDK_INT >= 31 && DynamicColors.isDynamicColorAvailable()
 
-    /** Call once at app start. */
     /** Settings were replaced (backup restore): apply them and let open screens redraw. */
     fun reload(c: Context) {
         stamp++
         android.os.Handler(android.os.Looper.getMainLooper()).post { init(c) }
     }
 
+    /** Call once at app start. */
     fun init(c: Context) = AppCompatDelegate.setDefaultNightMode(mode(c).night)
 
     /** Call in each activity before super.onCreate(). */

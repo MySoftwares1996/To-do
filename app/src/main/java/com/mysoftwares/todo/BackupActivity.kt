@@ -182,13 +182,16 @@ class BackupActivity : BaseActivity() {
         list.footer(getString(R.string.backup_footer))
     }
 
+    /** Back on the screen after background work; nothing to show when the user has left it meanwhile. */
+    private fun ui(block: () -> Unit) = runOnUiThread { if (!isFinishing && !isDestroyed) block() }
+
     private fun importCsv(uri: Uri) {
         io.execute {
             val r = runCatching {
                 val text = contentResolver.openInputStream(uri)?.use { it.bufferedReader().readText() } ?: error("Cannot open the file")
                 CsvImport.parse(text)
             }
-            runOnUiThread {
+            ui {
                 r.onFailure { TopToast.show(this, getString(R.string.backup_failed, it.message), long = true) }
                 r.onSuccess { res ->
                     if (res.tasks.isEmpty()) {
@@ -233,7 +236,7 @@ class BackupActivity : BaseActivity() {
                 file.writeText("\uFEFF" + CsvImport.sample())
                 androidx.core.content.FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
             }
-            runOnUiThread {
+            ui {
                 r.onSuccess { uri ->
                     startActivity(Intent.createChooser(
                         Intent(Intent.ACTION_SEND).setType("text/csv").putExtra(Intent.EXTRA_STREAM, uri)
@@ -255,7 +258,7 @@ class BackupActivity : BaseActivity() {
                 file.writeText(if (password.isNullOrBlank()) plain else BackupCrypto.encrypt(plain, password))
                 androidx.core.content.FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
             }
-            runOnUiThread {
+            ui {
                 r.onSuccess { uri ->
                     startActivity(Intent.createChooser(
                         Intent(Intent.ACTION_SEND).setType("application/json").putExtra(Intent.EXTRA_STREAM, uri)
@@ -270,7 +273,7 @@ class BackupActivity : BaseActivity() {
     private fun backupNow(tree: Uri) {
         io.execute {
             val result = runCatching { Backup.backupToFolder(this, tree) }
-            runOnUiThread {
+            ui {
                 result.onSuccess { name ->
                     Backup.markDone(this)
                     TopToast.show(this, getString(R.string.backup_saved_as, name))
@@ -331,7 +334,7 @@ class BackupActivity : BaseActivity() {
     private fun restoreFrom(uri: Uri) {
         io.execute {
             val result = runCatching { Backup.readText(this, uri) }
-            runOnUiThread {
+            ui {
                 result.onFailure { TopToast.show(this, it.message ?: getString(R.string.msg_could_not_read_the_file), long = true) }
                 result.onSuccess { text ->
                     if (BackupCrypto.isEncrypted(text)) askRestorePassword(text) else openParsed(text)
@@ -343,7 +346,7 @@ class BackupActivity : BaseActivity() {
     private fun openParsed(text: String) {
         io.execute {
             val r = runCatching { Backup.parseText(text) }
-            runOnUiThread {
+            ui {
                 r.onSuccess { p -> confirmRestore(p) }
                     .onFailure { TopToast.show(this, it.message ?: getString(R.string.msg_could_not_read_the_file), long = true) }
             }
@@ -366,7 +369,7 @@ class BackupActivity : BaseActivity() {
                 val pw = input.text.toString()
                 io.execute {
                     val plain = BackupCrypto.decrypt(text, pw)
-                    runOnUiThread {
+                    ui {
                         if (plain == null) {
                             TopToast.show(this, getString(R.string.pw_wrong), long = true)
                             askRestorePassword(text)
