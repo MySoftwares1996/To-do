@@ -55,4 +55,15 @@ class AuditLogicTest {
         assertEquals(0L, t.snoozeUntil)
         assertTrue(Recurrence.nextAfter(t.startAt, t.repeat, t.dueAt) != null)
     }
+
+    @Test fun onlyTasksDatedTodayCountAsTodaysWork() {
+        val start = 1_000_000L; val end = start + 86_400_000L
+        fun done(due: Long, at: Long) = TaskDb.Done("x", "", dueAt = due, doneAt = at)
+        val yesterdaysTickedThisMorning = done(start - 3_600_000L, start + 100)
+        val tomorrowsTickedEarly = done(end + 100, start + 200)
+        val todays = done(start + 500, start + 600)
+        val todaysTickedYesterday = done(start + 500, start - 100)
+        assertEquals(1, TaskAdapter.doneOfToday(listOf(yesterdaysTickedThisMorning, tomorrowsTickedEarly, todays, todaysTickedYesterday), start, end))
+        assertEquals(0, TaskAdapter.doneOfToday(List(4) { yesterdaysTickedThisMorning }, start, end))
+    }
 }

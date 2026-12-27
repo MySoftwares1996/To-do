@@ -161,6 +161,13 @@ class TaskAdapter(
 
 
         /**
+         * How many of today's tasks are finished. A task dated another day (an old one cleared this morning, or one
+         * finished early) is not today's work, even when it was ticked today.
+         */
+        fun doneOfToday(history: List<TaskDb.Done>, start: Long, end: Long) =
+            history.count { it.doneAt >= start && it.dueAt >= start && it.dueAt < end }
+
+        /**
          * Done tab entries: finished one-time tasks plus each completed date of a repeating
          * task (from the history), newest first.
          */
@@ -252,7 +259,7 @@ class TaskAdapter(
                     if (overdue.isEmpty() && due.isEmpty()) {
                         // Celebrate when something was finished today.
                         val startOfDay = startOf(today)
-                        val doneToday = history.count { it.doneAt >= startOfDay }
+                        val doneToday = doneOfToday(history, startOfDay, tomorrow)
                         rows += Row.Empty(if (doneToday > 0) Res.f(R.string.empty_today_all_done, doneToday) else Res.s(R.string.empty_today))
                     }
                 }

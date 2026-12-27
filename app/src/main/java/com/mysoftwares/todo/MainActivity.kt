@@ -543,7 +543,7 @@ class MainActivity : BaseActivity() {
             val now = System.currentTimeMillis()
             val overdue = tasks.count { !it.done && it.dueAt < now }
             // Today's progress: done today / (done today + still to do today or overdue)
-            val doneToday = db.recentHistory(startToday).count { it.doneAt >= startToday }
+            val doneToday = TaskAdapter.doneOfToday(db.recentHistory(startToday), startToday, endToday)
             val leftToday = tasks.count { !it.done && it.dueAt < endToday }
             runOnUiThread {
                 if (gen != refreshGen || isFinishing || isDestroyed) return@runOnUiThread
