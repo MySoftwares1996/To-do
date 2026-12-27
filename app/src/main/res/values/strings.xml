@@ -26,7 +26,7 @@
     <string name="ui_used_by_repeating_tasks_set_to_previous_">Weekly off, holidays and your leave days are off days. Daily tasks set to “Working days only” skip them; other repeating tasks set to “Previous” or “Next working day” move to a working day.</string>
     <string name="ui_look">Look</string>
     <string name="ui_data">Data</string>
-    <string name="ui_clear_completed">Clear Completed</string>
+    <string name="ui_clear_completed">Clear completed</string>
     <string name="ui_back_up">Back up</string>
     <string name="ui_save_all_tasks_to_a_file_choose_google_d">Save all tasks to a file. Choose Google Drive or another folder to keep it safe if you lose or change your phone. After that, the file is updated automatically whenever a task changes.</string>
     <string name="ui_back_up_now">Back up now</string>
@@ -40,9 +40,9 @@
     <string name="ui_dark">Dark</string>
     <string name="ui_colour">Colour</string>
     <string name="ui_task_list_style">Task list style</string>
-    <string name="ui_grouped">Grouped</string>
+    <string name="ui_grouped">Calm list (default)</string>
     <string name="ui_cards">Cards</string>
-    <string name="ui_grouped_one_white_list_per_section_like_">Grouped: tasks of a section joined in one list with thin lines. Cards: every task on its own floating card with a shadow. Colour cards: card colour follows the priority, with a date chip and the time in a footer.</string>
+    <string name="ui_grouped_one_white_list_per_section_like_">Calm list: tick circle on the left, time on the right. Time first: time on the left with a coloured line, like a day planner. Cards: every task on its own card. Colour cards: the card colour follows the priority.</string>
     <string name="ui_large_text">Large text</string>
     <string name="ui_bigger_task_titles_and_times">Bigger task titles and times</string>
     <string name="ui_10_min">10 min</string>
@@ -143,11 +143,7 @@
     <!-- Settings tab -->
     <string name="set_alarm_check">Alarm health</string>
     <string name="set_all_set">All set</string>
-    <string name="set_to_fix">%1$d to fix ›</string>
-    <string name="set_sec_alarms">Alarms</string>
-    <string name="set_sec_days_off">Days off</string>
-    <string name="set_sec_look">Look and security</string>
-    <string name="set_sec_data">Backup and updates</string>
+    <string name="set_to_fix">%1$d to fix</string>
     <string name="set_alarms_snooze">Alarms &amp; snooze</string>
     <string name="set_workdays">Work days &amp; holidays</string>
     <string name="set_test_alarm_button">🔔  Test alarm (rings in 1 min)</string>
@@ -256,8 +252,6 @@
     <string name="empty_done">Nothing completed yet</string>
     <string name="sum_no_results">No results</string>
     <string name="sum_found">%1$d found</string>
-    <string name="sum_today">%1$s · %2$d to do</string>
-    <string name="sum_overdue">" · %1$d overdue"</string>
     <string name="sum_scheduled">%1$d scheduled</string>
     <string name="sum_no_done">No completed tasks</string>
     <string name="sum_last_done">Last %1$d completed</string>
@@ -358,8 +352,8 @@
     <string name="main_undo">Undo</string>
     <string name="main_settings_sub">My To do %1$s</string>
     <string name="main_test_notes">If you can hear this, alarms work. Tap Done.</string>
-    <string name="main_on">On ›</string>
-    <string name="main_off">Off ›</string>
+    <string name="main_on">On</string>
+    <string name="main_off">Off</string>
     <string name="main_refreshed">Alarms checked and set again</string>
     <string name="n_snooze_tomorrow">Tomorrow %1$s</string>
     <string name="sec_completed_earlier">Completed earlier</string>
@@ -476,10 +470,10 @@
     <string name="hol_christmas">Christmas</string>
     <string name="menu_copy_number">Copy %1$s</string>
     <string name="flt_all">All</string>
-    <string name="flt_important">⚠ Important</string>
-    <string name="flt_high">!!! High</string>
-    <string name="flt_checklist">☑ Checklist</string>
-    <string name="flt_repeating">↻ Repeating</string>
+    <string name="flt_important">Important</string>
+    <string name="flt_high">High</string>
+    <string name="flt_checklist">Checklist</string>
+    <string name="flt_repeating">Repeating</string>
     <string name="ovd_move_all">Move all to today</string>
     <string name="ovd_move_title">Move overdue tasks to today?</string>
     <string name="ovd_move_msg">Each overdue task gets its usual time today, or one hour from now if that time has passed. Repeating tasks keep their schedule after this.</string>
@@ -636,7 +630,10 @@
     <string name="rng_dates">Dates</string>
     <string name="chart_title">On time, last 6 months</string>
     <string name="chart_late_title">Most often late (last 3 months)</string>
-    <string name="chart_times">%1$d times</string>
+    <plurals name="chart_times">
+        <item quantity="one">%1$d time</item>
+        <item quantity="other">%1$d times</item>
+    </plurals>
     <!-- Reminder spacing -->
     <string name="gap_section">Reminder spacing</string>
     <string name="gap_title">Space reminders apart</string>
@@ -702,14 +699,13 @@
     <string name="wel_restore_msg">Pick your backup file (for example from Google Drive). Your tasks, history and settings come back as they were.</string>
     <string name="wel_note">You will still be asked to allow notifications afterwards. Android never restores permissions from a backup.</string>
     <string name="flt_overdue">Overdue</string>
-    <string name="ring_desc">Today: %1$d of %2$d done</string>
     <string name="qd_today">Today</string>
     <string name="qd_tomorrow">Tomorrow</string>
-    <string name="qd_next_work">Next working day</string>
-    <string name="qd_pick">Pick date…</string>
+    <string name="qd_next_work">Working day</string>
+    <string name="qd_pick">Pick date</string>
     <string name="qd_save_changes">Save changes</string>
     <string name="qd_set_alarm">Set alarm for %1$s</string>
-    <string name="set_test_short">🔔 Test alarm</string>
+    <string name="set_test_short">Test alarm</string>
     <string name="qd_need_title">Type a title to continue</string>
     <string name="ch_alarm_quiet">Alarm on screen (silent)</string>
     <string name="upd_fs_title">Allow full-screen alarms again</string>
@@ -736,4 +732,18 @@
     <string name="alarm_show_steps">Show %1$d more steps</string>
     <string name="alarm_open_app">Open the app</string>
     <string name="later_more">More times…</string>
+    <string name="ui_time_first">Time first</string>
+    <string name="day_left">%1$d to do today</string>
+    <string name="day_overdue">%1$d overdue</string>
+    <string name="day_done">%1$d of %2$d done</string>
+    <string name="tag_steps">%1$d of %2$d steps</string>
+    <string name="chk_add_time">+ time</string>
+    <string name="rep_late">Late</string>
+    <string name="set_sec_alarm_days">Alarms and days</string>
+    <string name="set_sec_app">App</string>
+    <string name="set_sec_your_data">Your data</string>
+    <plurals name="tag_files">
+        <item quantity="one">%d file</item>
+        <item quantity="other">%d files</item>
+    </plurals>
 </resources>

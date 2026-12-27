@@ -71,15 +71,47 @@ class AppSmokeTest {
         }
     }
 
-    @Test fun settingsShowsClearCompletedFirst() {
+    @Test fun settingsShowsHealthFirstAndClearCompletedLast() {
         ActivityScenario.launch(MainActivity::class.java).use { sc ->
             sc.onActivity { a -> a.findViewById<PillTabBar>(R.id.bottom_nav).select(R.id.tab_settings) }
             var all = emptyList<String>()
-            assertTrue(waitFor { sc.onActivity { a -> all = texts(a.window.decorView) }; all.contains(ctx.getString(R.string.msg_clear_completed)) })
-            val clear = all.indexOf(ctx.getString(R.string.msg_clear_completed))
+            assertTrue(waitFor { sc.onActivity { a -> all = texts(a.window.decorView) }; all.contains(ctx.getString(R.string.ui_clear_completed)) })
+            val clear = all.indexOf(ctx.getString(R.string.ui_clear_completed))
             val health = all.indexOf(ctx.getString(R.string.set_alarm_check))
-            assertTrue("Clear completed must be above the alarm check", clear in 0 until health)
+            assertTrue("The alarm check comes first, Clear completed after it", health in 0 until clear)
         }
+    }
+
+    /** Calm list is what a new user gets; Time first is chosen in Settings → Appearance and is used at once. */
+    @Test fun bothTaskListLayoutsCanBeChosen() {
+        assertTrue(Appearance.listStyle(ctx) == Appearance.ListStyle.COMPACT)
+        saveTask("Layout check", listOf("Step one", "Step two"))
+        val steps = ctx.getString(R.string.tag_steps, 0, 2)
+        try {
+            for (style in listOf(Appearance.ListStyle.TIME, Appearance.ListStyle.COMPACT)) {
+                ActivityScenario.launch(AppearanceActivity::class.java).use { sc ->
+                    sc.onActivity { a -> rowWith(a.window.decorView, style.label)!!.performClick() }
+                }
+                assertTrue(Appearance.listStyle(ctx) == style)
+                ActivityScenario.launch(MainActivity::class.java).use { sc ->
+                    var all = emptyList<String>()
+                    var line: android.view.View? = null
+                    assertTrue(waitFor { sc.onActivity { a -> all = texts(a.window.decorView); line = a.findViewById(R.id.line) }; "Layout check" in all })
+                    assertTrue(steps in all)
+                    assertTrue("$style", (line != null) == (style == Appearance.ListStyle.TIME))
+                }
+            }
+        } finally { Appearance.setListStyle(ctx, Appearance.ListStyle.COMPACT) }
+    }
+
+    /** The tappable row that shows [text]. */
+    private fun rowWith(v: android.view.View, text: String): android.view.View? {
+        if (v is android.widget.TextView && v.text.toString() == text) {
+            var p: android.view.View? = v
+            while (p != null && !p.hasOnClickListeners()) p = p.parent as? android.view.View
+            return p
+        }
+        return (v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { rowWith(g.getChildAt(it), text) } }
     }
 
     @Test fun newTaskScreenOpens() {

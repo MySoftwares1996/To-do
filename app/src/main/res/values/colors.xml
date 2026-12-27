@@ -68,4 +68,8 @@
     <color name="card_chip">#BFFFFFFF</color>
     <color name="card_bar_track">#14000000</color>
     <color name="ios_teal">#30B0C7</color>
+    <!-- Orange that can still be read as small text -->
+    <color name="amber_text">#B45309</color>
+    <!-- The empty tick circle -->
+    <color name="circle">#B9C0CF</color>
 </resources>

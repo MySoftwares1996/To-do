@@ -49,6 +49,7 @@ class AppearanceActivity : BaseActivity() {
         val style = list.group()
         listOf(
             Appearance.ListStyle.COMPACT to getString(R.string.ui_grouped),
+            Appearance.ListStyle.TIME to getString(R.string.ui_time_first),
             Appearance.ListStyle.CARDS to getString(R.string.ui_cards),
             Appearance.ListStyle.COLOR to getString(R.string.ui_color_cards),
         ).forEach { (s, label) ->

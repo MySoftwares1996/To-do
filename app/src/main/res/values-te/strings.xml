@@ -34,7 +34,7 @@
     <string name="ui_dark">ముదురు</string>
     <string name="ui_colour">రంగు</string>
     <string name="ui_task_list_style">పనుల జాబితా శైలి</string>
-    <string name="ui_grouped">సమూహంగా</string>
+    <string name="ui_grouped">సాదా జాబితా (డిఫాల్ట్)</string>
     <string name="ui_cards">కార్డులు</string>
     <string name="ui_color_cards">రంగుల కార్డులు</string>
     <string name="ui_large_text">పెద్ద అక్షరాలు</string>
@@ -110,11 +110,7 @@
     <string name="backup_failed">బ్యాకప్ విఫలమైంది: %1$s</string>
     <string name="set_alarm_check">అలారం స్థితి</string>
     <string name="set_all_set">అన్నీ సరి</string>
-    <string name="set_to_fix">%1$d సరిచేయాలి ›</string>
-    <string name="set_sec_alarms">అలారాలు</string>
-    <string name="set_sec_days_off">సెలవు రోజులు</string>
-    <string name="set_sec_look">రూపం, భద్రత</string>
-    <string name="set_sec_data">బ్యాకప్, అప్‌డేట్లు</string>
+    <string name="set_to_fix">%1$d సరిచేయాలి</string>
     <string name="set_alarms_snooze">అలారాలు &amp; స్నూజ్</string>
     <string name="set_workdays">పని దినాలు &amp; సెలవులు</string>
     <string name="set_test_alarm_button">🔔  టెస్ట్ అలారం (1 నిమిషంలో మోగుతుంది)</string>
@@ -202,8 +198,6 @@
     <string name="empty_done">ఇంకా ఏదీ పూర్తి కాలేదు</string>
     <string name="sum_no_results">ఫలితాలు లేవు</string>
     <string name="sum_found">%1$d దొరికాయి</string>
-    <string name="sum_today">%1$s · %2$d చేయాలి</string>
-    <string name="sum_overdue">" · %1$d ఆలస్యం"</string>
     <string name="sum_scheduled">%1$d నిర్ణయించినవి</string>
     <string name="rel_now">ఇప్పుడు</string>
     <string name="rel_min">%1$d నిమిషాల్లో</string>
@@ -259,8 +253,8 @@
     <string name="main_completed_next">పూర్తైంది. తరువాత: %1$s</string>
     <string name="main_deleted">తొలగించబడింది: %1$s</string>
     <string name="main_undo">వెనక్కి</string>
-    <string name="main_on">ఆన్ ›</string>
-    <string name="main_off">ఆఫ్ ›</string>
+    <string name="main_on">ఆన్</string>
+    <string name="main_off">ఆఫ్</string>
     <string name="sec_completed_earlier">ఇంతకు ముందు పూర్తైనవి</string>
     <string name="empty_today_all_done">ఈ రోజు అన్నీ పూర్తయ్యాయి! 🎉\nమీరు %1$d పనులు పూర్తి చేశారు.</string>
     <string name="celebrate_text">ఈ రోజు అన్నీ పూర్తయ్యాయి!</string>
@@ -317,10 +311,10 @@
     <string name="hol_gandhi">గాంధీ జయంతి</string>
     <string name="hol_christmas">క్రిస్మస్</string>
     <string name="flt_all">అన్నీ</string>
-    <string name="flt_important">⚠ ముఖ్యమైనవి</string>
-    <string name="flt_high">!!! ఎక్కువ</string>
-    <string name="flt_checklist">☑ చెక్‌లిస్ట్</string>
-    <string name="flt_repeating">↻ పునరావృతం</string>
+    <string name="flt_important">ముఖ్యమైనవి</string>
+    <string name="flt_high">ఎక్కువ</string>
+    <string name="flt_checklist">చెక్‌లిస్ట్</string>
+    <string name="flt_repeating">పునరావృతం</string>
     <string name="ovd_move_all">అన్నీ ఈ రోజుకు తెండి</string>
     <string name="ovd_move_yes">తెండి</string>
     <string name="rep_every_n_days">ప్రతి N రోజులు…</string>
@@ -396,7 +390,10 @@
     <string name="share_menu">పంపండి…</string>
     <string name="rng_dates">తేదీలు</string>
     <string name="chart_title">సమయానికి, గత 6 నెలలు</string>
-    <string name="chart_times">%1$d సార్లు</string>
+    <plurals name="chart_times">
+        <item quantity="one">%1$d సార్లు</item>
+        <item quantity="other">%1$d సార్లు</item>
+    </plurals>
     <string name="gap_section">గుర్తింపుల మధ్య విరామం</string>
     <string name="gap_title">గుర్తింపులను దూరంగా ఉంచండి</string>
     <string name="gap_footer">ఒక గుర్తింపు వెంటనే మరొకటి వస్తే అది వేచి ఉంటుంది, తద్వారా గుర్తింపుల మధ్య ఎప్పుడూ ఇన్ని నిమిషాల విరామం ఉంటుంది. ఇది మీ ప్రస్తుత పనులకు, పునరావృత పనులకు, స్నూజ్‌లకు, ముందస్తు గుర్తింపులకు కూడా వర్తిస్తుంది. ముఖ్యమైన పని మళ్ళీ గుర్తింపు దాని సొంత వ్యవధిని అనుసరిస్తుంది.</string>
@@ -462,14 +459,13 @@
     <string name="wel_restore_msg">మీ బ్యాకప్ ఫైల్‌ను ఎంచుకోండి (ఉదా. Google Drive నుండి). మీ పనులు, చరిత్ర, సెట్టింగ్‌లు యథాతథంగా తిరిగి వస్తాయి.</string>
     <string name="wel_note">తర్వాత నోటిఫికేషన్ అనుమతి అడుగుతాము. బ్యాకప్ నుండి Android అనుమతులను పునరుద్ధరించదు.</string>
     <string name="flt_overdue">గడువు దాటినవి</string>
-    <string name="ring_desc">ఈరోజు: %2$d లో %1$d పూర్తయ్యాయి</string>
     <string name="qd_today">ఈరోజు</string>
     <string name="qd_tomorrow">రేపు</string>
-    <string name="qd_next_work">తదుపరి పని దినం</string>
-    <string name="qd_pick">తేదీ ఎంచుకోండి…</string>
+    <string name="qd_next_work">పని దినం</string>
+    <string name="qd_pick">తేదీ ఎంచుకోండి</string>
     <string name="qd_save_changes">మార్పులు సేవ్ చేయండి</string>
     <string name="qd_set_alarm">%1$s కి అలారం పెట్టండి</string>
-    <string name="set_test_short">🔔 అలారం పరీక్ష</string>
+    <string name="set_test_short">అలారం పరీక్ష</string>
     <string name="qd_need_title">కొనసాగడానికి శీర్షిక టైప్ చేయండి</string>
     <string name="ch_alarm_quiet">స్క్రీన్‌పై అలారం (నిశ్శబ్దం)</string>
     <string name="upd_fs_title">ఫుల్-స్క్రీన్ అలారాలను మళ్లీ అనుమతించండి</string>
@@ -496,4 +492,19 @@
     <string name="alarm_show_steps">మరో %1$d దశలు చూపించు</string>
     <string name="alarm_open_app">యాప్ తెరవండి</string>
     <string name="later_more">మరిన్ని సమయాలు…</string>
+    <string name="ui_grouped_one_white_list_per_section_like_">సాదా జాబితా: ఎడమవైపు వృత్తం, కుడివైపు సమయం. సమయం ముందు: ఎడమవైపు సమయం, రంగు గీతతో, డే ప్లానర్ లాగా. కార్డులు: ప్రతి పని తన సొంత కార్డుపై. రంగుల కార్డులు: ప్రాధాన్యతను బట్టి కార్డు రంగు.</string>
+    <string name="ui_time_first">సమయం ముందు</string>
+    <string name="day_left">ఈరోజు %1$d చేయాలి</string>
+    <string name="day_overdue">%1$d ఆలస్యం</string>
+    <string name="day_done">%2$d లో %1$d పూర్తి</string>
+    <string name="tag_steps">%2$d లో %1$d దశలు</string>
+    <string name="chk_add_time">+ సమయం</string>
+    <string name="rep_late">ఆలస్యం</string>
+    <string name="set_sec_alarm_days">అలారాలు, రోజులు</string>
+    <string name="set_sec_app">యాప్</string>
+    <string name="set_sec_your_data">మీ డేటా</string>
+    <plurals name="tag_files">
+        <item quantity="one">%d ఫైల్</item>
+        <item quantity="other">%d ఫైళ్లు</item>
+    </plurals>
 </resources>

@@ -135,12 +135,15 @@ class SetupActivity : BaseActivity() {
             item.warnOnly -> R.color.ios_orange
             else -> R.color.ios_red
         })
+        val soft = androidx.core.graphics.ColorUtils.setAlphaComponent(color, 0x20)
+        // orange is too light for text on its own tint
+        val textColor = if (item.ok || !item.warnOnly) color else ContextCompat.getColor(this, R.color.amber_text)
         row.addView(TextView(this).apply {
             text = if (item.ok) "✓" else "!"
             gravity = Gravity.CENTER
-            setTextColor(ContextCompat.getColor(context, R.color.white))
+            setTextColor(textColor)
             setTypeface(typeface, android.graphics.Typeface.BOLD)
-            background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(color) }
+            background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(soft) }
         }, LinearLayout.LayoutParams(dp(24), dp(24)))
         val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, dp(8), 0) }
         texts.addView(TextView(this).apply {
@@ -162,7 +165,8 @@ class SetupActivity : BaseActivity() {
                 minHeight = 0; minimumHeight = 0
                 insetTop = 0; insetBottom = 0
                 setPadding(dp(14), dp(6), dp(14), dp(6))
-                backgroundTintList = android.content.res.ColorStateList.valueOf(color)
+                backgroundTintList = android.content.res.ColorStateList.valueOf(soft)
+                setTextColor(textColor)
                 cornerRadius = dp(16)
                 setOnClickListener { item.fix.invoke() }
             }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(34)))

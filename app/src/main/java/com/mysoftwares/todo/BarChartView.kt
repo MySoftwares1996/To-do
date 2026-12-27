@@ -49,8 +49,8 @@ class BarChartView(context: Context) : View(context) {
                 return@forEachIndexed
             }
             val h = (bottom - top) * (v / 100f).coerceIn(0f, 1f)
-            bar.color = if (v >= 80f) accent else if (v >= 50f) 0xFFFF9500.toInt() else 0xFFFF3B30.toInt()
-            c.drawRoundRect(RectF(cx - bw / 2, bottom - h, cx + bw / 2, bottom), 6 * d, 6 * d, bar)
+            bar.color = if (i == n - 1) accent else androidx.core.graphics.ColorUtils.setAlphaComponent(accent, 0x55) // the chosen month stands out
+            c.drawRoundRect(RectF(cx - bw / 2, bottom - h, cx + bw / 2, bottom), 9 * d, 9 * d, bar)
             text.color = lab; text.textSize = 11 * d
             c.drawText("${v.toInt()}%", cx, bottom - h - 5 * d, text)
         }

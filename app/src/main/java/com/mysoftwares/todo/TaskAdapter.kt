@@ -73,11 +73,15 @@ class TaskAdapter(
     private val onChecklist: (Task) -> Unit = {},
     /** Section header action tapped (key of the section). */
     private val onHeaderAction: (String) -> Unit = {},
-    /** true = iOS inset grouped list; false = separate rounded cards. */
-    private val grouped: Boolean = true,
-    /** "Colour cards": priority-tinted cards with a date chip and a footer strip. */
-    private val colorCards: Boolean = false,
+    /** How a task row looks (Settings → Appearance). */
+    private val style: Appearance.ListStyle = Appearance.ListStyle.COMPACT,
+    /** Bigger titles and times (Settings → Appearance → Large text). */
+    private val largeText: Boolean = false,
 ) : ListAdapter<Row, RecyclerView.ViewHolder>(DIFF) {
+
+    private val grouped = style.grouped
+    private val colorCards = style == Appearance.ListStyle.COLOR
+    private val timeFirst = style == Appearance.ListStyle.TIME
 
     /** Selection mode (select several tasks): taps toggle, the circle shows the selection. */
     private var selecting = false
@@ -131,6 +135,10 @@ class TaskAdapter(
         private const val T_TASK = 3
         private const val T_EMPTY = 4
         private const val T_TASK_COLOR = 5
+        private const val T_TASK_TIME = 6
+
+        /** "Large text": how much bigger the texts of a task row are. */
+        private const val LARGE = 1.18f
 
         private val DIFF = object : DiffUtil.ItemCallback<Row>() {
             override fun areItemsTheSame(a: Row, b: Row) = when {
@@ -283,7 +291,7 @@ class TaskAdapter(
             )
         }
 
-        /** One-line summary shown under the title, e.g. "Fri, 27 Nov · 5 to do · 1 overdue". */
+        /** One line under the title: the date on Today, how many tasks on the other tabs. */
         fun summary(tasks: List<Task>, tab: Tab, query: String, history: List<TaskDb.Done> = emptyList()): String {
             val now = System.currentTimeMillis()
             val today = LocalDate.now()
@@ -293,12 +301,11 @@ class TaskAdapter(
                 return if (n == 0) Res.s(R.string.sum_no_results) else Res.f(R.string.sum_found, n)
             }
             val tomorrow = today.plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-            val overdue = tasks.count { !it.done && it.dueAt < now }
             return when (tab) {
-                Tab.TODAY -> {
-                    val due = tasks.count { !it.done && it.dueAt in now until tomorrow }
-                    val date = java.time.format.DateTimeFormatter.ofPattern("EEE, d MMM").format(today)
-                    Res.f(R.string.sum_today, date, overdue + due) + if (overdue > 0) Res.f(R.string.sum_overdue, overdue) else ""
+                Tab.TODAY -> { // the counts are in the card below
+                    val c = android.content.res.Resources.getSystem().configuration
+                    val narrow = c.screenWidthDp / c.fontScale < 320
+                    java.time.format.DateTimeFormatter.ofPattern(if (narrow) "EEE, d MMM" else "EEEE, d MMMM").format(today)
                 }
                 Tab.UPCOMING -> Res.f(R.string.sum_scheduled, tasks.count { !it.done && it.dueAt >= maxOf(now, tomorrow) })
                 Tab.DONE -> {
@@ -376,8 +383,13 @@ class TaskAdapter(
         is Row.Banner -> T_BANNER
         is Row.Summary -> T_SUMMARY
         is Row.Header -> T_HEADER
-        is Row.Item -> if (colorCards) T_TASK_COLOR else T_TASK
+        is Row.Item -> if (colorCards) T_TASK_COLOR else if (timeFirst) T_TASK_TIME else T_TASK
         is Row.Empty -> T_EMPTY
+    }
+
+    /** The widest times of the day, written the way this phone writes them. */
+    private val longTimes = listOf(10, 22).map { h ->
+        DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(LocalDate.now().atTime(h, 58).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()))
     }
 
     class VH(v: View) : RecyclerView.ViewHolder(v)
@@ -390,9 +402,25 @@ class TaskAdapter(
             T_HEADER -> R.layout.item_header
             T_EMPTY -> R.layout.item_empty
             T_TASK_COLOR -> R.layout.item_task_color
+            T_TASK_TIME -> R.layout.item_task_time
             else -> R.layout.item_task
         }
-        return VH(inf.inflate(layout, parent, false))
+        val v = inf.inflate(layout, parent, false)
+        if (largeText && (viewType == T_TASK || viewType == T_TASK_TIME || viewType == T_TASK_COLOR)) {
+            for (id in intArrayOf(R.id.title, R.id.sub, R.id.sub2, R.id.repeat, R.id.foot_left, R.id.foot_time)) v.findViewById<TextView>(id)?.let {
+                it.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, it.textSize * LARGE)
+            }
+        }
+        // Time first: the time column is as wide as the longest time, whatever the text size or language.
+        if (viewType == T_TASK_TIME) {
+            val d = parent.resources.displayMetrics.density
+            val paint = v.findViewById<TextView>(R.id.sub).paint
+            val w = maxOf(68 * d, longTimes.maxOf { paint.measureText(it) } + 1) + 10 * d
+            v.findViewById<View>(R.id.time_box).layoutParams.width = w.toInt()
+            // the line under the row starts at the title
+            (v.findViewById<View>(R.id.divider).layoutParams as ViewGroup.MarginLayoutParams).marginStart = (w + 27 * d).toInt()
+        }
+        return VH(v)
     }
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
@@ -475,53 +503,49 @@ class TaskAdapter(
             setTextColor(if (overdue) red else if (t.done) gray else accent)
         }
 
-        // Small coloured tags
+        // Details in one quiet line: only what the time and the coloured circle do not already say.
         val tags = v.findViewById<ViewGroup>(R.id.tags)
         // The tag views are kept and filled again: creating new ones for every row makes scrolling stutter.
         var used = 0
         fun tag(text: String, color: Int): TextView {
             val tv = tags.getChildAt(used) as TextView? ?: TextView(ctx).apply {
-                textSize = 11f
+                textSize = if (largeText) 13f * LARGE else 13f
                 maxLines = 1
                 ellipsize = android.text.TextUtils.TruncateAt.END // a very long tag still fits the card
-                setPadding((6 * d).toInt(), (1 * d).toInt(), (6 * d).toInt(), (1 * d).toInt())
                 layoutParams = ViewGroup.MarginLayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { marginEnd = (5 * d).toInt() }
-                background = android.graphics.drawable.GradientDrawable().apply { cornerRadius = 8 * d }
+                ).apply { marginEnd = (10 * d).toInt() }
                 tags.addView(this)
             }
             used++
             if (tv.text.toString() != text) tv.text = text
             tv.setTextColor(color)
-            (tv.background as android.graphics.drawable.GradientDrawable).setColor(androidx.core.graphics.ColorUtils.setAlphaComponent(color, 0x26))
             tv.setOnClickListener(null); tv.isClickable = false
             return tv
         }
+        fun words(s: String) = s.trimStart { !it.isLetterOrDigit() } // the same text without the symbol in front
         if (!t.done) {
-            if (t.important) tag("⚠ " + ctx.getString(R.string.alarm_tag_important), ContextCompat.getColor(ctx, R.color.ios_orange))
-            // When this task rings: its next alarm (a snooze or repeat shows ⟳ / ⏰), or when it last rang.
-            row.ring?.let { tag(it, when {
-                t.alarmAt <= now -> ContextCompat.getColor(ctx, R.color.ios_red) // today's alarm already went by
-                else -> accent
-            }) }
-            row.stepRing?.let { tag(it, gray) }
+            if (t.important) tag(ctx.getString(R.string.alarm_tag_important), ContextCompat.getColor(ctx, R.color.amber_text))
+            // The alarm is named only when it differs from the time shown: a snooze, a repeat, or one that already went by.
+            row.ring?.takeIf { t.alarmAt != t.dueAt || t.alarmAt <= now }?.let { tag(words(it), if (t.alarmAt <= now) red else accent) }
+            row.stepRing?.let { tag(words(it), gray) }
         }
         if (row.history != null && row.nextDue > 0) {
             val next = java.time.format.DateTimeFormatter.ofPattern("d MMM").format(day(row.nextDue))
             tag(ctx.getString(R.string.done_next_tag, next), accent)
         }
         t.labels.forEach { tag("● $it", Labels.color(it)) }
-        if (t.attachments.isNotEmpty()) tag("📎 ${t.attachments.size}", gray)
         if (t.checklist.isNotEmpty()) {
             val n = t.checklist.count { it.done }
-            val steps = tag("☑ $n/${t.checklist.size}", if (n == t.checklist.size) ContextCompat.getColor(ctx, R.color.ios_green) else gray)
+            val steps = tag(ctx.getString(R.string.tag_steps, n, t.checklist.size),
+                if (n == t.checklist.size) ContextCompat.getColor(ctx, R.color.ios_green) else if (t.done) gray else accent)
             if (!t.done && row.history == null) steps.setOnClickListener { onChecklist(t) }
         }
-        if (t.repeat != Repeat.NONE) tag("↻ " + t.repeatText, gray)
+        if (t.repeat != Repeat.NONE) tag(t.repeatText, gray)
+        if (t.attachments.isNotEmpty()) tag(ctx.resources.getQuantityString(R.plurals.tag_files, t.attachments.size, t.attachments.size), gray)
         if (t.isPaused(now) && !t.done) tag(ctx.getString(R.string.pause_tag,
             java.time.format.DateTimeFormatter.ofPattern("d MMM").format(day(t.pausedUntil))), accent)
-        if (t.remindType == RemindType.NOTIFICATION) tag("🔔", gray)
+        if (t.remindType == RemindType.NOTIFICATION) tag(ctx.getString(R.string.ui_notification_short), gray)
         if (tags.childCount > used) tags.removeViews(used, tags.childCount - used)
         tags.visibility = if (used == 0) View.GONE else View.VISIBLE
 
@@ -532,18 +556,24 @@ class TaskAdapter(
             visibility = if (text.isBlank()) View.GONE else View.VISIBLE
         }
 
-        // Priority marks: !!! red, !! orange, ! grey
-        v.findViewById<TextView>(R.id.badge).apply {
-            text = t.priority.marks
-            visibility = if (t.priority != Priority.NONE && !t.done) View.VISIBLE else View.GONE
-            setTextColor(ContextCompat.getColor(ctx, when (t.priority) {
-                Priority.HIGH -> R.color.ios_red
-                Priority.MEDIUM -> R.color.ios_orange
-                else -> R.color.ios_secondary
-            }))
-        }
-
         bindActions(v, row)
+
+        // Priority: red or orange circle (and the line in "Time first"); read aloud after the title.
+        val color = when {
+            t.done -> null
+            t.priority == Priority.HIGH -> red
+            t.priority == Priority.MEDIUM -> ContextCompat.getColor(ctx, R.color.ios_orange)
+            else -> null
+        }
+        v.findViewById<ImageView>(R.id.check).apply {
+            if (!selecting) imageTintList = color?.let { android.content.res.ColorStateList.valueOf(it) }
+            if (!t.done && t.priority != Priority.NONE) contentDescription = "$contentDescription, ${t.priority.label}"
+        }
+        v.findViewById<View>(R.id.line)?.apply {
+            val bar = background as? android.graphics.drawable.GradientDrawable
+                ?: android.graphics.drawable.GradientDrawable().apply { cornerRadius = 2 * d }.also { background = it }
+            bar.setColor(color ?: if (t.done) ContextCompat.getColor(ctx, R.color.ios_separator) else accent)
+        }
     }
 
     /** Tick circle, tap and long-press (shared by both row layouts). */

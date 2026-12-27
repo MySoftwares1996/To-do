@@ -37,9 +37,15 @@ object Appearance {
         val label: String get() = Res.s(labelRes)
     }
 
-    /** COMPACT = iOS inset grouped list (default); CARDS = separate rounded cards; COLOR = colour cards. */
+    /**
+     * COMPACT = "Calm list" (default): tick | task | time. TIME = "Time first": time | task | tick.
+     * CARDS = separate rounded cards; COLOR = colour cards.
+     */
     enum class ListStyle(private val labelRes: Int) {
-        CARDS(R.string.ui_cards), COMPACT(R.string.ui_grouped), COLOR(R.string.ui_color_cards);
+        CARDS(R.string.ui_cards), COMPACT(R.string.ui_grouped), COLOR(R.string.ui_color_cards), TIME(R.string.ui_time_first);
+
+        /** Tasks of a section are joined in one rounded list. */
+        val grouped get() = this == COMPACT || this == TIME
 
         val label: String get() = Res.s(labelRes)
     }

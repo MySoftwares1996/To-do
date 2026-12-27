@@ -54,7 +54,7 @@ class MainActivity : BaseActivity() {
     private var knownLabels: List<String> = emptyList()
     /** Upcoming: single day chosen in the week strip (null = all). */
     private var onlyDay: java.time.LocalDate? = null
-    private val grouped by lazy { Appearance.listStyle(this) == Appearance.ListStyle.COMPACT }
+    private val grouped by lazy { Appearance.listStyle(this).grouped }
 
     /** Refresh once a minute so "in 5 minutes" / overdue colours stay current. */
     private val ticker = Handler(Looper.getMainLooper())
@@ -152,8 +152,8 @@ class MainActivity : BaseActivity() {
                 problemCount = 0
                 if (open) startActivity(Intent(this, SetupActivity::class.java)) else refresh()
             },
-            grouped = grouped,
-            colorCards = Appearance.listStyle(this) == Appearance.ListStyle.COLOR,
+            style = Appearance.listStyle(this),
+            largeText = Appearance.largeText(this),
         )
         adapter.onSelect = { t -> if (!selection.remove(t.id)) selection += t.id; updateSelect() }
         adapter.onSelectHistory = { h -> if (!histSelection.remove(h.id)) histSelection += h.id; updateSelect() }
@@ -204,6 +204,7 @@ class MainActivity : BaseActivity() {
         buildFilterChips()
         onSettings = false
         setHeader(t.title, null)
+        showDayCard()
         listBox.visibility = View.VISIBLE
         findViewById<View>(R.id.filter_bar).visibility = View.VISIBLE
         findViewById<View>(R.id.fab_add).visibility = View.VISIBLE
@@ -219,7 +220,12 @@ class MainActivity : BaseActivity() {
 
     /** Puts the rows on screen. A tab that was just opened starts at the top and slides in; otherwise only changes move. */
     private fun showRows(rows: List<Row>) {
-        if (!tabOpening) { adapter.submitList(rows); return }
+        if (!tabOpening) {
+            // At the top, stay at the top: a row added above (the alarm warning) must not end up out of sight.
+            val top = !list.canScrollVertically(-1)
+            adapter.submitList(rows) { if (top) list.scrollToPosition(0) }
+            return
+        }
         tabOpening = false
         list.itemAnimator = null
         adapter.submitList(rows) {
@@ -237,6 +243,7 @@ class MainActivity : BaseActivity() {
         listBox.visibility = View.GONE
         findViewById<View>(R.id.filter_bar).visibility = View.GONE
         findViewById<View>(R.id.week_strip).visibility = View.GONE
+        showDayCard()
         findViewById<View>(R.id.fab_add).visibility = View.GONE
         settingsPage.visibility = View.VISIBLE
         search.visibility = View.GONE
@@ -270,25 +277,17 @@ class MainActivity : BaseActivity() {
             setOnClickListener { onTap() }
             softPress(0.97f)
         }
-        // Two quick buttons at the top: Clear completed, Test alarm
-        val buttons = android.widget.LinearLayout(this).apply { orientation = android.widget.LinearLayout.HORIZONTAL }
-        buttons.addView(pill(getString(R.string.msg_clear_completed), ContextCompat.getColor(this, R.color.card_hi_text), ContextCompat.getColor(this, R.color.card_hi)) { clearCompleted() },
-            android.widget.LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = (5 * dd).toInt() })
-        buttons.addView(pill(getString(R.string.set_test_short), ContextCompat.getColor(this, R.color.card_no_text), ContextCompat.getColor(this, R.color.accent_blue_container)) { testAlarm() },
-            android.widget.LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = (5 * dd).toInt() })
-        list.root.addView(buttons, android.widget.LinearLayout.LayoutParams(-1, -2).apply { topMargin = (8 * dd).toInt() })
-
         // Alarm health: a coloured card, green when all is well, amber when something needs fixing
         val ok = problems == 0
         val card = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
             setPadding((16 * dd).toInt(), (14 * dd).toInt(), (16 * dd).toInt(), (14 * dd).toInt())
             background = android.graphics.drawable.GradientDrawable().apply {
-                cornerRadius = 18 * dd
+                cornerRadius = 22 * dd
                 setColor(ContextCompat.getColor(context, if (ok) R.color.ios_cell else R.color.card_md))
             }
             isClickable = true; isFocusable = true
-            foreground = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22000000), null, android.graphics.drawable.GradientDrawable().apply { cornerRadius = 18 * dd; setColor(android.graphics.Color.WHITE) })
+            foreground = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x22000000), null, android.graphics.drawable.GradientDrawable().apply { cornerRadius = 22 * dd; setColor(android.graphics.Color.WHITE) })
             setOnClickListener { startActivity(Intent(this@MainActivity, SetupActivity::class.java)) }
             addView(View(context).apply {
                 background = android.graphics.drawable.GradientDrawable().apply {
@@ -308,42 +307,39 @@ class MainActivity : BaseActivity() {
                     setTextColor(ContextCompat.getColor(context, if (ok) R.color.ios_secondary else R.color.card_md_text))
                 })
             }, android.widget.LinearLayout.LayoutParams(0, -2, 1f))
-            addView(android.widget.TextView(context).apply { text = "›"; textSize = 22f; setTextColor(ContextCompat.getColor(context, R.color.ios_secondary)) })
+            addView(pill(getString(R.string.set_test_short), accent, ContextCompat.getColor(this@MainActivity, R.color.ios_cell)) { testAlarm() }.apply {
+                textSize = 14f
+                minHeight = (40 * dd).toInt(); minimumHeight = (40 * dd).toInt()
+                setPadding((16 * dd).toInt(), 0, (16 * dd).toInt(), 0)
+                cornerRadius = (20 * dd).toInt()
+            })
         }
         list.root.addView(card, android.widget.LinearLayout.LayoutParams(-1, -2).apply { topMargin = (12 * dd).toInt() })
-        list.spacer()
-        list.group().row(getString(R.string.diag_title), "›", dot = ContextCompat.getColor(this, R.color.ios_gray)) {
-            startActivity(Intent(this, DiagnosticsActivity::class.java))
+
+        fun color(id: Int) = ContextCompat.getColor(this, id)
+        fun open(screen: Class<*>) = startActivity(Intent(this, screen))
+        fun onOff(on: Boolean) = getString(if (on) R.string.main_on else R.string.main_off)
+
+        list.label(getString(R.string.set_sec_alarm_days))
+        list.group().apply {
+            iconRow(R.drawable.ic_bell_small, color(R.color.ios_red), getString(R.string.set_alarms_snooze)) { open(AlarmSettingsActivity::class.java) }
+            iconRow(R.drawable.ic_calendar, color(R.color.ios_orange), getString(R.string.set_workdays)) { open(WorkDaysActivity::class.java) }
+            iconRow(R.drawable.ic_clock, color(R.color.ios_teal), getString(R.string.diag_title)) { open(DiagnosticsActivity::class.java) }
         }
 
-        list.label(getString(R.string.set_sec_alarms))
-        val alarms = list.group()
-        alarms.row(getString(R.string.set_alarms_snooze), "›", dot = ContextCompat.getColor(this, R.color.ios_red)) {
-            startActivity(Intent(this, AlarmSettingsActivity::class.java))
+        list.label(getString(R.string.set_sec_app))
+        list.group().apply {
+            iconRow(R.drawable.ic_palette, accent, getString(R.string.appearance_title)) { open(AppearanceActivity::class.java) }
+            iconRow(R.drawable.ic_lock, color(R.color.ios_gray), getString(R.string.lock_setting), onOff(AppLock.enabled(this@MainActivity))) { toggleLock() }
+            iconRow(R.drawable.ic_repeat, color(R.color.ios_green), getString(R.string.msg_check_for_updates), Updater.currentVersionName) { updates.checkForUpdate(manual = true) }
         }
 
-        list.label(getString(R.string.set_sec_days_off))
-        list.group().row(getString(R.string.set_workdays), "›", dot = ContextCompat.getColor(this, R.color.ios_orange)) {
-            startActivity(Intent(this, WorkDaysActivity::class.java))
+        list.label(getString(R.string.set_sec_your_data))
+        list.group().apply {
+            iconRow(R.drawable.ic_tray, color(R.color.ios_indigo), getString(R.string.backup_title), onOff(Backup.isOn(this@MainActivity))) { open(BackupActivity::class.java) }
+            iconRow(R.drawable.ic_check_circle, color(R.color.ios_green), getString(R.string.msg_monthly_report)) { open(ReportActivity::class.java) }
+            iconRow(R.drawable.ic_delete, color(R.color.ios_red), getString(R.string.ui_clear_completed)) { clearCompleted() }
         }
-
-        list.label(getString(R.string.set_sec_look))
-        val look = list.group()
-        look.row(getString(R.string.appearance_title), "›", dot = accent) {
-            startActivity(Intent(this, AppearanceActivity::class.java))
-        }
-        look.row(getString(R.string.lock_setting), if (AppLock.enabled(this)) getString(R.string.main_on) else getString(R.string.main_off),
-            dot = ContextCompat.getColor(this, R.color.ios_gray)) { toggleLock() }
-
-        list.label(getString(R.string.set_sec_data))
-        val data = list.group()
-        data.row(getString(R.string.backup_title), if (Backup.isOn(this)) getString(R.string.main_on) else getString(R.string.main_off),
-            dot = ContextCompat.getColor(this, R.color.ios_indigo)) { startActivity(Intent(this, BackupActivity::class.java)) }
-        data.row(getString(R.string.msg_monthly_report), "›", dot = ContextCompat.getColor(this, R.color.ios_green)) {
-            startActivity(Intent(this, ReportActivity::class.java))
-        }
-        data.row(getString(R.string.msg_check_for_updates), Updater.currentVersionName + " ›",
-            dot = ContextCompat.getColor(this, R.color.ios_gray)) { updates.checkForUpdate(manual = true) }
     }
 
     /** Turning the lock on or off asks for the fingerprint / PIN first. */
@@ -554,13 +550,32 @@ class MainActivity : BaseActivity() {
                 buildWeekStrip(busy)
                 // Red badge on the Today tab = number of overdue tasks.
                 bottomNav.setBadge(R.id.tab_today, overdue)
-                findViewById<ProgressRing>(R.id.progress_ring).apply {
-                    visibility = if (!onSettings && t == Tab.TODAY && q.isBlank() && doneToday + leftToday > 0) View.VISIBLE else View.GONE
-                    set(doneToday, doneToday + leftToday)
-                }
+                dayDone = doneToday; dayLeft = leftToday; dayOverdue = overdue
+                showDayCard()
             }
         }
         if (onSettings) refreshSettings()
+    }
+
+    private var dayDone = 0
+    private var dayLeft = 0
+    private var dayOverdue = 0
+
+    /** Today at a glance: "3 to do today  2 overdue", "1 of 6 done" and a thin bar. Only on Today, not while searching. */
+    private fun showDayCard() {
+        val total = dayDone + dayLeft
+        val card = findViewById<View>(R.id.day_card)
+        if (onSettings || tab != Tab.TODAY || search.text.isNotBlank() || total == 0) { card.visibility = View.GONE; return }
+        card.visibility = View.VISIBLE
+        val left = android.text.SpannableStringBuilder(getString(R.string.day_left, dayLeft - dayOverdue))
+        if (dayOverdue > 0) {
+            left.append("   ")
+            left.append(getString(R.string.day_overdue, dayOverdue),
+                android.text.style.ForegroundColorSpan(ContextCompat.getColor(this, R.color.ios_red)), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        findViewById<android.widget.TextView>(R.id.day_left).text = left
+        findViewById<android.widget.TextView>(R.id.day_done).text = getString(R.string.day_done, dayDone, total)
+        findViewById<LinearProgressIndicator>(R.id.day_bar).setProgressCompat(dayDone * 100 / total, true)
     }
 
     private var stripShown: Any? = null
@@ -635,17 +650,14 @@ class MainActivity : BaseActivity() {
                 textSize = 13f
                 setPadding((14 * d).toInt(), (9 * d).toInt(), (14 * d).toInt(), (9 * d).toInt()) // 40 dp touch height
                 typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-                val overdueChip = f == TaskFilter.OVERDUE
                 setTextColor(when {
-                    on -> ContextCompat.getColor(context, R.color.ios_bg)
-                    overdueChip -> ContextCompat.getColor(context, R.color.card_hi_text)
+                    on -> accent
                     else -> ContextCompat.getColor(context, R.color.ios_label)
                 })
                 background = android.graphics.drawable.GradientDrawable().apply {
                     cornerRadius = 18 * d
                     setColor(when {
-                        on -> ContextCompat.getColor(context, R.color.ios_label)
-                        overdueChip -> ContextCompat.getColor(context, R.color.card_hi)
+                        on -> androidx.core.graphics.ColorUtils.setAlphaComponent(accent, 0x24)
                         else -> ContextCompat.getColor(context, R.color.ios_cell)
                     })
                 }
@@ -1229,8 +1241,7 @@ class MainActivity : BaseActivity() {
     }
 
     override fun onPrepareOptionsMenu(menu: Menu): Boolean {
-        menu.findItem(R.id.menu_add)?.isVisible = !onSettings && !selecting // "+" and search on task tabs only
-        menu.findItem(R.id.menu_search)?.isVisible = !onSettings && !selecting
+        menu.findItem(R.id.menu_search)?.isVisible = !onSettings && !selecting // task tabs only
         menu.findItem(R.id.menu_quick)?.isVisible = !onSettings && !selecting
         listOf(SEL_DONE, SEL_DELETE, SEL_SNOOZE, SEL_ALL, SEL_CANCEL).forEach { menu.findItem(it)?.isVisible = selecting }
         // Completed entries can only be deleted (or picked); "done" and "snooze" are for open tasks.
@@ -1269,9 +1280,6 @@ class MainActivity : BaseActivity() {
         }
         if (item.itemId == R.id.menu_search) { toggleSearch(); return true }
         if (item.itemId == R.id.menu_quick) { quickAdd(); return true }
-        if (item.itemId == R.id.menu_add) {
-            startActivity(Intent(this, EditTaskActivity::class.java)); return true
-        }
         return super.onOptionsItemSelected(item)
     }
 

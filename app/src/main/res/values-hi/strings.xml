@@ -35,7 +35,7 @@
     <string name="ui_dark">गहरा</string>
     <string name="ui_colour">रंग</string>
     <string name="ui_task_list_style">कार्य सूची का रूप</string>
-    <string name="ui_grouped">समूहित</string>
+    <string name="ui_grouped">सादी सूची (डिफ़ॉल्ट)</string>
     <string name="ui_cards">कार्ड</string>
     <string name="ui_color_cards">रंगीन कार्ड</string>
     <string name="ui_large_text">बड़ा टेक्स्ट</string>
@@ -129,11 +129,7 @@
     <string name="backup_footer">सुझाव: फ़ाइल को Google Drive में रखें ताकि फ़ोन बदलने या खोने पर भी आपके कार्य सुरक्षित रहें।</string>
     <string name="set_alarm_check">अलार्म की स्थिति</string>
     <string name="set_all_set">सब ठीक</string>
-    <string name="set_to_fix">%1$d ठीक करना है ›</string>
-    <string name="set_sec_alarms">अलार्म</string>
-    <string name="set_sec_days_off">छुट्टी के दिन</string>
-    <string name="set_sec_look">दिखावट और सुरक्षा</string>
-    <string name="set_sec_data">बैकअप और अपडेट</string>
+    <string name="set_to_fix">%1$d ठीक करना है</string>
     <string name="set_alarms_snooze">अलार्म और स्नूज़</string>
     <string name="set_workdays">कार्य दिवस और छुट्टियाँ</string>
     <string name="set_test_alarm_button">🔔  टेस्ट अलार्म (1 मिनट में बजेगा)</string>
@@ -233,8 +229,6 @@
     <string name="empty_done">अभी कुछ पूरा नहीं हुआ</string>
     <string name="sum_no_results">कोई परिणाम नहीं</string>
     <string name="sum_found">%1$d मिले</string>
-    <string name="sum_today">%1$s · %2$d करने हैं</string>
-    <string name="sum_overdue">" · %1$d देर से"</string>
     <string name="sum_scheduled">%1$d निर्धारित</string>
     <string name="sum_no_done">कोई पूरा कार्य नहीं</string>
     <string name="sum_last_done">पिछले %1$d पूरे</string>
@@ -311,8 +305,8 @@
     <string name="main_undo">वापस करें</string>
     <string name="main_settings_sub">My To do %1$s</string>
     <string name="main_test_notes">अगर यह सुनाई दे रहा है तो अलार्म काम कर रहे हैं। पूरा दबाएँ।</string>
-    <string name="main_on">चालू ›</string>
-    <string name="main_off">बंद ›</string>
+    <string name="main_on">चालू</string>
+    <string name="main_off">बंद</string>
     <string name="main_refreshed">अलार्म जाँचकर फिर से लगाए गए</string>
     <string name="n_snooze_tomorrow">कल %1$s</string>
     <string name="sec_completed_earlier">पहले पूरे किए</string>
@@ -407,10 +401,10 @@
     <string name="hol_gandhi">गांधी जयंती</string>
     <string name="hol_christmas">क्रिसमस</string>
     <string name="flt_all">सब</string>
-    <string name="flt_important">⚠ ज़रूरी</string>
-    <string name="flt_high">!!! उच्च</string>
-    <string name="flt_checklist">☑ चेकलिस्ट</string>
-    <string name="flt_repeating">↻ दोहराव वाले</string>
+    <string name="flt_important">ज़रूरी</string>
+    <string name="flt_high">उच्च</string>
+    <string name="flt_checklist">चेकलिस्ट</string>
+    <string name="flt_repeating">दोहराव वाले</string>
     <string name="ovd_move_all">सब आज पर लाएँ</string>
     <string name="ovd_move_title">देर वाले कार्य आज पर लाएँ?</string>
     <string name="ovd_move_yes">लाएँ</string>
@@ -556,7 +550,10 @@
     <string name="rng_dates">तारीखें</string>
     <string name="chart_title">समय पर, पिछले 6 महीने</string>
     <string name="chart_late_title">सबसे ज़्यादा देर से (पिछले 3 महीने)</string>
-    <string name="chart_times">%1$d बार</string>
+    <plurals name="chart_times">
+        <item quantity="one">%1$d बार</item>
+        <item quantity="other">%1$d बार</item>
+    </plurals>
     <string name="hol_national_tip">जुड़ गईं। त्योहार की छुट्टियाँ (होली, दिवाली, ईद…) हर साल बदलती हैं: उन्हें जोड़ें से जोड़ें।</string>
     <string name="sc_no_templates">अभी कोई टेम्पलेट नहीं। कोई कार्य खोलकर “टेम्पलेट के रूप में सहेजें” दबाएँ।</string>
     <string name="csv_none_msg">पहली पंक्ति में Title और Date शीर्षक होने चाहिए।</string>
@@ -628,14 +625,13 @@
     <string name="wel_restore_msg">अपनी बैकअप फ़ाइल चुनें (जैसे Google Drive से)। आपके कार्य, इतिहास और सेटिंग जैसे थे वैसे वापस आ जाएँगे।</string>
     <string name="wel_note">बाद में आपसे नोटिफ़िकेशन की अनुमति माँगी जाएगी। Android बैकअप से अनुमतियाँ बहाल नहीं करता।</string>
     <string name="flt_overdue">बीते हुए</string>
-    <string name="ring_desc">आज: %1$d में से %2$d पूरे</string>
     <string name="qd_today">आज</string>
     <string name="qd_tomorrow">कल</string>
-    <string name="qd_next_work">अगला कार्य दिवस</string>
-    <string name="qd_pick">तारीख चुनें…</string>
+    <string name="qd_next_work">कार्य दिवस</string>
+    <string name="qd_pick">तारीख चुनें</string>
     <string name="qd_save_changes">बदलाव सहेजें</string>
     <string name="qd_set_alarm">%1$s के लिए अलार्म लगाएँ</string>
-    <string name="set_test_short">🔔 अलार्म जाँचें</string>
+    <string name="set_test_short">अलार्म जाँचें</string>
     <string name="qd_need_title">जारी रखने के लिए शीर्षक लिखें</string>
     <string name="ch_alarm_quiet">स्क्रीन पर अलार्म (शांत)</string>
     <string name="upd_fs_title">फ़ुल-स्क्रीन अलार्म फिर से चालू करें</string>
@@ -662,4 +658,19 @@
     <string name="alarm_show_steps">%1$d और चरण दिखाएँ</string>
     <string name="alarm_open_app">ऐप खोलें</string>
     <string name="later_more">और समय…</string>
+    <string name="ui_grouped_one_white_list_per_section_like_">सादी सूची: बाईं ओर गोला, दाईं ओर समय। समय पहले: बाईं ओर समय और रंगीन रेखा, डे प्लानर जैसा। कार्ड: हर कार्य अपने कार्ड पर। रंगीन कार्ड: कार्ड का रंग प्राथमिकता के अनुसार।</string>
+    <string name="ui_time_first">समय पहले</string>
+    <string name="day_left">आज %1$d करने हैं</string>
+    <string name="day_overdue">%1$d देर से</string>
+    <string name="day_done">%2$d में से %1$d पूरे</string>
+    <string name="tag_steps">%2$d में से %1$d चरण</string>
+    <string name="chk_add_time">+ समय</string>
+    <string name="rep_late">देर से</string>
+    <string name="set_sec_alarm_days">अलार्म और दिन</string>
+    <string name="set_sec_app">ऐप</string>
+    <string name="set_sec_your_data">आपका डेटा</string>
+    <plurals name="tag_files">
+        <item quantity="one">%d फ़ाइल</item>
+        <item quantity="other">%d फ़ाइलें</item>
+    </plurals>
 </resources>

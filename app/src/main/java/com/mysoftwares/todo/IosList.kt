@@ -1,12 +1,16 @@
 package com.mysoftwares.todo
 
 import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import com.google.android.material.card.MaterialCardView
 
 /** Builds iOS-style grouped lists from code: section labels, white rounded groups, rows, footers. */
@@ -21,10 +25,11 @@ class IosList(private val ctx: Context, val root: LinearLayout) {
 
     fun label(text: String) {
         root.addView(TextView(ctx).apply {
-            this.text = text.uppercase()
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            this.text = text
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             setTextColor(ContextCompat.getColor(ctx, R.color.ios_secondary))
-            setPadding(dp(12), dp(14), dp(12), dp(4))
+            setPadding(dp(14), dp(20), dp(12), dp(8))
         })
     }
 
@@ -41,7 +46,7 @@ class IosList(private val ctx: Context, val root: LinearLayout) {
     fun group(): Group {
         val card = MaterialCardView(ctx, null, 0).apply {
             setCardBackgroundColor(ContextCompat.getColor(ctx, R.color.ios_cell))
-            radius = 12 * d
+            radius = 22 * d
             cardElevation = 0f
             strokeWidth = 0
         }
@@ -57,7 +62,7 @@ class IosList(private val ctx: Context, val root: LinearLayout) {
         fun custom(view: View) {
             if (box.childCount > 0) box.addView(View(ctx).apply {
                 setBackgroundColor(ContextCompat.getColor(ctx, R.color.ios_separator))
-            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1).apply { marginStart = dp(12) })
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1).apply { marginStart = dp(16) })
             box.addView(view)
         }
 
@@ -66,8 +71,8 @@ class IosList(private val ctx: Context, val root: LinearLayout) {
             val row = LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                minimumHeight = dp(48)
-                setPadding(dp(12), dp(6), dp(12), dp(6))
+                minimumHeight = dp(54)
+                setPadding(dp(16), dp(8), dp(16), dp(8))
             }
             val texts = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
             texts.addView(TextView(ctx).apply {
@@ -89,6 +94,20 @@ class IosList(private val ctx: Context, val root: LinearLayout) {
             custom(row)
         }
 
+        /** A row that opens something: soft coloured icon, title, optional value and "›". */
+        fun iconRow(icon: Int, color: Int, title: String, value: String = "", onClick: () -> Unit) {
+            val first = box.childCount == 0
+            val row = row(title, if (value.isEmpty()) "›" else "$value  ›", onClick = onClick) as LinearLayout
+            // the line above starts under the title, not under the icon
+            if (!first) (box.getChildAt(box.childCount - 2).layoutParams as LinearLayout.LayoutParams).marginStart = dp(62)
+            row.addView(ImageView(ctx).apply {
+                setImageResource(icon)
+                setPadding(dp(7), dp(7), dp(7), dp(7))
+                imageTintList = ColorStateList.valueOf(color)
+                background = GradientDrawable().apply { cornerRadius = 11 * d; setColor(ColorUtils.setAlphaComponent(color, 0x22)) }
+            }, 0, LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginEnd = dp(12) })
+        }
+
         /** A row: optional colour dot, title, value on the right. Returns the row view. */
         fun row(
             title: String, value: String = "", dot: Int? = null, titleColor: Int? = null,
@@ -102,8 +121,8 @@ class IosList(private val ctx: Context, val root: LinearLayout) {
             val row = LinearLayout(ctx).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = if (centered) Gravity.CENTER else Gravity.CENTER_VERTICAL
-                minimumHeight = dp(44)
-                setPadding(dp(12), dp(6), dp(12), dp(6))
+                minimumHeight = dp(52)
+                setPadding(dp(16), dp(8), dp(16), dp(8))
                 if (onClick != null) {
                     val tv = TypedValue()
                     ctx.theme.resolveAttribute(android.R.attr.selectableItemBackground, tv, true)

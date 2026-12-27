@@ -1,9 +1,17 @@
 package com.mysoftwares.todo
 
 import android.content.Intent
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.view.View
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.core.graphics.ColorUtils
+import com.google.android.material.color.MaterialColors
 import java.io.File
 import java.text.DateFormat
 import java.time.YearMonth
@@ -52,15 +60,11 @@ class ReportActivity : BaseActivity() {
 
     private fun show(months: List<YearMonth>, perMonth: List<List<TaskDb.Done>>) {
         list.clear()
-        list.label(getString(R.string.msg_month))
-        val g = list.group()
-        val fmt = DateTimeFormatter.ofPattern("MMMM yyyy")
-        (0L until 12L).map { YearMonth.now().minusMonths(it) }.forEach { m ->
-            g.row(fmt.format(m), if (m == month) "✓" else "") { month = m; render() }
-        }
+        val d = resources.displayMetrics.density
+        list.root.addView(monthStrip(d), LinearLayout.LayoutParams(-1, -2).apply { topMargin = (12 * d).toInt() })
         val done = perMonth.last()
         val late = done.count { !AlarmPrefs.isOnTime(this, it.dueAt, it.doneAt) }
-        list.footer(getString(R.string.rep_footer, done.size, fmt.format(month)) + if (late > 0) getString(R.string.rep_footer_late, late) else ".")
+        list.root.addView(totals(done.size, late, d), LinearLayout.LayoutParams(-1, -2).apply { topMargin = (14 * d).toInt() })
         // On-time percentage of the last 6 months, and the tasks that are most often late
         list.label(getString(R.string.chart_title))
         val chart = BarChartView(this).apply {
@@ -77,7 +81,7 @@ class ReportActivity : BaseActivity() {
         if (lateTitles.isNotEmpty()) {
             list.label(getString(R.string.chart_late_title))
             val lg = list.group()
-            lateTitles.forEach { (title, n) -> lg.row(title, getString(R.string.chart_times, n)) }
+            lateTitles.forEach { (title, n) -> lg.row(title, resources.getQuantityString(R.plurals.chart_times, n, n)) }
         }
 
         list.label(getString(R.string.report_on_time_means))
@@ -94,6 +98,66 @@ class ReportActivity : BaseActivity() {
         list.group().row(
             getString(R.string.rep_share_pdf), titleColor = ContextCompat.getColor(this, R.color.brand), centered = true
         ) { makeAndShare { pdfFile(done) } }
+    }
+
+    private var stripX = 0
+
+    /** The last 12 months in one line, newest first; the chosen one is tinted. */
+    private fun monthStrip(d: Float): View {
+        val accent = MaterialColors.getColor(list.root, androidx.appcompat.R.attr.colorPrimary)
+        val row = LinearLayout(this)
+        val now = YearMonth.now()
+        (0L until 12L).map { now.minusMonths(it) }.forEach { m ->
+            val on = m == month
+            row.addView(TextView(this).apply {
+                text = DateTimeFormatter.ofPattern(if (m.year == now.year) "MMM" else "MMM yy").format(m)
+                contentDescription = DateTimeFormatter.ofPattern("MMMM yyyy").format(m)
+                isSelected = on
+                textSize = 14.5f
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                setPadding((18 * d).toInt(), (10 * d).toInt(), (18 * d).toInt(), (10 * d).toInt())
+                setTextColor(if (on) accent else ContextCompat.getColor(context, R.color.ios_label))
+                background = GradientDrawable().apply {
+                    cornerRadius = 22 * d
+                    setColor(if (on) ColorUtils.setAlphaComponent(accent, 0x24) else ContextCompat.getColor(context, R.color.ios_cell))
+                }
+                setOnClickListener { month = m; render() }
+            }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = (8 * d).toInt() })
+        }
+        return HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(row)
+            // Drawn again after every choice: stay where the finger was.
+            val x = stripX
+            setOnScrollChangeListener { _, now, _, _, _ -> stripX = now }
+            post { scrollTo(x, 0) }
+        }
+    }
+
+    /** Three tiles: done, on time, late. */
+    private fun totals(done: Int, late: Int, d: Float): View {
+        val row = LinearLayout(this)
+        listOf(
+            Triple("$done", R.string.ui_done_2, R.color.ios_label),
+            Triple(if (done == 0) "–" else "${100 * (done - late) / done}%", R.string.rep_col_on_time, if (done == 0) R.color.ios_label else R.color.ios_green),
+            Triple("$late", R.string.rep_late, if (late > 0) R.color.ios_red else R.color.ios_label),
+        ).forEachIndexed { i, (number, label, color) ->
+            row.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding((16 * d).toInt(), (14 * d).toInt(), (8 * d).toInt(), (14 * d).toInt())
+                background = GradientDrawable().apply { cornerRadius = 22 * d; setColor(ContextCompat.getColor(context, R.color.ios_cell)) }
+                addView(TextView(context).apply {
+                    text = number; textSize = 26f; maxLines = 1
+                    typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                    setTextColor(ContextCompat.getColor(context, color))
+                })
+                addView(TextView(context).apply {
+                    text = getString(label); textSize = 13f
+                    setTextColor(ContextCompat.getColor(context, R.color.ios_secondary))
+                })
+            }, LinearLayout.LayoutParams(0, -1, 1f).apply { if (i > 0) marginStart = (10 * d).toInt() })
+        }
+        return row
     }
 
     private var making = false

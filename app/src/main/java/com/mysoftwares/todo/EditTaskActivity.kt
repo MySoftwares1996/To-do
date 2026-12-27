@@ -14,6 +14,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.SwitchCompat
 import androidx.appcompat.widget.Toolbar
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.ColorUtils
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.datepicker.CalendarConstraints
 import com.google.android.material.datepicker.DateValidatorPointForward
@@ -28,7 +29,7 @@ import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 
-/** Task form: Cancel / Add in the bar, grouped rows, Android date and clock pickers. */
+/** Task form: Cancel in the bar, one save button at the bottom, grouped rows, Android date and clock pickers. */
 class EditTaskActivity : BaseActivity() {
     override val wrapWithToolbar = false // this screen has its own Cancel | Title | Add bar
 
@@ -95,14 +96,13 @@ class EditTaskActivity : BaseActivity() {
         setupRow(rowLabels, R.drawable.ic_tag, R.color.ios_teal, getString(R.string.lbl_title), chevron = true)
         rowLabels.setOnClickListener { chooseLabels() }
 
-        findViewById<ImageView>(R.id.when_icon).background.mutate().setTint(ContextCompat.getColor(this, R.color.ios_red))
-        findViewById<ImageView>(R.id.remind_icon).background.mutate().setTint(ContextCompat.getColor(this, R.color.brand))
+        softIcon(findViewById(R.id.when_icon), R.color.ios_red)
+        softIcon(findViewById(R.id.remind_icon), R.color.brand)
         setupRow(rowRepeat, R.drawable.ic_repeat, R.color.ios_gray, getString(R.string.msg_repeat), chevron = true)
         setupRow(rowEarly, R.drawable.ic_bell_small, R.color.ios_indigo, getString(R.string.msg_early_reminders), chevron = true)
         setupRow(rowPriority, R.drawable.ic_priority, R.color.ios_red, getString(R.string.msg_priority), chevron = true)
         setupRow(rowWorkday, R.drawable.ic_calendar, R.color.ios_green, getString(R.string.msg_working_day), chevron = true)
-        findViewById<ImageView>(R.id.important_icon).background.mutate()
-            .setTint(ContextCompat.getColor(this, R.color.ios_orange))
+        softIcon(findViewById(R.id.important_icon), R.color.ios_orange)
 
         val id = intent.getLongExtra(AlarmScheduler.EXTRA_TASK_ID, -1)
         existing = if (id > 0) TaskDb.get(this).get(id) else null
@@ -110,7 +110,6 @@ class EditTaskActivity : BaseActivity() {
         val t = existing
         if (t != null) {
             findViewById<TextView>(R.id.bar_title).text = getString(R.string.msg_details)
-            findViewById<TextView>(R.id.bar_save).text = getString(R.string.ui_done_2)
             if (savedInstanceState == null) {
                 title.setText(t.title)
                 notes.setText(t.notes)
@@ -169,7 +168,6 @@ class EditTaskActivity : BaseActivity() {
             removedFiles.clear(); removedFiles.addAll(StrList.fromJson(it.getString("removedFiles")))
         }
         findViewById<View>(R.id.bar_cancel).setOnClickListener { cancelEdit() }
-        findViewById<View>(R.id.bar_save).setOnClickListener { save() }
         findViewById<View>(R.id.save_big).setOnClickListener { save() }
         findViewById<View>(R.id.save_big).softPress(0.97f)
         updateSaveEnabled()
@@ -243,10 +241,9 @@ class EditTaskActivity : BaseActivity() {
         outState.putString("checklist", Checklist.toJson(items))
     }
 
-    /** "Add" is greyed out until a title is typed. */
+    /** The save button is greyed out until a title is typed. */
     private fun updateSaveEnabled() {
         val ok = !title.text.isNullOrBlank()
-        findViewById<TextView>(R.id.bar_save).apply { isEnabled = ok; alpha = if (ok) 1f else 0.35f }
         findViewById<View>(R.id.save_big).apply { isEnabled = ok; alpha = if (ok) 1f else 0.5f }
         updateBigSave()
     }
@@ -254,10 +251,17 @@ class EditTaskActivity : BaseActivity() {
     private fun setupRow(row: View, icon: Int, color: Int, label: String, chevron: Boolean) {
         row.findViewById<ImageView>(R.id.row_icon).apply {
             setImageResource(icon)
-            background.mutate().setTint(ContextCompat.getColor(context, color))
+            softIcon(this, color)
         }
         row.findViewById<TextView>(R.id.row_title).text = label
         row.findViewById<View>(R.id.row_chevron).visibility = if (chevron) View.VISIBLE else View.GONE
+    }
+
+    /** Coloured icon on a soft tint of the same colour. */
+    private fun softIcon(v: ImageView, colorRes: Int) {
+        val c = ContextCompat.getColor(this, colorRes)
+        v.imageTintList = android.content.res.ColorStateList.valueOf(c)
+        v.background.mutate().setTint(ColorUtils.compositeColors(ColorUtils.setAlphaComponent(c, 0x22), ContextCompat.getColor(this, R.color.ios_cell)))
     }
 
     private fun setValue(row: View, value: String, accent: Boolean) {
@@ -414,13 +418,15 @@ class EditTaskActivity : BaseActivity() {
 
     private fun quickChip(label: String, on: Boolean, d: Float, onTap: () -> Unit) = TextView(this).apply {
         text = label
-        textSize = 14f
+        textSize = 13.5f // the four of them fit side by side on most phones
+        maxLines = 1
+        val accent = MaterialColors.getColor(this@EditTaskActivity, androidx.appcompat.R.attr.colorPrimary, 0)
         typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-        setPadding((16 * d).toInt(), (11 * d).toInt(), (16 * d).toInt(), (11 * d).toInt())
-        setTextColor(if (on) android.graphics.Color.WHITE else ContextCompat.getColor(context, R.color.ios_label))
+        setPadding((12 * d).toInt(), (11 * d).toInt(), (12 * d).toInt(), (11 * d).toInt())
+        setTextColor(if (on) accent else ContextCompat.getColor(context, R.color.ios_label))
         background = android.graphics.drawable.GradientDrawable().apply {
             cornerRadius = 20 * d
-            setColor(if (on) MaterialColors.getColor(this@EditTaskActivity, androidx.appcompat.R.attr.colorPrimary, 0) else ContextCompat.getColor(context, R.color.ios_cell))
+            setColor(if (on) ColorUtils.setAlphaComponent(accent, 0x24) else ContextCompat.getColor(context, R.color.ios_cell))
         }
         layoutParams = android.widget.LinearLayout.LayoutParams(-2, -2).apply { marginEnd = (8 * d).toInt() }
         setOnClickListener { onTap() }
@@ -766,8 +772,7 @@ class EditTaskActivity : BaseActivity() {
             text = if (items.isEmpty()) getString(R.string.chk_list_title)
             else getString(R.string.chk_list_progress, items.count { it.done }, items.size)
             setTextColor(ContextCompat.getColor(context, R.color.ios_secondary))
-            textSize = 12f
-            isAllCaps = true
+            textSize = 13f
             setPadding(dp(12), dp(10), dp(12), dp(4))
         })
 
@@ -809,17 +814,17 @@ class EditTaskActivity : BaseActivity() {
                 setOnEditorActionListener { _, _, _ -> items.add(CheckItem("")); renderChecklist(focusLast = true); true }
             }
             row.addView(edit, android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            // optional time of this step ("🕒" = none; tap to set, long-press to clear)
+            // optional time of this step ("+ time" = none; tap to set, long-press to clear)
             row.addView(TextView(this).apply {
-                text = if (!item.hasTime) "🕒" else item.timeText()
-                textSize = if (!item.hasTime) 15f else 11f
+                text = if (!item.hasTime) getString(R.string.chk_add_time) else item.timeText()
+                textSize = 12f
+                maxLines = 2
                 gravity = android.view.Gravity.CENTER
-                alpha = if (!item.hasTime) 0.45f else 1f
-                setTextColor(com.google.android.material.color.MaterialColors.getColor(this, androidx.appcompat.R.attr.colorPrimary))
+                setTextColor(if (item.hasTime) MaterialColors.getColor(this, androidx.appcompat.R.attr.colorPrimary) else ContextCompat.getColor(context, R.color.ios_secondary))
                 contentDescription = getString(R.string.chk_step_time)
                 setOnClickListener { pickStepTime(i) }
                 setOnLongClickListener { items[i] = items[i].copy(minutes = -1, at = -1L, base = -1L); renderChecklist(); true }
-            }, android.widget.LinearLayout.LayoutParams(if (item.hasTime) dp(96) else dp(52), dp(40)))
+            }, android.widget.LinearLayout.LayoutParams(if (item.hasTime) dp(96) else dp(60), dp(40)))
             row.addView(TextView(this).apply {
                 text = "✕"
                 gravity = android.view.Gravity.CENTER
