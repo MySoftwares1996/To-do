@@ -74,7 +74,10 @@ class AlarmService : Service() {
 
         /** The user went into the app from this task's alarm screen: it is not put back on top of the app. */
         @Volatile private var leftFor = -1L
-        fun userOpenedApp(id: Long) { leftFor = id }
+        fun userOpenedApp(id: Long) {
+            leftFor = id
+            instance?.let { s -> s.handler.post { s.popUpButtons(id) } }
+        }
 
         private fun notifyQueueChanged() {
             val cb = onQueueChanged ?: return
@@ -183,6 +186,16 @@ class AlarmService : Service() {
         if (AlarmActivity.visibleFor >= 0 || AlarmOverlay.isShowing()) return true
         if (!Settings.canDrawOverlays(this)) return false
         return phoneInUse()
+    }
+
+    /**
+     * The alarm screen was left for the app: the notification, kept quiet under that screen, pops up again with
+     * Done / Snooze, without opening the screen on top of the app.
+     */
+    private fun popUpButtons(id: Long) {
+        if (ringingTaskId != id) return
+        val t = TaskDb.get(this).get(id) ?: return
+        Notifications.notify(this, FG_ID, Notifications.buildAlarm(this, t, fallback = false, more = queuedCount(), takeScreen = false))
     }
 
     /** Foreground notification for the task that rings now, with "+N more due" when others wait. */

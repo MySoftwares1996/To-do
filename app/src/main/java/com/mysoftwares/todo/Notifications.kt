@@ -112,7 +112,7 @@ object Notifications {
         else Res.f(R.string.n_due, formatTime(task.dueAt))
 
     /** The ringing notification: full-screen alarm over the lock screen + Done/Snooze buttons. */
-    fun buildAlarm(context: Context, task: Task, fallback: Boolean, more: Int = 0, quiet: Boolean = false): Notification {
+    fun buildAlarm(context: Context, task: Task, fallback: Boolean, more: Int = 0, quiet: Boolean = false, takeScreen: Boolean = true): Notification {
         val fullScreen = PendingIntent.getActivity(
             context, task.id.toInt(),
             Intent(context, AlarmActivity::class.java)
@@ -136,7 +136,7 @@ object Notifications {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setAutoCancel(false)
-            .apply { if (!quiet) setFullScreenIntent(fullScreen, true) else setSilent(true) }
+            .apply { if (quiet) setSilent(true) else if (takeScreen) setFullScreenIntent(fullScreen, true) }
             .setContentIntent(fullScreen)
         if (step != null) {
             b.addAction(0, context.getString(R.string.alarm_step_done), ActionReceiver.stepIntent(context, task.id, stepIdx, ActionReceiver.ACTION_STEP_DONE))
