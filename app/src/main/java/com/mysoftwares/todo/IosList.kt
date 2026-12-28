@@ -92,6 +92,7 @@ class IosList(private val ctx: Context, val root: LinearLayout) {
             sw.setOnCheckedChangeListener { _, on -> onChange(on) }
             row.addView(sw)
             row.setOnClickListener { sw.toggle() }
+            Soft.row(row)
             custom(row)
         }
 
@@ -129,6 +130,7 @@ class IosList(private val ctx: Context, val root: LinearLayout) {
                     ctx.theme.resolveAttribute(android.R.attr.selectableItemBackground, tv, true)
                     setBackgroundResource(tv.resourceId)
                     setOnClickListener { onClick() }
+                    Soft.row(this)
                 }
             }
             if (dot != null) row.addView(View(ctx).apply {

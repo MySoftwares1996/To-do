@@ -92,7 +92,11 @@ class PillTabBar @JvmOverloads constructor(context: Context, attrs: AttributeSet
                 visibility = View.GONE
             }
             t.root.contentDescription = item.label
-            t.root.setOnClickListener { select(item.id, animate = true, notify = true) }
+            t.root.setOnClickListener {
+                it.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+                select(item.id, animate = true, notify = true)
+            }
+            Soft.row(t.root)
             addView(t.root, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
             tabs += t
         }
@@ -103,7 +107,7 @@ class PillTabBar @JvmOverloads constructor(context: Context, attrs: AttributeSet
     fun select(id: Int, animate: Boolean = true, notify: Boolean = true) {
         val changed = id != selectedId
         selectedId = id
-        if (animate) TransitionManager.beginDelayedTransition(this, AutoTransition().setDuration(260))
+        if (animate) TransitionManager.beginDelayedTransition(this, AutoTransition().setDuration(340).setInterpolator(android.view.animation.DecelerateInterpolator(2f)))
         tabs.forEach { t ->
             val on = t.item.id == id
             t.label.visibility = if (on) View.VISIBLE else View.GONE
@@ -118,7 +122,7 @@ class PillTabBar @JvmOverloads constructor(context: Context, attrs: AttributeSet
             if (on && animate && changed) {
                 // small bounce on the selected icon
                 t.icon.scaleX = 0.7f; t.icon.scaleY = 0.7f
-                t.icon.animate().scaleX(1f).scaleY(1f).setDuration(320).setInterpolator(OvershootInterpolator(3f)).start()
+                t.icon.animate().scaleX(1f).scaleY(1f).setDuration(380).setInterpolator(OvershootInterpolator(1.8f)).start()
             }
         }
         if (notify) onSelect?.invoke(id)

@@ -160,7 +160,7 @@ class MainActivity : BaseActivity() {
         list.layoutManager = LinearLayoutManager(this)
         list.adapter = adapter
         list.setHasFixedSize(true) // its size never depends on the rows: no full layout pass when they change
-        rowAnimator = list.itemAnimator?.apply { addDuration = 240; removeDuration = 200; moveDuration = 260; changeDuration = 160 }
+        rowAnimator = list.itemAnimator?.apply { addDuration = 320; removeDuration = 260; moveDuration = 360; changeDuration = 220 }
         findViewById<View>(R.id.fab_add).softPress(0.92f)
 
         buildFilterChips()
@@ -1280,8 +1280,8 @@ class MainActivity : BaseActivity() {
     private fun animateIn(v: View) {
         v.alpha = 0f
         v.translationY = 24 * resources.displayMetrics.density
-        v.animate().alpha(1f).translationY(0f).setDuration(220)
-            .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+        v.animate().alpha(1f).translationY(0f).setDuration(340)
+            .setInterpolator(android.view.animation.DecelerateInterpolator(2f)).start()
     }
 
     /** Title and one-line summary in the top bar (null = keep the current text). */
