@@ -313,9 +313,6 @@
     <string name="empty_today_all_done">आज का सब हो गया! 🎉\nआपने %1$d कार्य पूरे किए।</string>
     <string name="celebrate_text">आज का सब हो गया!</string>
     <string name="alarm_more_steps">+%1$d और</string>
-    <string name="alarm_done_next">पूरा · अगली तारीख तय करें</string>
-    <string name="alarm_next_date_title">अगली देय तारीख</string>
-    <string name="alarm_next_time_title">अगला देय समय</string>
     <string name="rep_custom">अपनी पसंद…</string>
     <string name="chk_dialog_save">सहेजें</string>
     <string name="tpl_use">📋  टेम्पलेट इस्तेमाल करें…</string>
@@ -484,10 +481,6 @@
     <string name="msg_allow_install_unknown_apps_for_office_">My To do के लिए \'अज्ञात ऐप इंस्टॉल\' की अनुमति दें, फिर आगे बढ़ने के लिए Back दबाएँ।</string>
     <string name="health_late">%1$d अलार्म देर से बजा (ताज़ा %2$s, %3$d मिनट देर)। फ़ोन ने ऐप को बंद कर दिया था, इसलिए अलार्म ऐप फिर खुलने पर ही बजा।</string>
     <string name="ch_backup">कार्य अलार्म (बैकअप)</string>
-    <string name="alarm_all_done_title">सभी चरण पूरे</string>
-    <string name="alarm_all_done_msg">इस कार्य की अगली देय तारीख कब है?</string>
-    <string name="alarm_next_date">अगली देय तारीख तय करें</string>
-    <string name="alarm_mark_done">पूरा करें, अगली तारीख नहीं</string>
     <string name="q_more_due">+%1$d और अभी देय</string>
     <string name="q_title">अभी और भी देय (%1$d)</string>
     <string name="q_snooze_all">सब स्नूज़ करें %1$s</string>

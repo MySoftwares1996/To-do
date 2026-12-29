@@ -824,15 +824,15 @@ class EditTaskActivity : BaseActivity() {
                 gravity = android.view.Gravity.CENTER
                 setTextColor(if (item.hasTime) MaterialColors.getColor(this, androidx.appcompat.R.attr.colorPrimary) else ContextCompat.getColor(context, R.color.ios_secondary))
                 contentDescription = getString(R.string.chk_step_time)
-                setOnClickListener { pickStepTime(i) }
-                setOnLongClickListener { items[i] = items[i].copy(minutes = -1, at = -1L, base = -1L); renderChecklist(); true }
+                setOnClickListener { if (i < items.size) pickStepTime(i) }
+                setOnLongClickListener { if (i < items.size) { items[i] = items[i].copy(minutes = -1, at = -1L, base = -1L); renderChecklist() }; true }
             }, android.widget.LinearLayout.LayoutParams(if (item.hasTime) dp(96) else dp(60), dp(40)))
             row.addView(TextView(this).apply {
                 text = "✕"
                 gravity = android.view.Gravity.CENTER
                 setTextColor(ContextCompat.getColor(context, R.color.ios_secondary))
                 contentDescription = getString(R.string.menu_delete)
-                setOnClickListener { items.removeAt(i); renderChecklist() }
+                setOnClickListener { if (i < items.size) { items.removeAt(i); renderChecklist() } }
             }, android.widget.LinearLayout.LayoutParams(dp(40), dp(40)))
             box.addView(row)
             divider()

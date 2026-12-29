@@ -275,7 +275,7 @@ class ReportActivity : BaseActivity() {
         val dir = File(cacheDir, "reports").apply { mkdirs() }
         dir.listFiles()?.forEach { it.delete() }
         val file = File(dir, "OfficeToDo-${DateTimeFormatter.ofPattern("MMM-yyyy").format(month)}.csv")
-        file.writeText("﻿" + csv) // BOM so Excel shows ₹ and other symbols correctly
+        file.writeText("\uFEFF" + csv) // BOM so Excel shows ₹ and other symbols correctly
         return file
     }
 

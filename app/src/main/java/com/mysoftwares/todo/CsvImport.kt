@@ -33,7 +33,7 @@ object CsvImport {
 
     /** Splits CSV text into rows of cells ("" quotes, commas and line breaks inside quotes; ; also accepted). An empty line is an empty row. */
     fun rows(text: String): List<List<String>> {
-        val t = text.removePrefix("﻿")
+        val t = text.removePrefix("\uFEFF")
         val delimiter = if (t.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().let { it.count { c -> c == ';' } > it.count { c -> c == ',' } }) ';' else ','
         val out = mutableListOf<List<String>>()
         var row = mutableListOf<String>()
