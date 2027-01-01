@@ -437,7 +437,7 @@
     <string name="quiet_title">నిశ్శబ్ద సమయంలో %1$d పనులు గడువు తీరాయి</string>
     <string name="ovd_resched_all">మిస్ అయినవన్నీ మళ్లీ షెడ్యూల్ చేయండి</string>
     <string name="ovd_choose_title">మిస్ అయిన పనులను మళ్లీ షెడ్యూల్ చేయండి</string>
-    <string name="ovd_opt_ring">ఈరోజు మళ్లీ మోగించండి (గడువు తేదీ అదే)</string>
+    <string name="ovd_opt_ring">తదుపరి ఖాళీ సమయాల్లో మళ్లీ మోగించండి</string>
     <string name="ovd_opt_move">గడువు తేదీని ఈరోజుకు మార్చండి</string>
     <string name="ovd_rescheduled">%1$d పనులు మళ్లీ షెడ్యూల్ చేయబడ్డాయి</string>
     <string name="chk_over">ఇతర యాప్‌ల పైన అలారం చూపించండి</string>

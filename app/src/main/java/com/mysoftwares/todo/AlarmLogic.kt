@@ -2,6 +2,7 @@ package com.mysoftwares.todo
 
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.ZoneId
 
 /**
  * The rules for WHEN something rings, in one place. Plain Kotlin (no Android), unit-tested.
@@ -15,6 +16,15 @@ object AlarmLogic {
     const val AFTER_DUE_MIN = 60L
     /** A nag that joins a real alarm rings this much after it, so the real alarm gets the screen first. */
     const val AFTER_REAL_MS = 20_000L
+
+    /**
+     * Setting a task to ring at [at] on a later day moves the task to that day: it leaves Overdue and is listed
+     * there. A later time today only changes when it rings.
+     */
+    fun movesDay(dueAt: Long, at: Long, now: Long): Boolean {
+        fun day(ms: Long) = java.time.Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate()
+        return day(at) > day(now) && day(at) > day(dueAt)
+    }
 
     /** True when the coming (or last) ring of this task is an automatic repeat, not a time the user set. */
     fun isNag(t: Task): Boolean = t.autoRepeat && t.snoozeUntil > 0 && t.rangFor >= t.dueAt

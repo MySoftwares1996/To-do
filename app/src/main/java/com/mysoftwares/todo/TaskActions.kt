@@ -101,8 +101,8 @@ object TaskActions {
     }
 
     /**
-     * Missed tasks (their alarm time passed, nothing ahead) keep their due dates and get a new ring time: the next
-     * free working-hours slots, Important and High priority first. Returns how many were rescheduled.
+     * Missed tasks (their alarm time passed, nothing ahead) get a new ring time: the next free working-hours slots,
+     * Important and High priority first. Due dates stay, unless the slot is on a later day. Returns how many.
      */
     fun rescheduleMissed(context: Context): Int {
         val db = TaskDb.get(context)
@@ -112,7 +112,7 @@ object TaskActions {
         val planned = Slots.plan(context, list)
         val saved = db.inTransaction {
             planned.mapNotNull { (t, at) ->
-                db.get(t.id)?.takeIf { !it.done && it.dueAt == t.dueAt }?.let { db.save(it.copy(snoozeUntil = at ?: (now + 3_600_000L), autoRepeat = false)) }
+                db.get(t.id)?.takeIf { !it.done && it.dueAt == t.dueAt }?.let { db.save(ringOn(it, at ?: (now + 3_600_000L), it.snoozeCount)) }
             }
         }
         AlarmScheduler.schedule(context, saved)
@@ -140,13 +140,33 @@ object TaskActions {
         return saved.size
     }
 
+    private fun putOn(t: Task, at: Long) = t.copy(
+        dueAt = at, snoozeUntil = 0, rangFor = 0, advanceShownFor = 0, autoRepeat = false, snoozeCount = 0,
+        checklist = t.checklist.map { it.dueMoved(at - t.dueAt) },
+    )
+
+    /** Rings at [at]; on a later day the task itself goes to that day (see [AlarmLogic.movesDay]). */
+    private fun ringOn(t: Task, at: Long, snoozeCount: Int) =
+        if (AlarmLogic.movesDay(t.dueAt, at, System.currentTimeMillis())) putOn(t, at)
+        else t.copy(snoozeUntil = at, autoRepeat = false, snoozeCount = snoozeCount)
+
+    /** Tasks put on a later day by an older version only got a new ring time and still showed as Overdue. */
+    fun moveToRingDay(context: Context) {
+        val db = TaskDb.get(context)
+        val now = System.currentTimeMillis()
+        fun waiting(t: Task) = !t.done && !t.autoRepeat && t.snoozeUntil > 0 && AlarmLogic.movesDay(t.dueAt, t.snoozeUntil, now)
+        val ids = db.all().filter(::waiting).map { it.id }
+        if (ids.isEmpty()) return
+        db.inTransaction { ids.forEach { id -> db.get(id)?.takeIf(::waiting)?.let { db.save(putOn(it, it.snoozeUntil)) } } }
+        Notifications.cancelShown(context, ids)
+    }
+
     /** "Change time": the task goes to [at], once; its later dates stay as they are. */
     fun changeTime(context: Context, id: Long, at: Long): Task? {
         val db = TaskDb.get(context)
         val saved = db.inTransaction {
             db.get(id)?.let { t ->
-                db.save(t.copy(dueAt = at, snoozeUntil = 0, rangFor = 0, advanceShownFor = 0, autoRepeat = false, snoozeCount = 0,
-                    checklist = t.checklist.map { it.dueMoved(at - t.dueAt) }))
+                db.save(putOn(t, at))
             }
         } ?: return null
         AlarmPrefs.setAdvanceDefer(context, id, 0) // a postponed early reminder belonged to the old time
@@ -231,9 +251,9 @@ object TaskActions {
     fun snoozeUntil(context: Context, id: Long, at: Long, resetCount: Boolean = false) {
         val db = TaskDb.get(context)
         db.get(id)?.let { t ->
-            if (!t.done && !postponeEarly(context, t, at)) AlarmScheduler.schedule(context, db.save(t.copy(
-                snoozeUntil = at, autoRepeat = false,
-                snoozeCount = if (resetCount) 0 else t.snoozeCount + 1)))
+            if (!t.done && !postponeEarly(context, t, at)) {
+                AlarmScheduler.schedule(context, db.save(ringOn(t, at, if (resetCount) 0 else t.snoozeCount + 1)))
+            }
         }
         finishAlarm(context, id)
     }

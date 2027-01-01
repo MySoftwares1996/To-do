@@ -176,6 +176,7 @@ object AlarmScheduler {
     fun rescheduleAll(context: Context) {
         try {
             val db = TaskDb.get(context)
+            TaskActions.moveToRingDay(context)
             val now = System.currentTimeMillis()
             // Alarms missed hours ago (phone off, long update…) do not all ring at once: they stay as
             // overdue tasks and appear in ONE notice. Important tasks keep ringing (they nag until done).

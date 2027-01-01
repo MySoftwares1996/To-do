@@ -90,6 +90,24 @@ class AlarmFlowTest {
         assertTrue("and it is armed for the next date", AlarmScheduler.isArmed(ctx, t.id))
     }
 
+    @Test fun laterDayMovesAnOverdueTaskToThatDay() {
+        val t = task("Vendor payment", inMs = -3 * 86_400_000L, repeat = Repeat.DAILY)
+        val at = System.currentTimeMillis() + 5 * 86_400_000L
+        TaskActions.snoozeUntil(ctx, t.id, at)
+        val after = db.get(t.id)!!
+        assertEquals("the task is now due on the chosen day", at, after.dueAt)
+        assertEquals(0L, after.snoozeUntil)
+        assertTrue(AlarmScheduler.isArmed(ctx, t.id))
+    }
+
+    @Test fun taskAlreadySetToALaterDayIsMovedThere() {
+        val t = task("Vendor payment", inMs = -3 * 86_400_000L)
+        val at = System.currentTimeMillis() + 5 * 86_400_000L
+        db.save(t.copy(snoozeUntil = at))
+        AlarmScheduler.rescheduleAll(ctx)
+        assertEquals(at, db.get(t.id)!!.dueAt)
+    }
+
     @Test fun snoozeKeepsTaskPendingAndArmed() {
         val t = task("Call bank", inMs = 60_000L)
         TaskActions.snooze(ctx, t.id, 60)

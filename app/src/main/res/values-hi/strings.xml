@@ -603,7 +603,7 @@
     <string name="quiet_title">शांत समय में %1$d कार्य देय हुए</string>
     <string name="ovd_resched_all">छूटे सभी दोबारा तय करें</string>
     <string name="ovd_choose_title">छूटे कार्य दोबारा तय करें</string>
-    <string name="ovd_opt_ring">आज फिर बजाएँ (देय तिथि वही)</string>
+    <string name="ovd_opt_ring">अगले खाली समय पर फिर बजाएँ</string>
     <string name="ovd_opt_move">देय तिथि आज करें</string>
     <string name="ovd_rescheduled">%1$d कार्य दोबारा तय किए</string>
     <string name="chk_over">अलार्म दूसरे ऐप्स के ऊपर दिखाएँ</string>

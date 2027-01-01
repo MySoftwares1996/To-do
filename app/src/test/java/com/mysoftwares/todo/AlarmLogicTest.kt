@@ -17,6 +17,16 @@ class AlarmLogicTest {
         LocalDateTime.parse(now), due?.let { LocalDateTime.parse(it) }, 10, 10 * 60, 19 * 60 + 30, workday, quiet).toString()
 
     // 2026-12-26 is a Saturday (working day here), the 27th a Sunday
+    @Test fun onlyALaterDayMovesTheTask() {
+        fun ms(t: String) = LocalDateTime.parse(t).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val today = ms("2027-01-01T16:43")
+        val overdue = ms("2026-12-29T16:20")
+        assertTrue(AlarmLogic.movesDay(overdue, ms("2027-01-06T10:00"), today))
+        assertTrue(AlarmLogic.movesDay(overdue, ms("2027-01-02T00:05"), today))
+        assertFalse("later today only rings later", AlarmLogic.movesDay(overdue, ms("2027-01-01T18:00"), today))
+        assertFalse("ringing again on the due day keeps the date", AlarmLogic.movesDay(ms("2027-01-06T09:00"), ms("2027-01-06T11:00"), today))
+    }
+
     @Test fun nagStaysInsideWorkingHours() {
         assertEquals("2026-12-26T11:10", nag("2026-12-26T11:00", "2026-12-26T10:30"))
         assertEquals("evening goes to the next working morning", "2026-12-28T10:00", nag("2026-12-26T19:25", "2026-12-26T10:30"))
